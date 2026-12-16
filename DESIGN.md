@@ -41,6 +41,7 @@ The supplied Explore screenshot is the authoritative color and surface reference
 - Explore follows the supplied hierarchy: For you and total value, horizontally browsable top movers, Hot & new asset pills, paired gainers/least-movers cards, and a floating search above four primary tabs with a separate Assets action. Market figures come from the supported-asset APIs; unavailable changes are never invented.
 - Markets follows the supplied category order: Stocks, Crypto, Commodities, Foreign Exchange, Hot & new, and Perps. Each category uses a Trending heading, horizontally browsable blue/magenta quote cards, text filter chips, and compact asset rows. Foreign Exchange features EUR/USD and other major pairs in the same quote-card treatment, with country flags, daily provider-derived change, and a searchable rate list. Never add a continuous ticker.
 - Stock and commodity quotes use the market-instruments provider route and display only when a valid USD quote is available; crypto/RWA quotes use CoinGecko and FX reference rates use Frankfurter. All market-only details remain read-only; only the five ledger assets have wallet balances and transfer actions. Perps has a dedicated BTC-USD trading-preview layout and searchable slide-up pair picker; the chart path is explicitly illustrative while displayed marks and pair quotes use current provider data. Direction, timeframe, order type, and amount controls are presentation-only; execution and positions stay disabled, and Top up routes to Support without changing balances.
+- Swap & Bridge follows the supplied full-screen preview with slide-up token selection and Advanced settings, but remains non-executable. Token selection shows only the five ledger assets and balances use ledger values; no swap/bridge quote, network gas estimate, fee charge, or transaction submission is configured. Keep Review swap disabled and describe fee-speed choices as visual preferences only.
 - Send flow: title header, balance, large amount field, numeric keypad, fees and clear/max utilities.
 - Navigation tabs follow the screenshot's floating capsule treatment; only demo-safe routes are exposed.
 
@@ -64,7 +65,8 @@ Token marks use validated CoinGecko logo URLs with styled symbol fallbacks. Curr
 - Do make balances, asset names, and action hierarchies prominent.
 - Do keep mobile layouts close to the provided 768 px-wide screenshots while centering the same phone-width frame on desktop.
 - Do label the app as a simulation and explain no real funds are used.
-- Don't include Google login, external bank links, enabled trading/perps execution, swaps, staking, or RPC/network selectors.
+- Don't include Google login, external bank links, enabled trading/perps execution, executable swaps/bridges, staking, or RPC/network selectors.
+- Don't present swap rates or gas fees as available; the Swap & Bridge page is a non-executable screenshot-led preview only.
 - Don't imply market-only listings are wallet-supported; only ETH, BTC, SOL, CRO, and USDC have ledger balances and transfer flows.
 - Don't use blue accent from the provisional prototype.
 - Don't make secondary content brighter than primary balance/action content.

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDown,
   ArrowDownLeft,
   ArrowLeft,
   ArrowLeftRight,
@@ -20,12 +21,16 @@ import {
   Fingerprint,
   Headphones,
   LockKeyhole,
+  Leaf,
   Plus,
   QrCode,
+  Rocket,
   ScanLine,
   Search,
   Settings,
+  SlidersHorizontal,
   ShieldCheck,
+  Timer,
   Wallet as WalletIcon,
   X,
 } from "lucide-react";
@@ -103,6 +108,7 @@ type View =
   | "token-management"
   | "activity"
   | "settings"
+  | "swap"
   | "send-address"
   | "send-amount"
   | "send-review"
@@ -113,7 +119,7 @@ type View =
 type PriceMap = Record<Asset, number>;
 type PriceChanges = Record<Asset, number | null>;
 type NavigationTab = {
-  id: "home" | "markets" | "asset" | "send-address" | "wallet";
+  id: "home" | "markets" | "asset" | "swap" | "wallet";
   label: string;
   Icon: typeof WalletIcon;
 };
@@ -178,7 +184,7 @@ const TABS: NavigationTab[] = [
   { id: "home", label: "Explore", Icon: ScanLine },
   { id: "markets", label: "Markets", Icon: ChartNoAxesCombined },
   { id: "asset", label: "Perps", Icon: ChartCandlestick },
-  { id: "send-address", label: "Swap", Icon: ArrowLeftRight },
+  { id: "swap", label: "Swap", Icon: ArrowLeftRight },
 ];
 const ASSETS_TAB: NavigationTab = { id: "wallet", label: "Assets", Icon: WalletIcon };
 
@@ -336,6 +342,18 @@ export default function WalletApp() {
   const [perpsAmount, setPerpsAmount] = useState("");
   const [perpsPreviewExpanded, setPerpsPreviewExpanded] = useState(false);
   const perpsPairDialogRef = useRef<HTMLDialogElement>(null);
+  const [swapEntryOpen, setSwapEntryOpen] = useState(false);
+  const [swapAdvancedOpen, setSwapAdvancedOpen] = useState(false);
+  const [swapReturnView, setSwapReturnView] = useState<View>("home");
+  const [swapFromAsset, setSwapFromAsset] = useState<Asset>("ETH");
+  const [swapToAsset, setSwapToAsset] = useState<Asset | null>(null);
+  const [swapAmount, setSwapAmount] = useState("0");
+  const [swapTokenPicker, setSwapTokenPicker] = useState<"from" | "to" | null>(null);
+  const [swapTokenSearch, setSwapTokenSearch] = useState("");
+  const [swapFeeSpeed, setSwapFeeSpeed] = useState<"standard" | "fast" | "priority">("standard");
+  const swapEntryDialogRef = useRef<HTMLDialogElement>(null);
+  const swapAdvancedDialogRef = useRef<HTMLDialogElement>(null);
+  const swapTokenDialogRef = useRef<HTMLDialogElement>(null);
   const [selectedAssetSearch, setSelectedAssetSearch] = useState("");
   const [marketSearchOpen, setMarketSearchOpen] = useState(false);
   const [tokenSearch, setTokenSearch] = useState("");
@@ -468,6 +486,27 @@ export default function WalletApp() {
     if (perpsPairPickerOpen && !dialog.open) dialog.showModal();
     else if (!perpsPairPickerOpen && dialog.open) dialog.close();
   }, [perpsPairPickerOpen]);
+
+  useEffect(() => {
+    const dialog = swapEntryDialogRef.current;
+    if (!dialog) return;
+    if (swapEntryOpen && !dialog.open) dialog.showModal();
+    else if (!swapEntryOpen && dialog.open) dialog.close();
+  }, [swapEntryOpen]);
+
+  useEffect(() => {
+    const dialog = swapAdvancedDialogRef.current;
+    if (!dialog) return;
+    if (swapAdvancedOpen && !dialog.open) dialog.showModal();
+    else if (!swapAdvancedOpen && dialog.open) dialog.close();
+  }, [swapAdvancedOpen]);
+
+  useEffect(() => {
+    const dialog = swapTokenDialogRef.current;
+    if (!dialog) return;
+    if (swapTokenPicker && !dialog.open) dialog.showModal();
+    else if (!swapTokenPicker && dialog.open) dialog.close();
+  }, [swapTokenPicker]);
 
   const lockWallet = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -938,6 +977,59 @@ export default function WalletApp() {
     setView("support");
   }
 
+  function openSwapEntry() {
+    setMessage("");
+    setSwapReturnView(view);
+    setSwapEntryOpen(true);
+  }
+
+  function startSwapPreview() {
+    setSwapEntryOpen(false);
+    setView("swap");
+  }
+
+  function closeSwapPreview() {
+    setSwapAdvancedOpen(false);
+    setView(swapReturnView);
+  }
+
+  function updateSwapAmount(value: string) {
+    const decimals = ASSET_DECIMALS[swapFromAsset];
+    const cleaned = value.replace(/[^\d.]/g, "");
+    const decimalIndex = cleaned.indexOf(".");
+    const whole = (decimalIndex < 0 ? cleaned : cleaned.slice(0, decimalIndex)).replace(/\./g, "");
+    if (decimalIndex < 0) {
+      setSwapAmount(whole);
+      return;
+    }
+    const fraction = cleaned.slice(decimalIndex + 1).replace(/\./g, "").slice(0, decimals);
+    setSwapAmount(`${whole || "0"}.${fraction}`);
+  }
+
+  function openSwapTokenPicker(target: "from" | "to") {
+    setSwapTokenSearch("");
+    setSwapTokenPicker(target);
+  }
+
+  function selectSwapToken(value: string) {
+    const nextAsset = value as Asset;
+    if (swapTokenPicker === "from") {
+      setSwapFromAsset(nextAsset);
+      if (swapToAsset === nextAsset) setSwapToAsset(null);
+    } else if (swapTokenPicker === "to") {
+      setSwapToAsset(nextAsset);
+    }
+    setSwapAmount("0");
+    setSwapTokenPicker(null);
+  }
+
+  function reverseSwapAssets() {
+    if (!swapToAsset) return;
+    setSwapFromAsset(swapToAsset);
+    setSwapToAsset(swapFromAsset);
+    setSwapAmount("0");
+  }
+
   async function sendSupportMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const body = supportInput.trim();
@@ -990,6 +1082,7 @@ export default function WalletApp() {
     if (view === "send-review") setView("send-amount");
     else if (view === "send-amount") setView("send-address");
     else if (view === "perps") setView("home");
+    else if (view === "swap") closeSwapPreview();
     else if (view === "send-address" || view === "receive" || view === "asset") setView("home");
     else if (view === "activity") setView("wallet");
     else if (view === "earn" || view === "support") setView("home");
@@ -1001,8 +1094,8 @@ export default function WalletApp() {
     setMessage("");
     if (id === "asset") {
       setView("perps");
-    } else if (id === "send-address") {
-      beginSend("ETH");
+    } else if (id === "swap") {
+      openSwapEntry();
     } else {
       setView(id);
     }
@@ -1048,6 +1141,18 @@ export default function WalletApp() {
   });
   const selectedPerpsPairOption = PERPS_PAIR_OPTIONS.find((option) => option.symbol === perpsPairSymbol) ?? PERPS_PAIR_OPTIONS[0];
   const selectedPerpsPair = perpsPairs.find((pair) => pair.symbol === perpsPairSymbol);
+  const swapAmountHasValue = (() => {
+    try {
+      return BigInt(amountToBase(swapAmount, swapFromAsset)) > BigInt(0);
+    } catch {
+      return false;
+    }
+  })();
+  const filteredSwapAssets = ASSETS.filter((asset) => {
+    const matchesSearch = `${asset} ${ASSET_NAMES[asset]}`.toLowerCase().includes(swapTokenSearch.trim().toLowerCase());
+    const isOtherSideAsset = swapTokenPicker === "from" ? asset === swapToAsset : asset === swapFromAsset;
+    return matchesSearch && !isOtherSideAsset;
+  });
   const filteredPerpsPairs = perpsPairs.filter((pair) =>
     `${pair.symbol}-USD ${pair.asset.name}`.toLowerCase().includes(perpsPairSearch.trim().toLowerCase()),
   );
@@ -1355,8 +1460,8 @@ export default function WalletApp() {
 
   return (
     <AssetLogoProvider assets={marketAssets}>
-      <div className="wallet-shell">
-      {view !== "perps" && (
+      <div className={`wallet-shell ${view === "swap" ? "wallet-shell-swap" : ""}`}>
+      {view !== "perps" && view !== "swap" && (
       <header className={`app-header ${view === "home" ? "app-header-explore" : ""} ${view === "markets" ? "app-header-markets" : ""}`}>
         <button className="brand-button" onClick={() => setView("home")} aria-label="Ult Wallet home">
           <span className="brand-wordmark">ult<span className="brand-comet">✦</span></span>
@@ -2000,6 +2105,122 @@ export default function WalletApp() {
         </main>
       )}
 
+      {view === "swap" && (
+        <main className="wallet-main swap-page">
+          <div className="swap-page-header">
+            <button
+              className="swap-header-action"
+              type="button"
+              aria-label="Open advanced settings"
+              onClick={() => setSwapAdvancedOpen(true)}
+            >
+              <SlidersHorizontal size={20} />
+            </button>
+            <h1>Swap &amp; Bridge</h1>
+            <button className="swap-header-action" type="button" aria-label="Close swap" onClick={closeSwapPreview}>
+              <X size={19} strokeWidth={3} />
+            </button>
+          </div>
+
+          <section className="swap-pair-card" aria-label="Swap pair">
+            <div className="swap-side">
+              <div className="swap-side-meta">
+                <span className="swap-network-label" aria-label="Ult Network, internal simulation"><i />Network</span>
+                <button
+                  type="button"
+                  className="swap-max-button"
+                  onClick={() => setSwapAmount(formatBase(balances[swapFromAsset], swapFromAsset, ASSET_DECIMALS[swapFromAsset]))}
+                >
+                  Max {formatBase(balances[swapFromAsset], swapFromAsset)} {swapFromAsset}
+                </button>
+              </div>
+              <div className="swap-main-row">
+                <div className="swap-token-control">
+                  <button
+                    className="swap-token-trigger"
+                    type="button"
+                    aria-label={`Change token to swap from, currently ${swapFromAsset}`}
+                    onClick={() => openSwapTokenPicker("from")}
+                  >
+                    <AssetLogo symbol={swapFromAsset} size="sm" />
+                    <span className="swap-token-symbol">{swapFromAsset}</span>
+                    <ChevronDown size={16} />
+                  </button>
+                </div>
+                <Input
+                  className="swap-amount-input"
+                  aria-label={`Amount to swap in ${swapFromAsset}`}
+                  inputMode="decimal"
+                  value={swapAmount}
+                  onFocus={() => {
+                    if (swapAmount === "0") setSwapAmount("");
+                  }}
+                  onBlur={() => {
+                    if (!swapAmount) setSwapAmount("0");
+                  }}
+                  onChange={(event) => updateSwapAmount(event.target.value)}
+                />
+              </div>
+            </div>
+            <div className="swap-pair-divider" />
+            <button
+              className="swap-reverse-button"
+              type="button"
+              aria-label="Reverse swap tokens"
+              disabled={!swapToAsset}
+              onClick={reverseSwapAssets}
+            >
+              <ArrowDown size={18} strokeWidth={3} />
+            </button>
+            <div className="swap-side swap-side-destination">
+              <div className="swap-side-meta">
+                <span className="swap-network-label" aria-label="Ult Network, internal simulation"><i />Network</span>
+              </div>
+              <div className="swap-main-row">
+                <div className="swap-token-control">
+                  <button
+                    className={`swap-token-trigger ${swapToAsset ? "" : "swap-token-unselected"}`}
+                    type="button"
+                    aria-label={swapToAsset ? `Change receive token, currently ${swapToAsset}` : "Select receive token"}
+                    onClick={() => openSwapTokenPicker("to")}
+                  >
+                    {swapToAsset
+                      ? <AssetLogo symbol={swapToAsset} size="sm" />
+                      : <span className="swap-token-placeholder-mark" aria-hidden="true" />}
+                    <span className="swap-token-symbol">{swapToAsset ?? "Select token"}</span>
+                    <ChevronDown size={16} />
+                  </button>
+                </div>
+                <Input
+                  className="swap-amount-input swap-output-input"
+                  aria-label="Estimated output unavailable; swap rates are disabled in this demo"
+                  value={swapAmountHasValue && swapToAsset ? "—" : "0"}
+                  disabled
+                  readOnly
+                />
+              </div>
+            </div>
+          </section>
+          <p className="swap-rate-message" role="status">
+            {!swapAmountHasValue
+              ? "Enter an amount to see the rate"
+              : !swapToAsset
+                ? "Select a token to see the rate"
+                : "Swap rates are unavailable in this demo"}
+          </p>
+          <p className="swap-simulation-note">Swap and bridge execution are disabled. No transaction or network fee will be created.</p>
+
+          <button
+            className="swap-review-button"
+            type="button"
+            disabled
+            title="Swap execution is not available in this demo"
+          >
+            Review swap
+          </button>
+        </main>
+      )}
+
       {view === "perps" && (
         <main className="wallet-main subpage-main perps-page">
           <div className="perps-toolbar">
@@ -2136,6 +2357,119 @@ export default function WalletApp() {
       )}
 
       <dialog
+        ref={swapEntryDialogRef}
+        className="swap-entry-dialog"
+        aria-label="Swap menu"
+        onClose={() => setSwapEntryOpen(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setSwapEntryOpen(false);
+        }}
+      >
+        <span className="swap-entry-handle" aria-hidden="true" />
+        <button className="swap-entry-option" type="button" onClick={startSwapPreview}>
+          <span>
+            <b>Swap &amp; bridge</b>
+            <small>Preview swaps and bridges across networks</small>
+          </span>
+          <span className="swap-entry-icon" aria-hidden="true"><ArrowLeftRight size={18} /></span>
+        </button>
+        <button
+          className="swap-entry-close"
+          type="button"
+          aria-label="Close swap menu"
+          onClick={() => setSwapEntryOpen(false)}
+        >
+          <X size={18} strokeWidth={3} />
+        </button>
+      </dialog>
+
+      <dialog
+        ref={swapAdvancedDialogRef}
+        className="swap-advanced-dialog"
+        aria-labelledby="swap-advanced-title"
+        onClose={() => setSwapAdvancedOpen(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setSwapAdvancedOpen(false);
+        }}
+      >
+        <div className="swap-advanced-header">
+          <span aria-hidden="true" />
+          <h2 id="swap-advanced-title">Advanced settings</h2>
+          <button type="button" aria-label="Close advanced settings" onClick={() => setSwapAdvancedOpen(false)}>
+            <X size={18} strokeWidth={3} />
+          </button>
+        </div>
+        <div className="swap-advanced-body">
+          <h3>Gas fee</h3>
+          <div className="swap-fee-notice" role="status">
+            {swapToAsset ? "Gas fee estimates are unavailable in this demo." : "Select a swap pair to view the gas fee."}
+          </div>
+          <div className="swap-fee-options" role="group" aria-label="Fee priority preview">
+            <button type="button" aria-pressed={swapFeeSpeed === "standard"} onClick={() => setSwapFeeSpeed("standard")}>
+              <span className="swap-fee-choice"><i className="swap-fee-radio" />Standard<Leaf className="swap-fee-leaf" size={22} /></span>
+              <span className="swap-fee-value"><b>Unavailable</b><small>No estimate</small></span>
+            </button>
+            <button type="button" aria-pressed={swapFeeSpeed === "fast"} onClick={() => setSwapFeeSpeed("fast")}>
+              <span className="swap-fee-choice"><i className="swap-fee-radio" />Fast<Timer className="swap-fee-timer" size={22} /></span>
+              <span className="swap-fee-value"><b>Unavailable</b><small>No estimate</small></span>
+            </button>
+            <button type="button" aria-pressed={swapFeeSpeed === "priority"} onClick={() => setSwapFeeSpeed("priority")}>
+              <span className="swap-fee-choice"><i className="swap-fee-radio" />Priority<Rocket className="swap-fee-rocket" size={22} /></span>
+              <span className="swap-fee-value"><b>Unavailable</b><small>No estimate</small></span>
+            </button>
+          </div>
+          <p className="swap-fee-disclaimer">Fee speed is a preview preference only. No gas fee is estimated or charged.</p>
+        </div>
+        <button className="swap-settings-save" type="button" onClick={() => setSwapAdvancedOpen(false)}>Save</button>
+      </dialog>
+
+      <dialog
+        ref={swapTokenDialogRef}
+        className="swap-token-dialog"
+        aria-labelledby="swap-token-dialog-title"
+        onClose={() => setSwapTokenPicker(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setSwapTokenPicker(null);
+        }}
+      >
+        <div className="swap-token-dialog-header">
+          <h2 id="swap-token-dialog-title">Select a token</h2>
+          <button type="button" aria-label="Close token selector" onClick={() => setSwapTokenPicker(null)}>
+            <X size={20} />
+          </button>
+        </div>
+        <label className="swap-token-search">
+          <Search size={18} />
+          <Input
+            autoFocus
+            className="swap-token-search-input"
+            aria-label="Search supported tokens"
+            value={swapTokenSearch}
+            onChange={(event) => setSwapTokenSearch(event.target.value)}
+            placeholder="Search tokens"
+          />
+        </label>
+        <h3 className="swap-token-section-title">Supported assets</h3>
+        <ul className="swap-token-list">
+          {filteredSwapAssets.length ? filteredSwapAssets.map((asset) => (
+            <li key={asset}>
+              <button className="swap-token-option" type="button" onClick={() => selectSwapToken(asset)}>
+                <AssetLogo symbol={asset} size="sm" />
+                <span className="swap-token-option-copy">
+                  <b>{asset}</b>
+                  <small>{ASSET_NAMES[asset]}</small>
+                </span>
+                <span className="swap-token-option-balance">
+                  <b>{formatBase(balances[asset], asset)} {asset}</b>
+                  <small>Available</small>
+                </span>
+              </button>
+            </li>
+          )) : <li className="swap-token-empty">No supported tokens match your search.</li>}
+        </ul>
+      </dialog>
+
+      <dialog
         ref={perpsPairDialogRef}
         className="perps-pair-dialog"
         aria-labelledby="perps-pair-dialog-title"
@@ -2218,6 +2552,7 @@ export default function WalletApp() {
         </main>
       )}
 
+      {view !== "swap" && (
       <footer className="bottom-dock">
         {view !== "perps" && (
           <div className="floating-search" onClick={() => setView("markets")} role="button" tabIndex={0} onKeyDown={(event) => event.key === "Enter" && setView("markets")}>
@@ -2228,7 +2563,7 @@ export default function WalletApp() {
           <div className="bottom-nav">
             {TABS.map(({ id, label, Icon }) => (
               <button
-                className={`bottom-nav-item ${view === id || id === "asset" && view === "perps" || id === "markets" && view === "market-asset" || id === "send-address" && (view === "send-address" || view === "send-amount" || view === "send-review") ? "nav-active" : ""}`}
+                className={`bottom-nav-item ${view === id || id === "asset" && view === "perps" || id === "swap" && swapEntryOpen || id === "markets" && view === "market-asset" ? "nav-active" : ""}`}
                 key={id}
                 onClick={() => navigateTab(id)}
               >
@@ -2244,6 +2579,7 @@ export default function WalletApp() {
           </button>
         </nav>
       </footer>
+      )}
 
       {message && !["send-address", "send-amount", "send-review", "settings", "receive"].includes(view) && (
         <div className={`toast-message ${message.toLowerCase().includes("failed") || message.toLowerCase().includes("error") ? "toast-error" : ""}`}>

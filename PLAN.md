@@ -166,6 +166,14 @@
   - [x] Verify lint, typecheck, all tests, production build, and diff checks.
   - Acceptance: the dedicated Perps screen and picker follow the supplied screenshots; pair selection and presentation controls work; no order can execute or alter balances; every displayed quote is provider-backed and the chart is explicitly labeled illustrative.
   - Final result: implemented the isolated Perps screen, quote-backed pair rows, searchable native slide-up picker, presentation controls, disabled order actions, and explicit illustrative-chart disclosure. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The source screenshots were reviewed, but browser visual verification is deferred because the available browser is at the wallet creation screen and no persistent wallet was created.
+- [x] Phase 27: Screenshot-led Swap & Bridge preview
+  - [x] Route the Swap tab to a screenshot-inspired entry sheet and full-screen swap preview, separate from Send.
+  - [x] Add a searchable slide-up token picker for source/destination and an amount input using the shared Input.
+  - [x] Add the Advanced settings sheet with selectable fee-speed presentation options and Save/close behavior.
+  - [x] Keep rates, gas estimates, and transaction execution disabled; show an explicit simulation-only disclosure.
+  - [x] Verify lint, typecheck, all tests, production build, and diff checks.
+  - Acceptance: the three supplied screens and their transitions are represented; token selections and fee preferences respond; wallet balances are not mocked; no swap/bridge transaction or fee can be submitted or displayed as live.
+  - Final result: implemented the Swap entry sheet, full-screen pair preview, searchable token slide-up, and Advanced settings sheet with fee-speed controls. Only ledger assets and actual balances are shown; no rate or gas estimate is fabricated, and Review swap remains disabled. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Browser visual verification remains deferred because the available page is at wallet creation and no persistent wallet was created.
 
 ## Baseline Decisions
 
@@ -176,6 +184,7 @@
 
 ## NEXT STEPS
 
+- If an authenticated wallet is already available, visually verify the Swap entry sheet, swap preview, and Advanced settings without creating persistent wallet state.
 - If an authenticated wallet is already available, visually verify the Perps screen and pair sheet without creating persistent wallet state.
 - Revisit the unapproved Explore refinement against its screenshot.
 - Keep all six requested market categories, including Stocks, Hot & new, and Perps, aligned to the latest screenshot set.
