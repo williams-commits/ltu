@@ -20,10 +20,11 @@ describe("ledger concurrency", () => {
       network:"ult-demo-1", chain:"ETH", from:"FAUCET_TREASURY", to:"test-concurrency-address",
       asset:"ETH", amountBase:"12345", feeBase:"0", nonce, ts:new Date().toISOString(),
     };
+    const idempotencyKey = `concurrency:${payload.nonce}`;
     const sends = Array.from({ length:20 }, () => submitLedgerTransaction(prisma, {
       payload,
       signature:"sim_test_signature",
-      idempotencyKey:`concurrency:${payload.nonce}`,
+      idempotencyKey,
       type:"FAUCET",
     }));
     const results = await Promise.allSettled(sends);
@@ -31,6 +32,20 @@ describe("ledger concurrency", () => {
     expect(fulfilled.length).toBeGreaterThan(0);
     const hashes = new Set(fulfilled.map((result) => (result as PromiseFulfilledResult<{simHash:string}>).value.simHash));
     expect(hashes.size).toBe(1);
+
+    const transaction = await prisma.transaction.findUnique({
+      where: { idempotencyKey },
+      include: { entries: true },
+    });
+    expect(transaction).not.toBeNull();
+    expect(transaction?.entries).toHaveLength(3);
+    expect(transaction?.entries.reduce((sum, entry) => sum + BigInt(entry.amountBase), 0n)).toBe(0n);
+    await expect(submitLedgerTransaction(prisma, {
+      payload,
+      signature:"sim_test_signature",
+      idempotencyKey:`${idempotencyKey}:replay`,
+      type:"FAUCET",
+    })).rejects.toThrow("Nonce replay rejected");
   }, 15_000);
 
   afterAll(async () => prisma.$disconnect());

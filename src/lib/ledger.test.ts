@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { Wallet } from "ethers";
+import * as ecc from "tiny-secp256k1";
+import nacl from "tweetnacl";
 import { createMnemonic, deriveWallet, validateMnemonic } from "./crypto/derivation";
 import { validateAddress } from "./address";
 import { canonicalPayload, parseBigInt, simHash, SignedPayload, verifySenderSignature } from "./ledger";
@@ -72,6 +75,43 @@ describe("ledger primitives", () => {
     const signature = await signer.signMessage(canonicalPayload(payload));
     const tampered = { ...payload, amountBase: "101" };
     expect(verifySenderSignature(tampered, signature, signer.address, signer.publicKey)).toBe(false);
+  });
+
+  it("verifies and rejects tampering for BTC and SOL transfer signatures", async () => {
+    const wallet = await deriveWallet("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about");
+    const btcPayload: SignedPayload = {
+      network: "ult-demo-1",
+      chain: "BTC",
+      from: wallet.btc.address,
+      to: wallet.btc.address,
+      asset: "BTC",
+      amountBase: "100000",
+      feeBase: "2000",
+      nonce: 1,
+      ts: "2026-12-16T00:00:00.000Z",
+    };
+    const btcMessage = canonicalPayload(btcPayload);
+    const btcDigest = createHash("sha256").update(btcMessage).digest();
+    const btcSignature = Buffer.from(ecc.sign(btcDigest, Buffer.from(wallet.btc.privateKey, "hex"))).toString("hex");
+    expect(verifySenderSignature(btcPayload, btcSignature, wallet.btc.address, wallet.btc.publicKey)).toBe(true);
+    expect(verifySenderSignature({ ...btcPayload, amountBase: "100001" }, btcSignature, wallet.btc.address, wallet.btc.publicKey)).toBe(false);
+
+    const solPayload: SignedPayload = {
+      ...btcPayload,
+      chain: "SOL",
+      from: wallet.sol.address,
+      to: wallet.sol.address,
+      asset: "SOL",
+      amountBase: "100000",
+      feeBase: "5000000",
+    };
+    const solKeyPair = nacl.sign.keyPair.fromSeed(Buffer.from(wallet.sol.privateKey, "hex"));
+    const solSignature = Buffer.from(nacl.sign.detached(
+      new TextEncoder().encode(canonicalPayload(solPayload)),
+      solKeyPair.secretKey,
+    )).toString("hex");
+    expect(verifySenderSignature(solPayload, solSignature, wallet.sol.address, wallet.sol.publicKey)).toBe(true);
+    expect(verifySenderSignature({ ...solPayload, amountBase: "100001" }, solSignature, wallet.sol.address, wallet.sol.publicKey)).toBe(false);
   });
 
   it("requires the double-entry journal to sum to zero", () => {

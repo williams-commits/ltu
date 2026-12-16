@@ -43,6 +43,23 @@
   - Live browser/API pass: wallet A restored, wallet B restored/registered, admin ETH send returned `sim_...`, reconciliation PASS.
   - Admin reconciliation crash repaired: forbidden responses are handled, valid `results` arrays are guarded, and seeded-admin reconciliation displays PASS for all assets.
   - Hard simulation labels verified in browser: auth/network/earn views use `SIMULATION · NO REAL FUNDS` only.
+- [ ] Phase 7: Close admin operations and funding workflows
+  - [ ] Expose bulk airdrop, wallet freeze/unfreeze, and recent audit records in the admin console.
+  - [ ] Keep all funding controls admin-only and retain simulation-only disclosure.
+  - Acceptance: each existing admin endpoint is reachable from the console and reports success/failure clearly.
+- [ ] Phase 8: Expand wallet security and transfer acceptance
+  - [ ] Add focused BTC/SOL signature verification and tampering tests.
+  - [ ] Add focused API authorization/replay/tampering acceptance coverage.
+  - [ ] Verify reveal/export/passcode-change flows and frozen-wallet send rejection.
+  - Acceptance: invalid or replayed requests do not create ledger entries; valid chain signatures verify; passcode-gated actions and frozen-wallet behavior are confirmed.
+- [ ] Phase 9: Harden worker and transaction concurrency
+  - [ ] Make confirmation progression safe against overlapping worker ticks and retried updates.
+  - [ ] Add focused confirmation and nonce/idempotency concurrency coverage.
+  - Acceptance: a pending transaction advances at most once per block height and duplicate submissions spend at most once.
+- [ ] Phase 10: Final acceptance and handoff
+  - [ ] Run targeted tests, lint, typecheck, production build, and available database/API acceptance checks.
+  - [ ] Reconcile documentation and this plan with the implemented behavior.
+  - Acceptance: all checks that can run in the current environment pass; any unavailable external-service checks are explicitly recorded.
 
 ## Baseline Decisions
 
@@ -53,5 +70,5 @@
 
 ## NEXT STEPS
 
-- Development and final browser acceptance are complete.
-- Run `npm run dev` and `npm run worker` to launch the demo.
+- Phase 7 is in progress: implement the admin console controls for existing airdrop, freeze/unfreeze, and audit APIs.
+- Then proceed through Phases 8–10 in order and update each checklist after its acceptance checks.

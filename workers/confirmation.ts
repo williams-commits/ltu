@@ -2,6 +2,7 @@ import "dotenv/config";
 import { createHash } from "node:crypto";
 import { PrismaClient, Chain } from "@prisma/client";
 import { BLOCK_SECONDS, CONFIRMATIONS } from "../src/lib/constants";
+import { advanceConfirmation } from "../src/lib/confirmation";
 
 const prisma = new PrismaClient();
 
@@ -30,18 +31,16 @@ async function tick(chain: Chain) {
   const transactions = await prisma.transaction.findMany({
     where: { status: "PENDING", asset: { in: assetMap[chain] as never } },
   });
+  let advanced = 0;
   for (const transaction of transactions) {
-    const confirmations = transaction.confirmations + 1;
-    await prisma.transaction.update({
-      where: { id: transaction.id },
-      data: {
-        confirmations,
-        blockHeight: confirmations === 1 ? height : transaction.blockHeight ?? height,
-        status: confirmations >= chainRequired[chain] ? "CONFIRMED" : "PENDING",
-      },
-    });
+    if (await advanceConfirmation(
+      (update) => prisma.transaction.updateMany(update),
+      transaction,
+      height,
+      chainRequired[chain],
+    )) advanced += 1;
   }
-  console.log(`[worker] ${chain} block ${height}, ${transactions.length} pending tx`);
+  console.log(`[worker] ${chain} block ${height}, advanced ${advanced}/${transactions.length} pending tx`);
 }
 
 for (const chain of ["ETH", "CRO", "BTC", "SOL"] as Chain[]) {
