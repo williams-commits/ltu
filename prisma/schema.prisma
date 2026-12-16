@@ -197,7 +197,7 @@ model AuditLog {
 
 model SupportConversation {
   id           String           @id @default(cuid())
-  userWalletId String
+  userWalletId String           @unique
   subject      String
   status       SupportStatus    @default(OPEN)
   createdAt    DateTime         @default(now())
@@ -205,7 +205,6 @@ model SupportConversation {
   user         User             @relation(fields: [userWalletId], references: [walletId], onDelete: Cascade)
   messages     SupportMessage[]
 
-  @@index([userWalletId, updatedAt])
   @@index([status, updatedAt])
 }
 

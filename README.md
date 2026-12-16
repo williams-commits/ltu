@@ -61,7 +61,7 @@ No user secret is sent to or stored by the server. The database stores wallet ID
 7. Restore wallet A in a fresh/incognito profile; balances reappear.
 8. Run reconciliation from the admin console and verify PASS.
 
-The admin console also supports wallet freeze/unfreeze, recent audit events, and a live support inbox. Support conversations and messages persist in PostgreSQL; users can see replies live while connected, and admins can reply or close/reopen requests from `/admin`. The app does not connect to an external support provider, so an operator must be signed in to the admin console to respond. Top up requests create support conversations only and never credit funds.
+The admin workspace groups Overview, Support, Treasury, and Access & Audit into URL-backed tabs, so the selected section survives refresh and browser back/forward. It also supports wallet freeze/unfreeze, audit history, and a live support inbox. Each wallet has one persistent support chat in PostgreSQL; users can see replies live while connected, and admins can reply or close/reopen chats from `/admin`. A user message reopens a closed chat, so the same thread can continue without creating another request. The app does not connect to an external support provider, so an operator must be signed in to the admin console to respond. Top up messages continue in the same chat and never credit funds.
 
 ## Commands
 

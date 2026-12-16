@@ -65,8 +65,35 @@
   - [x] Wire the wallet Support screen to create, load, and send messages.
   - [x] Add an admin inbox for live replies and conversation status.
   - [x] Stream new messages/status to both sides and cover authorization/persistence flows with tests.
-  - Acceptance: user messages persist across reloads; only the owner and admins can read a conversation; admin replies appear live in the user's wallet; the Top up flow creates an explicit support request without crediting funds.
+  - Acceptance: user messages persist across reloads; only the owner and admins can read a conversation; admin replies appear live in the user's wallet; Top up messages do not credit funds.
   - Final result: Prisma migration applied; all 31 tests, lint, typecheck, and production build pass; production HTTP smoke verified inbox SSE, admin reply, user SSE, and closure.
+- [x] Phase 12: One continuous support chat per wallet
+  - [x] Enforce one persistent conversation per wallet and merge any existing duplicate conversations without losing messages.
+  - [x] Remove the user's new-request and thread-selection controls; route top-up messages into the same chat.
+  - [x] Allow the user to continue the same chat after an admin closes it.
+  - [x] Verify API authorization, persistence, migration, lint, typecheck, tests, and production build.
+  - Acceptance: each wallet resolves to exactly one chat; the user can continue messaging that chat; admins receive all messages in the same live inbox thread.
+  - Final result: migration applied successfully; all 32 tests, lint, typecheck, and production build pass; Prisma reports the database schema is up to date.
+- [x] Phase 13: Reusable Radix admin workspace
+  - [x] Add reusable shadcn-style UI primitives backed by Radix and the existing Ult design tokens.
+  - [x] Group admin operations into Overview, Support, Treasury, and Access & Audit tabs.
+  - [x] Persist the selected tab in the App Router URL and preserve browser back/forward behavior.
+  - [x] Verify desktop/mobile rendering, tab navigation, typecheck, lint, tests, and production build.
+  - Acceptance: all admin operations remain available, the UI is grouped into accessible tabs, and a selected tab survives refresh and browser navigation.
+  - Final result: desktop and mobile admin screens verified; URL tab persistence confirmed across refresh/back; all 32 tests, lint, typecheck, and production build pass.
+- [x] Phase 14: Admin support conversation polish
+  - [x] Show a compact wallet identity, clear chat status, message count, and support-agent identity.
+  - [x] Load complete conversation history before rendering it; provide explicit loading and retry states.
+  - [x] Keep recent messages anchored at the bottom and make the reply composer guidance and character count clear.
+  - [x] Verify desktop/mobile layout, message scrolling, lint, typecheck, tests, and production build.
+  - Acceptance: support conversation context is clear, the latest messages remain visible without hiding older history, and admins can reliably wait/retry before replying.
+  - Final result: browser-verified full message history and bottom scrolling; mobile has no horizontal overflow; all 32 tests, lint, typecheck, production build, and `git diff --check` pass.
+- [x] Phase 15: Shared shadcn/Radix form controls
+  - [x] Add reusable Radix Select and Switch components matching the Ult dark/cyan design system.
+  - [x] Migrate every app-level input and textarea to shared shadcn-style controls and every select/switch to Radix primitives.
+  - [x] Verify select choices, accessible labels, keyboard open/close, and mobile overflow.
+  - Acceptance: app forms use the shared controls consistently; selects have a styled, keyboard-accessible option menu and existing field behavior is preserved.
+  - Final result: admin asset/action and wallet receive selects use Radix; all wallet inputs, textareas, and asset toggles use shared primitives; tests, lint, typecheck, and production build pass.
 
 ## Baseline Decisions
 
@@ -77,5 +104,5 @@
 
 ## NEXT STEPS
 
-- Core wallet and support functionality is complete. Begin screenshot-by-screenshot UI/UX refinement.
+- Continue screenshot-by-screenshot UI refinement outside the admin workspace, using shared form controls.
 - Support is an internal admin-operated chat; no external support provider or email delivery is configured.

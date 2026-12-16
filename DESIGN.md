@@ -41,6 +41,13 @@ The screenshots are the primary design reference. The app preserves the visual l
 - Send flow: title header, balance, large amount field, numeric keypad, fees and clear/max utilities.
 - Navigation tabs follow the screenshot's floating capsule treatment; only demo-safe routes are exposed.
 
+## Component library
+- Use shadcn/ui-style, source-owned components under `src/components/ui`, with Radix UI primitives for accessible interaction.
+- Use shared `Input` and `Textarea` fields, and Radix-backed `Select` and `Switch` controls for every app form; do not add page-level native form controls.
+- Compose new pages from the shared Button, Card, Input, Textarea, Select, Switch, Badge, and Tabs components rather than introducing page-specific replacements.
+- Keep shared components aligned to the palette and type/spacing rules above; use `src/lib/utils.ts` `cn()` for class composition.
+- The admin workspace is the first consumer of this foundation; use the same primitives for subsequent screenshot-led page polish.
+
 ## Motion
 Use restrained 160–220 ms opacity/transform transitions; no spring-heavy or decorative animation.
 

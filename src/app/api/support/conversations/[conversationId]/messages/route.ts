@@ -30,7 +30,7 @@ export async function POST(
   if (!conversation || (actor.role !== "ADMIN" && conversation.userWalletId !== actor.walletId)) {
     return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
   }
-  if (conversation.status !== "OPEN") {
+  if (actor.role === "ADMIN" && conversation.status !== "OPEN") {
     return NextResponse.json({ error: "This conversation is closed" }, { status: 409 });
   }
   if (!consumeRateLimit(`support-message:${actor.walletId}`, 30, 60_000)) {
@@ -42,10 +42,11 @@ export async function POST(
     const updated = await tx.supportConversation.updateMany({
       where: {
         id: conversationId,
-        status: "OPEN",
-        ...(actor.role === "ADMIN" ? {} : { userWalletId: actor.walletId }),
+        ...(actor.role === "ADMIN"
+          ? { status: "OPEN" as const }
+          : { userWalletId: actor.walletId }),
       },
-      data: { updatedAt: new Date() },
+      data: { status: "OPEN", updatedAt: new Date() },
     });
     if (updated.count !== 1) return null;
     return tx.supportMessage.create({

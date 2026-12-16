@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   userFindUnique: vi.fn(),
   conversationFindMany: vi.fn(),
   conversationFindUnique: vi.fn(),
-  conversationCreate: vi.fn(),
+  conversationUpsert: vi.fn(),
   conversationUpdate: vi.fn(),
   conversationUpdateMany: vi.fn(),
   messageCreate: vi.fn(),
@@ -20,7 +20,7 @@ vi.mock("@/lib/prisma", () => ({
     supportConversation: {
       findMany: mocks.conversationFindMany,
       findUnique: mocks.conversationFindUnique,
-      create: mocks.conversationCreate,
+      upsert: mocks.conversationUpsert,
       update: mocks.conversationUpdate,
       updateMany: mocks.conversationUpdateMany,
     },
@@ -35,7 +35,7 @@ import { GET as adminInbox, PATCH as updateSupportStatus } from "../admin/suppor
 import { GET as conversationEvents } from "./conversations/[conversationId]/events/route";
 import { GET as getConversation } from "./conversations/[conversationId]/route";
 import { POST as postMessage } from "./conversations/[conversationId]/messages/route";
-import { GET as listConversations, POST as createConversation } from "./conversations/route";
+import { GET as getMyConversation, POST as sendUserMessage } from "./conversations/route";
 
 function request(path: string, method: string, body?: unknown): NextRequest {
   return new NextRequest(`http://localhost${path}`, {
@@ -51,63 +51,88 @@ function context(conversationId = "conversation-1") {
 
 afterEach(() => vi.clearAllMocks());
 
-describe("support conversation APIs", () => {
-  it("persists a user's opening message with a new conversation", async () => {
+describe("support chat APIs", () => {
+  it("creates or appends to the user's single support conversation", async () => {
     mocks.getSessionWallet.mockResolvedValue("user-wallet");
     mocks.userFindUnique.mockResolvedValue({ role: "USER" });
     const conversation = {
       id: "conversation-1",
-      subject: "Top up request",
+      subject: "Wallet support",
       status: "OPEN",
       messages: [{ id: "message-1", body: "Please help me top up." }],
     };
-    mocks.conversationCreate.mockResolvedValue(conversation);
+    mocks.conversationUpsert.mockResolvedValue(conversation);
 
-    const response = await createConversation(request("/api/support/conversations", "POST", {
-      subject: "Top up request",
+    const response = await sendUserMessage(request("/api/support/conversations", "POST", {
       body: "Please help me top up.",
     }));
 
     expect(response.status).toBe(201);
     expect((await response.json()).conversation.id).toBe("conversation-1");
-    expect(mocks.conversationCreate).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({
+    expect(mocks.conversationUpsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { userWalletId: "user-wallet" },
+      create: expect.objectContaining({
         userWalletId: "user-wallet",
-        subject: "Top up request",
+        subject: "Wallet support",
+        messages: { create: expect.objectContaining({ body: "Please help me top up.", senderRole: "USER" }) },
+      }),
+      update: expect.objectContaining({
+        status: "OPEN",
         messages: { create: expect.objectContaining({ body: "Please help me top up.", senderRole: "USER" }) },
       }),
       include: {
         messages: {
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 100,
           select: { id: true, conversationId: true, senderRole: true, body: true, createdAt: true },
         },
+        _count: { select: { messages: true } },
       },
     }));
   });
 
-  it("prevents admin accounts from opening user support requests", async () => {
+  it("prevents admin accounts from messaging through the user chat endpoint", async () => {
     mocks.getSessionWallet.mockResolvedValue("admin-wallet");
     mocks.userFindUnique.mockResolvedValue({ role: "ADMIN" });
 
-    const response = await createConversation(request("/api/support/conversations", "POST", {
-      subject: "Support request",
+    const response = await sendUserMessage(request("/api/support/conversations", "POST", {
       body: "This should not open as a user conversation.",
     }));
 
     expect(response.status).toBe(403);
-    expect(mocks.conversationCreate).not.toHaveBeenCalled();
+    expect(mocks.conversationUpsert).not.toHaveBeenCalled();
   });
 
-  it("lists only the authenticated user's conversations", async () => {
+  it("returns only the authenticated user's single conversation", async () => {
     mocks.getSessionWallet.mockResolvedValue("user-wallet");
     mocks.userFindUnique.mockResolvedValue({ role: "USER" });
-    mocks.conversationFindMany.mockResolvedValue([]);
+    mocks.conversationFindUnique.mockResolvedValue(null);
 
-    const response = await listConversations();
+    const response = await getMyConversation();
 
     expect(response.status).toBe(200);
-    expect(mocks.conversationFindMany).toHaveBeenCalledWith(expect.objectContaining({
+    expect((await response.json()).conversation).toBeNull();
+    expect(mocks.conversationFindUnique).toHaveBeenCalledWith(expect.objectContaining({
       where: { userWalletId: "user-wallet" },
     }));
+  });
+
+  it("loads the existing wallet chat with its messages in chronological order", async () => {
+    mocks.getSessionWallet.mockResolvedValue("user-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "USER" });
+    mocks.conversationFindUnique.mockResolvedValue({
+      id: "conversation-1",
+      userWalletId: "user-wallet",
+      messages: [
+        { id: "message-2", body: "Second", createdAt: new Date("2026-01-02T00:00:00Z") },
+        { id: "message-1", body: "First", createdAt: new Date("2026-01-01T00:00:00Z") },
+      ],
+    });
+
+    const response = await getMyConversation();
+
+    expect((await response.json()).conversation.messages.map((message: { id: string }) => message.id))
+      .toEqual(["message-1", "message-2"]);
   });
 
   it("hides another user's conversation from an authenticated user", async () => {
@@ -124,7 +149,7 @@ describe("support conversation APIs", () => {
     expect(response.status).toBe(404);
   });
 
-  it("does not allow a user to send to a closed conversation", async () => {
+  it("reopens the same conversation when a user sends after it was closed", async () => {
     mocks.getSessionWallet.mockResolvedValue("user-wallet");
     mocks.userFindUnique.mockResolvedValue({ role: "USER" });
     mocks.conversationFindUnique.mockResolvedValue({
@@ -132,14 +157,33 @@ describe("support conversation APIs", () => {
       userWalletId: "user-wallet",
       status: "CLOSED",
     });
+    mocks.conversationUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.messageCreate.mockResolvedValue({
+      id: "message-user-2",
+      conversationId: "conversation-1",
+      senderWalletId: "user-wallet",
+      senderRole: "USER",
+      body: "Following up",
+      createdAt: new Date().toISOString(),
+    });
+    mocks.transaction.mockImplementation(async (callback) => callback({
+      supportConversation: { updateMany: mocks.conversationUpdateMany },
+      supportMessage: { create: mocks.messageCreate },
+    }));
 
     const response = await postMessage(
       request("/api/support/conversations/conversation-1/messages", "POST", { body: "Following up" }),
       context(),
     );
 
-    expect(response.status).toBe(409);
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(response.status).toBe(201);
+    expect(mocks.conversationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "conversation-1", userWalletId: "user-wallet" },
+      data: expect.objectContaining({ status: "OPEN" }),
+    }));
+    expect(mocks.messageCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ body: "Following up", senderRole: "USER" }),
+    }));
   });
 
   it("does not let a user post to another user's conversation", async () => {

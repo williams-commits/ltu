@@ -43,6 +43,16 @@ import {
 } from "@/lib/client/keystore";
 import { ASSET_DECIMALS, FEES, NETWORK } from "@/lib/constants";
 import { canonicalPayload, SignedPayload } from "@/lib/ledger";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 
 type Asset = keyof typeof ASSET_DECIMALS;
 type View =
@@ -226,8 +236,6 @@ export default function WalletApp() {
   const [handle, setHandle] = useState("");
   const [supportInput, setSupportInput] = useState("");
   const [supportContext, setSupportContext] = useState<"general" | "topup">("general");
-  const supportContextRef = useRef<"general" | "topup">("general");
-  const [supportConversations, setSupportConversations] = useState<SupportConversationRow[]>([]);
   const [supportConversationId, setSupportConversationId] = useState<string | null>(null);
   const [supportConversation, setSupportConversation] = useState<SupportConversationRow | null>(null);
   const [supportLoading, setSupportLoading] = useState(false);
@@ -284,10 +292,8 @@ export default function WalletApp() {
     setRevealedMnemonic("");
     setSupportConversationId(null);
     setSupportConversation(null);
-    setSupportConversations([]);
     setSupportInput("");
     setSupportContext("general");
-    supportContextRef.current = "general";
   }, []);
 
   useEffect(() => {
@@ -332,18 +338,16 @@ export default function WalletApp() {
       try {
         const response = await fetch("/api/support/conversations", { cache: "no-store" });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error ?? "Could not load support requests.");
-        if (!Array.isArray(data.conversations)) throw new Error("Support inbox returned an invalid response.");
+        if (!response.ok) throw new Error(data.error ?? "Could not load your support chat.");
+        if (data.conversation !== null && (!data.conversation || typeof data.conversation.id !== "string")) {
+          throw new Error("Support chat returned an invalid response.");
+        }
         if (!active) return;
-        const conversations = data.conversations as SupportConversationRow[];
-        setSupportConversations(conversations);
-        const selected = supportContextRef.current === "topup"
-          ? undefined
-          : conversations.find((item) => item.status === "OPEN") ?? conversations[0];
-        setSupportConversationId(selected?.id ?? null);
-        setSupportConversation(selected ?? null);
+        const conversation = data.conversation as SupportConversationRow | null;
+        setSupportConversationId(conversation?.id ?? null);
+        setSupportConversation(conversation);
       } catch (error) {
-        if (active) setSupportError(error instanceof Error ? error.message : "Could not load support requests.");
+        if (active) setSupportError(error instanceof Error ? error.message : "Could not load your support chat.");
       } finally {
         if (active) setSupportLoading(false);
       }
@@ -372,9 +376,6 @@ export default function WalletApp() {
             if (update.conversation) {
               const conversation = update.conversation;
               setSupportConversation(conversation);
-              setSupportConversations((current) => current.map((item) =>
-                item.id === conversation.id ? { ...item, ...conversation } : item,
-              ));
             }
           } catch {
             setSupportError("Received an invalid live support update.");
@@ -727,7 +728,6 @@ export default function WalletApp() {
   }
 
   function openGeneralSupport() {
-    supportContextRef.current = "general";
     setSupportContext("general");
     setSupportConversationId(null);
     setSupportConversation(null);
@@ -738,7 +738,6 @@ export default function WalletApp() {
   }
 
   function openTopUpSupport() {
-    supportContextRef.current = "topup";
     setSupportContext("topup");
     setSupportInput("I’d like to top up my wallet.");
     setSupportConversationId(null);
@@ -748,25 +747,6 @@ export default function WalletApp() {
     setView("support");
   }
 
-  function selectSupportConversation(conversation: SupportConversationRow) {
-    supportContextRef.current = "general";
-    setSupportContext("general");
-    setSupportConversationId(conversation.id);
-    setSupportConversation(conversation);
-    setSupportError("");
-    setSupportLive(false);
-  }
-
-  function startNewSupportConversation() {
-    supportContextRef.current = "general";
-    setSupportContext("general");
-    setSupportConversationId(null);
-    setSupportConversation(null);
-    setSupportInput("");
-    setSupportError("");
-    setSupportLive(false);
-  }
-
   async function sendSupportMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const body = supportInput.trim();
@@ -774,48 +754,38 @@ export default function WalletApp() {
     setSupportSending(true);
     setSupportError("");
     try {
-      const creating = !supportConversationId;
       const response = await fetch(
-        creating
-          ? "/api/support/conversations"
-          : `/api/support/conversations/${supportConversationId}/messages`,
+        supportConversationId
+          ? `/api/support/conversations/${supportConversationId}/messages`
+          : "/api/support/conversations",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(creating
-            ? {
-                subject: supportContext === "topup" ? "Top up request" : "Wallet support",
-                body,
-              }
-            : { body }),
+          body: JSON.stringify({ body }),
         },
       );
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Message could not be sent.");
-      if (creating) {
+      if (!supportConversationId) {
         const conversation = data.conversation as SupportConversationRow;
         if (!conversation?.id || !Array.isArray(conversation.messages)) {
-          throw new Error("Support returned an invalid conversation.");
+          throw new Error("Support returned an invalid chat.");
         }
-        setSupportConversations((current) => [
-          conversation,
-          ...current.filter((item) => item.id !== conversation.id),
-        ]);
         setSupportConversation(conversation);
         setSupportConversationId(conversation.id);
-        supportContextRef.current = "general";
-        setSupportContext("general");
       } else {
         const sentMessage = data.message as SupportMessageRow;
         if (!sentMessage?.id) throw new Error("Support returned an invalid message.");
         setSupportConversation((current) => current && ({
           ...current,
+          status: "OPEN",
           updatedAt: sentMessage.createdAt,
           messages: current.messages.some((item) => item.id === sentMessage.id)
             ? current.messages
             : [...current.messages, sentMessage],
         }));
       }
+      setSupportContext("general");
       setSupportInput("");
     } catch (error) {
       setSupportError(error instanceof Error ? error.message : "Message could not be sent.");
@@ -866,7 +836,7 @@ export default function WalletApp() {
               <h1>Welcome back</h1>
               <p>Unlock your wallet on this device.</p>
               <label className="field-label" htmlFor="unlock-passcode">6-digit passcode</label>
-              <input
+              <Input
                 id="unlock-passcode"
                 className="wallet-input"
                 autoComplete="one-time-code"
@@ -913,7 +883,7 @@ export default function WalletApp() {
                     {quizPrompts.map((prompt, index) => (
                       <label className="field-label" key={prompt.index}>
                         Word {prompt.index + 1}
-                        <input
+                        <Input
                           className="wallet-input"
                           autoComplete="off"
                           value={quizAnswers[index]}
@@ -942,7 +912,7 @@ export default function WalletApp() {
                   <h1>Secure your wallet</h1>
                   <p>Your passcode encrypts the wallet stored in this browser.</p>
                   <label className="field-label" htmlFor="create-passcode">Choose a 6-digit passcode</label>
-                  <input
+                  <Input
                     id="create-passcode"
                     className="wallet-input"
                     autoComplete="new-password"
@@ -965,7 +935,7 @@ export default function WalletApp() {
               <h1>Restore wallet</h1>
               <p>Enter your 12 or 24-word recovery phrase to restore your demo wallet.</p>
               <label className="field-label" htmlFor="restore-phrase">Recovery phrase</label>
-              <textarea
+              <Textarea
                 id="restore-phrase"
                 className="wallet-input phrase-input"
                 autoComplete="off"
@@ -975,7 +945,7 @@ export default function WalletApp() {
                 placeholder="Enter your recovery phrase"
               />
               <label className="field-label" htmlFor="restore-passcode">New 6-digit passcode</label>
-              <input
+              <Input
                 id="restore-passcode"
                 className="wallet-input"
                 inputMode="numeric"
@@ -1136,7 +1106,7 @@ export default function WalletApp() {
           <div className="page-title-block"><h1>Markets</h1><p>Read-only market data for demo assets</p></div>
           <label className="market-search">
             <Search size={18} />
-            <input value={selectedAssetSearch} onChange={(event) => setSelectedAssetSearch(event.target.value)} placeholder="Search by name or symbol" />
+            <Input className="wallet-search-input" aria-label="Search markets" value={selectedAssetSearch} onChange={(event) => setSelectedAssetSearch(event.target.value)} placeholder="Search by name or symbol" />
           </label>
           <div className="market-banner">
             <span className="market-banner-icon"><ArrowLeftRight size={20} /></span>
@@ -1184,7 +1154,7 @@ export default function WalletApp() {
           <ScreenHeader title="Token management" onBack={() => setView("wallet")} />
           <label className="market-search token-search">
             <Search size={18} />
-            <input value={tokenSearch} onChange={(event) => setTokenSearch(event.target.value)} placeholder="Search token" />
+            <Input className="wallet-search-input" aria-label="Search tokens" value={tokenSearch} onChange={(event) => setTokenSearch(event.target.value)} placeholder="Search token" />
           </label>
           <p className="settings-intro">Choose which supported demo assets to show in your wallet.</p>
           <div className="asset-list token-management-list">
@@ -1192,11 +1162,11 @@ export default function WalletApp() {
               <label className="token-toggle-row" key={asset}>
                 <AssetMark asset={asset} />
                 <span className="asset-row-copy"><b>{ASSET_NAMES[asset]}</b><small>{formatBase(balances[asset], asset)} {asset}</small></span>
-                <input
-                  type="checkbox"
+                <Switch
+                  className="token-visibility-switch"
                   checked={visibleAssets.includes(asset)}
-                  onChange={() => setVisibleAssets((current) =>
-                    current.includes(asset) ? current.filter((value) => value !== asset) : [...current, asset],
+                  onCheckedChange={(checked) => setVisibleAssets((current) =>
+                    checked ? [...current, asset] : current.filter((value) => value !== asset),
                   )}
                   aria-label={`Show ${ASSET_NAMES[asset]} on wallet`}
                 />
@@ -1258,7 +1228,7 @@ export default function WalletApp() {
           <SettingsGroup title="Profile">
             <div className="settings-handle-field">
                 <label htmlFor="public-handle">Public handle</label>
-                <input id="public-handle" className="wallet-input" value={handle} onChange={(event) => setHandle(event.target.value)} placeholder="Choose a handle" />
+                <Input id="public-handle" className="wallet-input" value={handle} onChange={(event) => setHandle(event.target.value)} placeholder="Choose a handle" />
               <button className="text-button" onClick={() => void setProfileHandle()}>Save handle</button>
               </div>
           </SettingsGroup>
@@ -1283,16 +1253,16 @@ export default function WalletApp() {
             <div className="reveal-controls">
               <b>Confirm export</b>
               <p>Enter your passcode to export the encrypted keystore file.</p>
-              <input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={exportPasscode} onChange={(event) => setExportPasscode(event.target.value.replace(/\D/g, ""))} placeholder="6-digit passcode" />
+              <Input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={exportPasscode} onChange={(event) => setExportPasscode(event.target.value.replace(/\D/g, ""))} placeholder="6-digit passcode" />
               <button className="primary-button" onClick={() => void exportEncryptedKeystore()}>Export keystore</button>
             </div>
           </div>
           <div className="inline-message" hidden={!showPasscodeControl}>
             <div className="reveal-controls">
               <b>Change passcode</b>
-              <input className="wallet-input" style={{ marginTop: 10 }} inputMode="numeric" maxLength={6} type="password" value={currentPasscode} onChange={(event) => setCurrentPasscode(event.target.value.replace(/\D/g, ""))} placeholder="Current passcode" />
-              <input className="wallet-input" style={{ marginTop: 9 }} inputMode="numeric" maxLength={6} type="password" value={newPasscode} onChange={(event) => setNewPasscode(event.target.value.replace(/\D/g, ""))} placeholder="New passcode" />
-              <input className="wallet-input" style={{ marginTop: 9 }} inputMode="numeric" maxLength={6} type="password" value={confirmPasscode} onChange={(event) => setConfirmPasscode(event.target.value.replace(/\D/g, ""))} placeholder="Confirm new passcode" />
+              <Input className="wallet-input" style={{ marginTop: 10 }} inputMode="numeric" maxLength={6} type="password" value={currentPasscode} onChange={(event) => setCurrentPasscode(event.target.value.replace(/\D/g, ""))} placeholder="Current passcode" />
+              <Input className="wallet-input" style={{ marginTop: 9 }} inputMode="numeric" maxLength={6} type="password" value={newPasscode} onChange={(event) => setNewPasscode(event.target.value.replace(/\D/g, ""))} placeholder="New passcode" />
+              <Input className="wallet-input" style={{ marginTop: 9 }} inputMode="numeric" maxLength={6} type="password" value={confirmPasscode} onChange={(event) => setConfirmPasscode(event.target.value.replace(/\D/g, ""))} placeholder="Confirm new passcode" />
               <button className="primary-button" onClick={() => void updatePasscode()}>Save passcode</button>
             </div>
           </div>
@@ -1301,7 +1271,7 @@ export default function WalletApp() {
               <div className="reveal-controls">
                 <b>Reveal recovery phrase</b>
                 <p>Only reveal this where no one else can see your screen.</p>
-                <input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={revealPasscode} onChange={(event) => setRevealPasscode(event.target.value.replace(/\D/g, ""))} placeholder="6-digit passcode" />
+                <Input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={revealPasscode} onChange={(event) => setRevealPasscode(event.target.value.replace(/\D/g, ""))} placeholder="6-digit passcode" />
                 <button className="primary-button" onClick={() => void revealRecoveryPhrase()}>Reveal phrase</button>
               </div>
             ) : (
@@ -1326,7 +1296,7 @@ export default function WalletApp() {
           <section className="send-form-section">
             <label className="field-label" htmlFor="recipient-address">Recipient address</label>
             <div className="recipient-input-wrap">
-              <input
+              <Input
                 id="recipient-address"
                 className="wallet-input"
                 autoComplete="off"
@@ -1421,7 +1391,7 @@ export default function WalletApp() {
           </div>
           <div className="simulation-callout"><ShieldCheck size={17} /><span>This transfer exists only in the demo ledger. No blockchain or real funds are involved.</span></div>
           <label className="field-label" htmlFor="send-confirm-passcode">Confirm with your 6-digit passcode</label>
-          <input id="send-confirm-passcode" className="wallet-input passcode-field" type="password" inputMode="numeric" maxLength={6} value={sendPasscode} onChange={(event) => setSendPasscode(event.target.value.replace(/\D/g, ""))} />
+          <Input id="send-confirm-passcode" className="wallet-input passcode-field" type="password" inputMode="numeric" maxLength={6} value={sendPasscode} onChange={(event) => setSendPasscode(event.target.value.replace(/\D/g, ""))} />
           {message && <div className="inline-message error-message">{message}</div>}
           <button className="primary-button flow-bottom-button" disabled={busy} onClick={() => void submitTransfer()}>
             {busy ? "Signing…" : "Confirm & send"}
@@ -1435,9 +1405,16 @@ export default function WalletApp() {
           <div className="receive-asset-selector">
             <AssetMark asset={selectedAsset} />
             <div><b>{ASSET_NAMES[selectedAsset]}</b><small>{selectedAsset} · demo address format</small></div>
-            <select aria-label="Choose asset" value={selectedAsset} onChange={(event) => setSelectedAsset(event.target.value as Asset)}>
-              {ASSETS.map((asset) => <option value={asset} key={asset}>{asset}</option>)}
-            </select>
+            <Select value={selectedAsset} onValueChange={(value) => setSelectedAsset(value as Asset)}>
+              <SelectTrigger className="receive-asset-trigger" aria-label="Choose asset">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ASSETS.map((asset) => (
+                  <SelectItem value={asset} key={asset}>{asset}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="receive-content">
             <div className="qr-frame">
@@ -1478,7 +1455,7 @@ export default function WalletApp() {
           </div>
           <div className="earn-search">
             <Search size={18} />
-            <input placeholder="Search asset or product" />
+            <Input className="wallet-search-input" aria-label="Search earn products" placeholder="Search asset or product" />
           </div>
           <div className="earn-filter-row">
             {["Stablecoins", "Vaults", "Staking", "DeFi"].map((filter, index) => (
@@ -1501,29 +1478,14 @@ export default function WalletApp() {
       {view === "support" && (
         <main className="wallet-main subpage-main support-page">
           <ScreenHeader title="Ult support" onBack={navigateBack} right={<button className="icon-button" aria-label="Close support" onClick={() => setView("home")}><X size={23} /></button>} />
-          <div className="support-conversation-bar">
-            <div className="support-conversation-list" aria-label="Your support requests">
-              {supportConversations.map((conversation) => (
-                <button
-                  className={`support-conversation-chip ${supportConversationId === conversation.id ? "support-conversation-active" : ""}`}
-                  key={conversation.id}
-                  onClick={() => selectSupportConversation(conversation)}
-                >
-                  <b>{conversation.subject}</b>
-                  <small>{conversation.status.toLowerCase()} · {conversation._count?.messages ?? conversation.messages.length} messages</small>
-                </button>
-              ))}
+          {supportContext === "topup" && (
+            <div className="support-topic">
+              <b>Top up support</b>
+              <span>This message continues in your existing support chat. Wallet balances are never changed by chat.</span>
             </div>
-            <button className="support-new-button" onClick={startNewSupportConversation}>＋ New request</button>
-          </div>
+          )}
           {supportError && <p className="support-error" role="status">{supportError}</p>}
           <div className="support-thread">
-            {supportContext === "topup" && !supportConversationId && (
-              <div className="support-topic">
-                <b>Top up request</b>
-                <span>Send this request to the admin support team. Wallet balances are never changed by chat.</span>
-              </div>
-            )}
             {supportConversation?.messages.map((item) => (
               <div className={`support-message ${item.senderRole === "USER" ? "support-outgoing" : "support-incoming"}`} key={item.id}>
                 {item.senderRole === "ADMIN"
@@ -1549,7 +1511,9 @@ export default function WalletApp() {
             {supportConversation && (
               <div className="support-live-status" role="status">
                 <span className={supportLive ? "support-live-dot" : "support-offline-dot"} />
-                {supportConversation.status === "CLOSED" ? "Conversation closed" : supportLive ? "Live updates connected" : "Reconnecting to support…"}
+                {supportConversation.status === "CLOSED"
+                  ? "Closed · send a message to reopen this chat"
+                  : supportLive ? "Live updates connected" : "Reconnecting to support…"}
               </div>
             )}
           </div>
@@ -1558,18 +1522,19 @@ export default function WalletApp() {
             onSubmit={(event) => void sendSupportMessage(event)}
           >
             <span className="icon-button support-attachment-disabled" aria-hidden="true"><Copy size={18} /></span>
-            <input
+            <Input
+              className="wallet-composer-input"
               value={supportInput}
               onChange={(event) => setSupportInput(event.target.value)}
-              placeholder={supportConversation?.status === "CLOSED" ? "This conversation is closed" : "Type a message…"}
+              placeholder="Type a message…"
               maxLength={2000}
-              disabled={supportSending || supportLoading || supportConversation?.status === "CLOSED"}
+              disabled={supportSending || supportLoading}
             />
             <button
               className="send-message-button"
               type="submit"
               aria-label="Send message"
-              disabled={!supportInput.trim() || supportSending || supportLoading || supportConversation?.status === "CLOSED"}
+              disabled={!supportInput.trim() || supportSending || supportLoading}
             >
               <ArrowUpRight size={19} />
             </button>

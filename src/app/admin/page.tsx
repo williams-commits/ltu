@@ -1,8 +1,49 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  Activity,
+  ArrowLeft,
+  CircleCheck,
+  CircleDollarSign,
+  LayoutDashboard,
+  Landmark,
+  MessageSquareText,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  Users,
+  WalletCards,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { decryptKeystore, loadLocalKeystore } from "@/lib/client/keystore";
+
+const ADMIN_TAB_VALUES = ["overview", "support", "treasury", "access"] as const;
+type AdminTab = (typeof ADMIN_TAB_VALUES)[number];
+
+function isAdminTab(value: string | null): value is AdminTab {
+  return ADMIN_TAB_VALUES.some((tab) => tab === value);
+}
 
 type AdminOverview = {
   users: number;
@@ -64,7 +105,28 @@ function parseAirdropCsv(value: string): AirdropRow[] {
   });
 }
 
+function formatBaseUnits(value: string): string {
+  return /^-?\d+$/.test(value) ? BigInt(value).toLocaleString("en-US") : value;
+}
+
+function formatWalletLabel(walletId: string): string {
+  return walletId.length > 20 ? `${walletId.slice(0, 10)}…${walletId.slice(-8)}` : walletId;
+}
+
 export default function AdminPage() {
+  return (
+    <Suspense fallback={<main className="admin-console"><p className="admin-loading">Loading admin workspace…</p></main>}>
+      <AdminConsole />
+    </Suspense>
+  );
+}
+
+function AdminConsole() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const activeTab = isAdminTab(requestedTab) ? requestedTab : "overview";
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [reconcile, setReconcile] = useState<{ pass: boolean; results: ReconcileResult[] } | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
@@ -77,7 +139,11 @@ export default function AdminPage() {
   const [supportChatBusy, setSupportChatBusy] = useState(false);
   const [supportInboxLive, setSupportInboxLive] = useState(false);
   const [supportThreadLive, setSupportThreadLive] = useState(false);
-  const supportMessagesEndRef = useRef<HTMLDivElement>(null);
+  const [supportThreadRetry, setSupportThreadRetry] = useState(0);
+  const supportThreadLoading = Boolean(
+    overview && selectedSupportId && selectedSupport?.id !== selectedSupportId && !supportChatError,
+  );
+  const supportMessagesRef = useRef<HTMLDivElement>(null);
   const [asset, setAsset] = useState("ETH");
   const [address, setAddress] = useState("");
   const [amount, setAmount] = useState("");
@@ -87,6 +153,13 @@ export default function AdminPage() {
   const [message, setMessage] = useState("");
   const [passcode, setPasscode] = useState("");
   const [busy, setBusy] = useState(false);
+
+  function changeAdminTab(value: string) {
+    if (!isAdminTab(value)) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", value);
+    router.push(`${pathname}?${params.toString()}`, { scroll: false });
+  }
 
   const refresh = useCallback(async () => {
     const [
@@ -154,6 +227,7 @@ export default function AdminPage() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "Could not open this conversation.");
         if (!active) return;
+        setSupportThreadLive(false);
         setSelectedSupport(data.conversation as SupportConversation);
         source = new EventSource(`/api/support/conversations/${selectedSupportId}/events`);
         source.onopen = () => setSupportThreadLive(true);
@@ -174,10 +248,11 @@ export default function AdminPage() {
       active = false;
       source?.close();
     };
-  }, [overview, selectedSupportId]);
+  }, [overview, selectedSupportId, supportThreadRetry]);
 
   useEffect(() => {
-    supportMessagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const messages = supportMessagesRef.current;
+    if (messages) messages.scrollTo({ top: messages.scrollHeight, behavior: "smooth" });
   }, [selectedSupport?.id, selectedSupport?.messages.length]);
 
   async function authorizeLocalAction(): Promise<boolean> {
@@ -375,155 +450,424 @@ export default function AdminPage() {
 
   return (
     <main className="admin-console">
-      <header className="admin-header">
-        <Link href="/" className="admin-back">← <span>Wallet</span></Link>
-        <h1>Admin Console</h1>
-        <span className="admin-badge">SIMULATION · NO REAL FUNDS</span>
+      <header className="admin-topbar">
+        <Button asChild size="sm" variant="ghost" className="admin-wallet-link">
+          <Link href="/"><ArrowLeft size={16} /> Wallet</Link>
+        </Button>
+        <div className="admin-title-block">
+          <span className="admin-kicker">OPERATIONS</span>
+          <h1>Admin workspace</h1>
+          <p>Manage treasury, access controls, and support from one place.</p>
+        </div>
+        <div className="admin-topbar-status">
+          <Badge><span className="admin-badge-dot" /> SIMULATION · NO REAL FUNDS</Badge>
+          <span className={`admin-live-indicator ${supportInboxLive ? "is-live" : ""}`}>
+            <i />{supportInboxLive ? "Support live" : "Connecting"}
+          </span>
+        </div>
       </header>
-      {!overview && <p className="admin-message" role="status">Admin access required. Restore and sign in with the seeded admin wallet.</p>}
-      <section className="admin-panel">
-        <div className="admin-panel-heading"><h2>Overview</h2><span className="network-dot" /></div>
-        {overview ? (
-          <>
-            <p>{overview.users} users · {overview.wallets} chain wallets · {overview.transactions} transactions</p>
-            <div className="admin-treasury-list">
-              {Object.entries(overview.treasury ?? {}).map(([symbol, balance]) =>
-                <span key={symbol}><b>{symbol}</b><small>{balance} base units</small></span>,
-              )}
-            </div>
-          </>
-        ) : <p>Restricted to the seeded admin wallet.</p>}
-        <button className="admin-secondary" disabled={busy} onClick={() => void reconcileSupply()}>Run reconciliation</button>
-        {reconcile && (
-          <p className={reconcile.pass ? "reconcile-pass" : "reconcile-fail"}>
-            {reconcile.pass ? "PASS" : "FAIL"}
-            {reconcile.results.length > 0 &&
-              ` · ${reconcile.results.map((item) => `${item.asset}:${item.ok ? "PASS" : "FAIL"}`).join(" ")}`}
-          </p>
-        )}
-      </section>
-      <section className="admin-panel admin-support-panel">
-        <div className="admin-panel-heading">
-        <h2>Live support</h2>
-        <span className={`admin-live-indicator ${supportInboxLive ? "is-live" : ""}`}>
-          <i />{supportInboxLive ? "Inbox live" : "Connecting"}
-        </span>
+      {!overview && (
+        <div className="admin-access-notice" role="status">
+          <ShieldCheck size={18} />
+          <span>Admin access required. Restore and sign in with the seeded admin wallet.</span>
         </div>
-        {supportChatError && <p className="admin-message" role="status">{supportChatError}</p>}
-        <div className="admin-support-layout">
-        <nav className="admin-support-threads" aria-label="Support conversations">
-          {supportThreads.length === 0
-            ? <p>{overview ? "No support conversations yet." : "Admin access required."}</p>
-            : supportThreads.map((thread) => (
-              <button
-                className={`admin-support-thread ${selectedSupportId === thread.id ? "is-selected" : ""}`}
-                key={thread.id}
-                onClick={() => {
-                  setSelectedSupportId(thread.id);
-                  setSelectedSupport(thread);
-                  setSupportReply("");
-                  setSupportChatError("");
-                  setSupportThreadLive(false);
-                }}
-              >
-                <span><b>{thread.subject}</b><small>{thread.user.handle ?? thread.userWalletId.slice(0, 12)}</small></span>
-                <small className={`support-status support-status-${thread.status.toLowerCase()}`}>{thread.status}</small>
-                <small className="admin-support-preview">{thread.messages[0]?.body ?? "No messages"}</small>
-              </button>
-            ))}
-        </nav>
-        {selectedSupport ? (
-          <div className="admin-support-chat">
-            <header className="admin-support-chat-header">
-              <div>
-                <b>{selectedSupport.subject}</b>
-                <small>{selectedSupport.user.handle ?? selectedSupport.userWalletId} · {supportThreadLive ? "Live messages" : "Connecting…"}</small>
-              </div>
-              <button className="admin-secondary" disabled={supportChatBusy} onClick={() => void toggleSupportStatus()}>
-                {selectedSupport.status === "OPEN" ? "Close" : "Reopen"}
-              </button>
-            </header>
-            <div className="admin-support-messages" aria-live="polite">
-              {selectedSupport.messages.map((item) => (
-                <article className={`admin-support-message ${item.senderRole === "ADMIN" ? "is-admin" : ""}`} key={item.id}>
-                  <small>{item.senderRole === "ADMIN" ? "Support" : selectedSupport.user.handle ?? "User"} · {new Date(item.createdAt).toLocaleString()}</small>
-                  <p>{item.body}</p>
-                </article>
-              ))}
-              <div ref={supportMessagesEndRef} />
+      )}
+      {message && <p className="admin-feedback" role="status">{message}</p>}
+
+      <Tabs value={activeTab} onValueChange={changeAdminTab}>
+        <TabsList aria-label="Admin workspace sections" className="admin-tabs-list">
+          <TabsTrigger value="overview"><LayoutDashboard size={16} />Overview</TabsTrigger>
+          <TabsTrigger value="support">
+            <MessageSquareText size={16} />Support
+            {supportThreads.some((thread) => thread.status === "OPEN") && (
+              <span className="admin-tab-count">{supportThreads.filter((thread) => thread.status === "OPEN").length}</span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="treasury"><Landmark size={16} />Treasury</TabsTrigger>
+          <TabsTrigger value="access"><ShieldCheck size={16} />Access &amp; audit</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview">
+          <div className="admin-section-intro">
+            <div>
+              <span className="admin-kicker">CONTROL CENTER</span>
+              <h2>System overview</h2>
+              <p>Wallet activity and treasury health at a glance.</p>
             </div>
-            <form className="admin-support-composer" onSubmit={(event) => void sendSupportReply(event)}>
-              <input
-                value={supportReply}
-                onChange={(event) => setSupportReply(event.target.value)}
-                placeholder={selectedSupport.status === "CLOSED" ? "Reopen to reply" : "Reply to this conversation…"}
-                maxLength={2000}
-                disabled={supportChatBusy || selectedSupport.status === "CLOSED"}
-              />
-              <button className="admin-primary" type="submit" disabled={supportChatBusy || selectedSupport.status === "CLOSED" || !supportReply.trim()}>
-                Send reply
-              </button>
-            </form>
+            <Badge variant="muted"><span className="network-dot" /> Internal simulation</Badge>
           </div>
-        ) : (
-          <p className="admin-support-empty">{overview ? "Select a conversation to view and reply." : "Support inbox is admin-only."}</p>
-        )}
-        </div>
-      </section>
-      <section className="admin-panel admin-send-panel">
-        <div className="admin-panel-heading"><h2>Treasury send</h2></div>
-        <label className="admin-label">Asset
-          <select className="admin-input" value={asset} onChange={(event) => setAsset(event.target.value)}>{["ETH", "BTC", "SOL", "CRO", "USDC"].map((name) => <option key={name}>{name}</option>)}</select>
-        </label>
-        <label className="admin-label">Recipient
-          <input className="admin-input" value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Generated demo address" />
-        </label>
-        <label className="admin-label">Amount (base units)
-          <input className="admin-input" value={amount} onChange={(event) => setAmount(event.target.value.replace(/\D/g, ""))} placeholder="Positive integer" inputMode="numeric" />
-        </label>
-        <label className="admin-label">Admin passcode
-          <input className="admin-input" value={passcode} onChange={(event) => setPasscode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="6-digit passcode" type="password" inputMode="numeric" maxLength={6} />
-        </label>
-        <button className="admin-primary" disabled={busy} onClick={() => void send()}>Sign treasury send</button>
-      </section>
-      <section className="admin-panel admin-send-panel">
-        <div className="admin-panel-heading"><h2>Bulk airdrop</h2></div>
-        <p>One CSV row per demo wallet. Amounts must be positive integer base units.</p>
-        <label className="admin-label" htmlFor="airdrop-csv">CSV (address, asset, amountBase)
-          <textarea id="airdrop-csv" className="admin-input admin-textarea" value={airdropCsv} onChange={(event) => setAirdropCsv(event.target.value)} placeholder={"address,asset,amountBase\n0x...,ETH,1000000000000000000"} />
-        </label>
-        <button className="admin-primary" disabled={busy} onClick={() => void submitAirdrop()}>Sign bulk airdrop</button>
-      </section>
-      <section className="admin-panel admin-send-panel">
-        <div className="admin-panel-heading"><h2>Wallet access</h2></div>
-        <label className="admin-label">Wallet address
-          <input className="admin-input" value={freezeAddress} onChange={(event) => setFreezeAddress(event.target.value)} placeholder="Wallet address" />
-        </label>
-        <label className="admin-label">Action
-          <select className="admin-input" value={freeze ? "freeze" : "unfreeze"} onChange={(event) => setFreeze(event.target.value === "freeze")}>
-            <option value="freeze">Freeze</option><option value="unfreeze">Unfreeze</option>
-          </select>
-        </label>
-        <button className="admin-secondary" disabled={busy} onClick={() => void updateFreezeState()}>Apply wallet status</button>
-      </section>
-      <section className="admin-panel">
-        <div className="admin-panel-heading">
-          <h2>Recent audit events</h2>
-          <button className="admin-secondary" disabled={busy} onClick={() => void refreshAudit()}>Refresh</button>
-        </div>
-        {auditError ? <p role="status">{auditError}</p> : auditLogs.length === 0 ? <p>No audit events available.</p> : (
-          <ul className="admin-audit-list">
-            {auditLogs.map((entry) => (
-              <li key={entry.id}>
-                <b>{entry.action}</b>
-                <small>{new Date(entry.createdAt).toLocaleString()}</small>
-                <code>{JSON.stringify(entry.meta)}</code>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      {message && <p className="admin-message" role="status">{message}</p>}
+
+          <div className="admin-metrics-grid">
+            <Card className="admin-stat-card">
+              <CardContent className="admin-stat-content">
+                <span className="admin-stat-icon"><Users size={19} /></span>
+                <div><small>Registered users</small><strong>{overview?.users.toLocaleString() ?? "—"}</strong><span>Wallet profiles</span></div>
+              </CardContent>
+            </Card>
+            <Card className="admin-stat-card">
+              <CardContent className="admin-stat-content">
+                <span className="admin-stat-icon"><WalletCards size={19} /></span>
+                <div><small>Chain wallets</small><strong>{overview?.wallets.toLocaleString() ?? "—"}</strong><span>Across supported chains</span></div>
+              </CardContent>
+            </Card>
+            <Card className="admin-stat-card">
+              <CardContent className="admin-stat-content">
+                <span className="admin-stat-icon"><Activity size={19} /></span>
+                <div><small>Transactions</small><strong>{overview?.transactions.toLocaleString() ?? "—"}</strong><span>Ledger activity</span></div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="admin-overview-grid">
+            <Card>
+              <CardHeader className="admin-card-header-row">
+                <div><CardTitle>Treasury balances</CardTitle><CardDescription>Available demo funds by asset, shown in base units.</CardDescription></div>
+                <Badge variant="muted">{Object.keys(overview?.treasury ?? {}).length} assets</Badge>
+              </CardHeader>
+              <CardContent>
+                <div className="admin-treasury-grid">
+                  {Object.entries(overview?.treasury ?? {}).map(([symbol, balance]) => (
+                    <div className="admin-treasury-item" key={symbol}>
+                      <span className="admin-asset-symbol">{symbol}</span>
+                      <strong title={`${balance} base units`}>{formatBaseUnits(balance)}</strong>
+                      <small>Base units</small>
+                    </div>
+                  ))}
+                  {overview && Object.keys(overview.treasury ?? {}).length === 0 && (
+                    <p className="admin-empty-note">No treasury balances found.</p>
+                  )}
+                  {!overview && <p className="admin-empty-note">Treasury data is available to the seeded admin wallet.</p>}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="admin-reconcile-card">
+              <CardHeader>
+                <span className="admin-stat-icon"><CircleDollarSign size={19} /></span>
+                <CardTitle>Supply reconciliation</CardTitle>
+                <CardDescription>Compare minted supply with the ledger before funding operations.</CardDescription>
+              </CardHeader>
+              <CardContent className="admin-reconcile-content">
+                <Button variant="secondary" disabled={busy || !overview} onClick={() => void reconcileSupply()}>
+                  <RefreshCw size={15} /> Run reconciliation
+                </Button>
+                {reconcile && (
+                  <div className={`admin-reconcile-result ${reconcile.pass ? "is-pass" : "is-fail"}`} role="status">
+                    <Badge variant={reconcile.pass ? "success" : "danger"}>
+                      {reconcile.pass ? <CircleCheck size={13} /> : null}
+                      {reconcile.pass ? "PASS" : "FAIL"}
+                    </Badge>
+                    <div>{reconcile.results.map((item) => (
+                      <span key={item.asset}>{item.asset}<b>{item.ok ? "PASS" : "FAIL"}</b></span>
+                    ))}</div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card className="admin-audit-preview-card">
+            <CardHeader className="admin-card-header-row">
+              <div><CardTitle>Recent activity</CardTitle><CardDescription>Latest changes recorded by the admin system.</CardDescription></div>
+              <Button variant="ghost" size="sm" onClick={() => changeAdminTab("access")}>View audit log <ArrowLeft className="admin-rotate-icon" size={14} /></Button>
+            </CardHeader>
+            <CardContent>
+              {auditError ? <p className="admin-empty-note" role="status">{auditError}</p> : auditLogs.length === 0 ? (
+                <p className="admin-empty-note">No audit activity recorded yet.</p>
+              ) : (
+                <ul className="admin-audit-preview-list">
+                  {auditLogs.slice(0, 4).map((entry) => (
+                    <li key={entry.id}>
+                      <span className="admin-audit-mark"><Activity size={15} /></span>
+                      <span><b>{entry.action.replaceAll("_", " ")}</b><small>{new Date(entry.createdAt).toLocaleString()}</small></span>
+                      <code>{JSON.stringify(entry.meta)}</code>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="support">
+          <div className="admin-section-intro">
+            <div>
+              <span className="admin-kicker">CUSTOMER CARE</span>
+              <h2>Live support</h2>
+              <p>Reply in the wallet’s continuous support chat.</p>
+            </div>
+            <Badge variant={supportInboxLive ? "success" : "muted"}>
+              <span className={supportInboxLive ? "admin-badge-dot is-live" : "admin-badge-dot"} />
+              {supportInboxLive ? "Inbox live" : "Connecting"}
+            </Badge>
+          </div>
+          {supportChatError && <p className="admin-feedback" role="status">{supportChatError}</p>}
+          <Card className="admin-support-card">
+            <CardContent className="py-5">
+              <div className="admin-support-layout">
+                <nav className="admin-support-threads" aria-label="Support conversations">
+                  {supportThreads.length === 0
+                    ? <p>{overview ? "No support chats yet." : "Admin access required."}</p>
+                    : supportThreads.map((thread) => (
+                      <button
+                        type="button"
+                        className={`admin-support-thread ${selectedSupportId === thread.id ? "is-selected" : ""}`}
+                        key={thread.id}
+                        aria-pressed={selectedSupportId === thread.id}
+                        onClick={() => {
+                          if (selectedSupportId === thread.id) return;
+                          setSelectedSupportId(thread.id);
+                          setSelectedSupport(null);
+                          setSupportReply("");
+                          setSupportChatError("");
+                          setSupportThreadLive(false);
+                        }}
+                      >
+                        <span><b>{thread.user.handle ?? thread.userWalletId.slice(0, 12)}</b><small className={`support-status support-status-${thread.status.toLowerCase()}`}>{thread.status}</small></span>
+                        <small className="admin-support-preview">{thread.messages[0]?.body ?? "No messages"}</small>
+                        <small className="admin-thread-updated">{new Date(thread.updatedAt).toLocaleString()}</small>
+                      </button>
+                    ))}
+                </nav>
+                {selectedSupport && selectedSupport.id === selectedSupportId ? (
+                  <div className="admin-support-chat">
+                    <header className="admin-support-chat-header">
+                      <div className="admin-support-identity">
+                        <span className="admin-support-avatar">
+                          {(selectedSupport.user.handle?.slice(0, 1) ?? "U").toUpperCase()}
+                        </span>
+                        <div className="admin-support-identity-copy">
+                          <div className="admin-support-name-row">
+                            <b>{selectedSupport.user.handle ?? "Wallet support"}</b>
+                            <Badge variant={selectedSupport.status === "OPEN" ? "success" : "muted"}>
+                              {selectedSupport.status}
+                            </Badge>
+                          </div>
+                          <div className="admin-support-wallet-row">
+                            <span>Wallet</span>
+                            <code title={selectedSupport.userWalletId}>{formatWalletLabel(selectedSupport.userWalletId)}</code>
+                            <span aria-hidden="true">·</span>
+                            <span>{selectedSupport._count.messages} messages</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="admin-support-header-actions">
+                        <Badge variant={supportThreadLive ? "success" : "muted"}>
+                          <span className={`admin-badge-dot ${supportThreadLive ? "is-live" : ""}`} />
+                          {supportThreadLive ? "Live" : "Connecting"}
+                        </Badge>
+                        <Button variant={selectedSupport.status === "OPEN" ? "outline" : "secondary"} size="sm" disabled={supportChatBusy} onClick={() => void toggleSupportStatus()}>
+                          {selectedSupport.status === "OPEN" ? "Close chat" : "Reopen"}
+                        </Button>
+                      </div>
+                    </header>
+                    <div ref={supportMessagesRef} className="admin-support-messages" aria-label="Support chat history" aria-live="polite">
+                      <div className="admin-support-message-stack">
+                        {selectedSupport.messages.length === 0 ? (
+                          <div className="admin-chat-start-note">
+                            <MessageSquareText size={17} />
+                            <span>This support chat has no messages yet.</span>
+                          </div>
+                        ) : selectedSupport.messages.map((item) => (
+                          <article className={`admin-support-message ${item.senderRole === "ADMIN" ? "is-admin" : ""}`} key={item.id}>
+                            <small>{item.senderRole === "ADMIN" ? "Ult Support" : selectedSupport.user.handle ?? "User"} · {new Date(item.createdAt).toLocaleString()}</small>
+                            <p>{item.body}</p>
+                          </article>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="admin-support-composer-wrap">
+                      <div className="admin-support-composer-meta">
+                        <span>Replying as Ult Support</span>
+                        <span>{supportReply.length}/2000</span>
+                      </div>
+                      <form className="admin-support-composer" onSubmit={(event) => void sendSupportReply(event)}>
+                        <Input
+                          value={supportReply}
+                          onChange={(event) => setSupportReply(event.target.value)}
+                          placeholder={selectedSupport.status === "CLOSED" ? "Reopen chat to reply" : "Write a reply…"}
+                          maxLength={2000}
+                          disabled={supportChatBusy || selectedSupport.status === "CLOSED"}
+                          aria-label="Reply to support chat"
+                        />
+                        <Button type="submit" size="sm" disabled={supportChatBusy || selectedSupport.status === "CLOSED" || !supportReply.trim()}>
+                          Send <Send size={14} />
+                        </Button>
+                      </form>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="admin-support-empty">
+                    {supportThreadLoading ? (
+                      <>
+                        <span className="admin-chat-loading-mark"><RefreshCw size={18} /></span>
+                        <b>Opening support chat</b>
+                        <span>Loading the full conversation and connecting live updates.</span>
+                      </>
+                    ) : overview && selectedSupportId ? (
+                      <>
+                        <MessageSquareText size={22} />
+                        <b>Chat could not be opened</b>
+                        <span>Check the connection and try loading this conversation again.</span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setSupportChatError("");
+                            setSupportThreadRetry((attempt) => attempt + 1);
+                          }}
+                        >
+                          <RefreshCw size={14} /> Retry
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <MessageSquareText size={22} />
+                        <b>{overview ? "Select a support chat" : "Admin access required"}</b>
+                        <span>{overview ? "Choose a wallet conversation to view its history and reply." : "Sign in with the seeded admin wallet to open the inbox."}</span>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="treasury">
+          <div className="admin-section-intro">
+            <div>
+              <span className="admin-kicker">FUND MANAGEMENT</span>
+              <h2>Treasury operations</h2>
+              <p>All funding actions are signed locally and recorded in the ledger.</p>
+            </div>
+            <Badge variant="muted"><ShieldCheck size={13} /> Admin only</Badge>
+          </div>
+          <div className="admin-forms-grid">
+            <Card>
+              <CardHeader>
+                <CardTitle>Send from treasury</CardTitle>
+                <CardDescription>Send demo funds to one wallet. Confirm the recipient before signing.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form className="admin-form-grid" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+                  <div className="admin-field">
+                    <label htmlFor="treasury-asset">Asset</label>
+                    <Select value={asset} onValueChange={setAsset}>
+                      <SelectTrigger id="treasury-asset" className="admin-select" aria-label="Asset">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {["ETH", "BTC", "SOL", "CRO", "USDC"].map((name) => (
+                          <SelectItem key={name} value={name}>{name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <label className="admin-field admin-field-wide">Recipient wallet
+                    <Input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Paste a generated demo address" autoComplete="off" />
+                  </label>
+                  <label className="admin-field">Amount in base units
+                    <Input value={amount} onChange={(event) => setAmount(event.target.value.replace(/\D/g, ""))} placeholder="Positive integer" inputMode="numeric" />
+                  </label>
+                  <label className="admin-field">Admin passcode
+                    <Input value={passcode} onChange={(event) => setPasscode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="6-digit passcode" type="password" inputMode="numeric" maxLength={6} autoComplete="current-password" />
+                  </label>
+                  <Button type="submit" size="lg" className="admin-form-action" disabled={busy || !overview}>
+                    <Send size={16} /> Sign treasury send
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Bulk airdrop</CardTitle>
+                <CardDescription>Distribute demo balances to multiple wallets with one signed CSV batch.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form className="admin-form-grid" onSubmit={(event) => { event.preventDefault(); void submitAirdrop(); }}>
+                  <p className="admin-form-hint admin-field-wide">One row per wallet. Amounts must be positive integer base units.</p>
+                  <label className="admin-field admin-field-wide" htmlFor="airdrop-csv">CSV · address, asset, amountBase
+                    <Textarea id="airdrop-csv" value={airdropCsv} onChange={(event) => setAirdropCsv(event.target.value)} placeholder={"address,asset,amountBase\n0x...,ETH,1000000000000000000"} />
+                  </label>
+                  <label className="admin-field admin-field-wide">Admin passcode
+                    <Input value={passcode} onChange={(event) => setPasscode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="6-digit passcode" type="password" inputMode="numeric" maxLength={6} autoComplete="current-password" />
+                  </label>
+                  <Button type="submit" size="lg" className="admin-form-action" disabled={busy || !overview}>
+                    <Send size={16} /> Sign bulk airdrop
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="access">
+          <div className="admin-section-intro">
+            <div>
+              <span className="admin-kicker">SECURITY &amp; HISTORY</span>
+              <h2>Access and audit</h2>
+              <p>Review administrative actions and manage wallet access.</p>
+            </div>
+          </div>
+          <div className="admin-access-grid">
+            <Card>
+              <CardHeader>
+                <CardTitle>Wallet access</CardTitle>
+                <CardDescription>Freeze a wallet to block transfers, or restore access.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form className="admin-form-grid" onSubmit={(event) => { event.preventDefault(); void updateFreezeState(); }}>
+                  <label className="admin-field admin-field-wide">Wallet address
+                    <Input value={freezeAddress} onChange={(event) => setFreezeAddress(event.target.value)} placeholder="Wallet address" autoComplete="off" />
+                  </label>
+                  <div className="admin-field admin-field-wide">
+                    <label htmlFor="wallet-access-action">Action</label>
+                    <Select
+                      value={freeze ? "freeze" : "unfreeze"}
+                      onValueChange={(value) => setFreeze(value === "freeze")}
+                    >
+                      <SelectTrigger id="wallet-access-action" className="admin-select" aria-label="Action">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="freeze">Freeze wallet</SelectItem>
+                        <SelectItem value="unfreeze">Unfreeze wallet</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Button type="submit" variant={freeze ? "danger" : "secondary"} className="admin-form-action" disabled={busy || !overview}>
+                    <ShieldCheck size={16} /> {freeze ? "Freeze wallet" : "Restore wallet access"}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="admin-card-header-row">
+                <div><CardTitle>Audit log</CardTitle><CardDescription>Recent treasury, access, and support actions.</CardDescription></div>
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => void refreshAudit()}>
+                  <RefreshCw size={14} /> Refresh
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {auditError ? <p className="admin-empty-note" role="status">{auditError}</p> : auditLogs.length === 0 ? (
+                  <p className="admin-empty-note">No audit events available.</p>
+                ) : (
+                  <ul className="admin-audit-list">
+                    {auditLogs.map((entry) => (
+                      <li key={entry.id}>
+                        <b>{entry.action.replaceAll("_", " ")}</b>
+                        <small>{new Date(entry.createdAt).toLocaleString()}</small>
+                        <code>{JSON.stringify(entry.meta)}</code>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+      </Tabs>
     </main>
   );
 }
