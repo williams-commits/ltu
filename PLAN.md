@@ -120,6 +120,13 @@
   - [x] Correct the total-value conversion so localized amount formatting cannot produce `$NaN`.
   - Acceptance: the Explore screen follows the screenshot's layout, all displayed balances/prices come from the existing wallet and price APIs, unavailable market changes remain clearly unavailable, and mobile/desktop layouts preserve navigation and wallet actions.
   - Final result: confirmed screenshot-led 768px layout and 320/390px no-overflow behavior; verified live/cached CoinGecko changes, provider-sourced USDC pricing, numeric balance totals, complete mover cards, market/assets navigation, and top-up-to-support flow. Lint, typecheck, 37 tests, production build, and `git diff --check` pass.
+- [x] Phase 20: Mobile-frame asset catalogue
+  - [x] Constrain and center the wallet shell and bottom navigation to a phone-width frame on desktop.
+  - [x] Add reusable asset-logo and asset-list components using validated provider logo URLs.
+  - [x] Add browse-only crypto (ADA, LINK, LTC, XRP, DOGE), RWA (PAXG, XAUT, ONDO), and Frankfurter reference FX pairs (EUR/USD, GBP/USD, USD/JPY).
+  - Acceptance: the wallet remains phone-width on desktop and responsive on mobile; market-only additions have real prices/logos or clear unavailable states and never imply ledger balances or transfer support.
+  - Decision: keep new listings market-only; the current ledger and key derivation support only the existing five assets and four chains, so do not imply that added listings can be funded or transferred.
+  - Final result: desktop shell and dock verified at 430px and mobile at 390px with no horizontal overflow; all 10 crypto logos loaded, all five wallet-supported assets alone remain selectable, and search/category filtering, RWA disclaimers, and Frankfurter reference rates passed browser checks. All 38 tests, lint, typecheck, production build, and `git diff --check` pass.
 
 ## Baseline Decisions
 
@@ -130,7 +137,6 @@
 
 ## NEXT STEPS
 
-- Continue screenshot-by-screenshot UI refinement outside the admin workspace when the next reference is supplied, using shared form controls.
-- For each page, implement its supplied screenshot using the shared shadcn/Radix component foundation and the Explore screenshot's color theme.
+- Phase 20 is complete; continue with the next screenshot-led page using the shared shadcn/Radix component foundation and the Explore screenshot's color theme.
 - Start `npm run worker` in a separate terminal when you want new simulated blocks to appear in the explorer.
 - Support is an internal admin-operated chat; no external support provider or email delivery is configured.

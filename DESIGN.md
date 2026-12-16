@@ -37,8 +37,9 @@ The supplied Explore screenshot is the authoritative color and surface reference
 - Card: charcoal background, thin border, 20 px radius; rows separated by hairlines.
 - Inputs: charcoal surface, 1 px border, cyan focus border; large, readable labels.
 - Asset row: circular token color mark, name/symbol left, amount and USD value right.
-- App shell: mobile-first top header, bottom floating navigation; desktop centered content with wider row layout and top navigation.
+- App shell: mobile-first wallet in a 430 px phone-width frame, centered on desktop, with its bottom navigation centered to the same frame.
 - Explore follows the supplied hierarchy: For you and total value, horizontally browsable top movers, Hot & new asset pills, paired gainers/least-movers cards, and a floating search above four primary tabs with a separate Assets action. Market figures come from the supported-asset APIs; unavailable changes are never invented.
+- Market catalogue uses provider-sourced CoinGecko logos for crypto/RWA rows and reference-only Frankfurter FX pairs; the five ledger assets remain the only balanceable and transferable assets.
 - Send flow: title header, balance, large amount field, numeric keypad, fees and clear/max utilities.
 - Navigation tabs follow the screenshot's floating capsule treatment; only demo-safe routes are exposed.
 
@@ -55,15 +56,15 @@ The supplied Explore screenshot is the authoritative color and surface reference
 Use restrained 160–220 ms opacity/transform transitions; no spring-heavy or decorative animation.
 
 ## Imagery
-Token marks are simple CSS initials/color discs or lightweight inline iconography. Avoid product photography and external image dependencies. No logos copied from screenshots.
+Token marks use validated CoinGecko logo URLs with CSS symbol fallbacks. Currency-pair marks are lightweight text/flag-like identifiers; avoid product photography and logos copied from screenshots.
 
 ## Do / Don't
 - Do preserve the near-black monochrome canvas and cyan primary actions.
 - Do make balances, asset names, and action hierarchies prominent.
-- Do keep mobile layouts close to the provided 768 px-wide screenshots.
+- Do keep mobile layouts close to the provided 768 px-wide screenshots while centering the same phone-width frame on desktop.
 - Do label the app as a simulation and explain no real funds are used.
 - Don't include Google login, external bank links, trading, perps, swaps, staking, or RPC/network selectors.
-- Don't use unsupported assets from the screenshots; this demo only supports ETH, BTC, SOL, CRO, and USDC.
+- Don't imply market-only listings are wallet-supported; only ETH, BTC, SOL, CRO, and USDC have ledger balances and transfer flows.
 - Don't use blue accent from the provisional prototype.
 - Don't make secondary content brighter than primary balance/action content.
 

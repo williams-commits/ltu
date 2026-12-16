@@ -25,13 +25,14 @@ describe("market price API", () => {
   it("uses CoinGecko's live USDC spot price and 24-hour change", async () => {
     mocks.findUnique.mockResolvedValue(null);
     mocks.upsert.mockResolvedValue({});
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      ethereum: { usd: 3521, usd_24h_change: 1.2 },
-      bitcoin: { usd: 96420, usd_24h_change: 0.8 },
-      solana: { usd: 198, usd_24h_change: 2.4 },
-      cronos: { usd: 0.12, usd_24h_change: null },
-      "usd-coin": { usd: 0.9998, usd_24h_change: -0.02 },
-    }), { status: 200 })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify([
+      {
+        id: "usd-coin",
+        current_price: 0.9998,
+        price_change_percentage_24h: -0.02,
+        image: "https://coin-images.coingecko.com/coins/images/6319/large/USDC.png",
+      },
+    ]), { status: 200 })));
 
     const response = await GET();
     const result = await response.json();
@@ -39,12 +40,22 @@ describe("market price API", () => {
     expect(result.source).toBe("coingecko");
     expect(result.prices.USDC).toBe(0.9998);
     expect(result.changes24h.USDC).toBe(-0.02);
+    expect(result.marketAssets.find((asset: { symbol: string }) => asset.symbol === "USDC")).toEqual(expect.objectContaining({
+      priceUsd: 0.9998,
+      change24h: -0.02,
+      logoUrl: "https://coin-images.coingecko.com/coins/images/6319/large/USDC.png",
+    }));
     expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({
       update: {
-        prices: {
+        prices: expect.objectContaining({
           prices: expect.objectContaining({ USDC: 0.9998 }),
           changes24h: expect.objectContaining({ USDC: -0.02 }),
-        },
+          marketAssets: expect.arrayContaining([expect.objectContaining({
+            symbol: "USDC",
+            priceUsd: 0.9998,
+            change24h: -0.02,
+          })]),
+        }),
       },
     }));
   });

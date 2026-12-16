@@ -1,13 +1,26 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { ASSET_DECIMALS, type Asset } from "@/lib/constants";
+import {
+  emptyMarketAssets,
+  MARKET_ASSET_CATALOG,
+  type MarketAssetQuote,
+} from "@/lib/market-catalog";
 
-const ASSETS = ["BTC", "ETH", "USDC", "CRO", "SOL"] as const;
-type Asset = (typeof ASSETS)[number];
 type PriceMap = Record<Asset, number>;
 type PriceChanges = Record<Asset, number | null>;
 
+const ASSETS = Object.keys(ASSET_DECIMALS) as Asset[];
 const fallback: PriceMap = { ETH: 3521, BTC: 96420, SOL: 198, CRO: 0.12, USDC: 1 };
 const noChanges: PriceChanges = { BTC: null, ETH: null, USDC: null, CRO: null, SOL: null };
+const logoHosts = new Set(["coin-images.coingecko.com", "assets.coingecko.com"]);
+
+type PriceCacheSnapshot = {
+  prices: PriceMap;
+  changes24h: PriceChanges;
+  hasChanges: boolean;
+  marketAssets: MarketAssetQuote[] | null;
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -22,25 +35,51 @@ function isPriceMap(value: unknown): value is PriceMap {
 
 function normalizePrices(value: unknown): PriceMap | null {
   if (!isPriceMap(value)) return null;
-  return { BTC: value.BTC, ETH: value.ETH, USDC: value.USDC, CRO: value.CRO, SOL: value.SOL };
+  return Object.fromEntries(ASSETS.map((asset) => [asset, value[asset]])) as PriceMap;
 }
 
 function normalizeChanges(value: unknown): PriceChanges {
-  const changeFor = (asset: Asset) => {
-    if (!isRecord(value)) return null;
+  return Object.fromEntries(ASSETS.map((asset) => {
+    if (!isRecord(value)) return [asset, null];
     const change = value[asset];
-    return typeof change === "number" && Number.isFinite(change) ? change : null;
-  };
-  return {
-    BTC: changeFor("BTC"),
-    ETH: changeFor("ETH"),
-    USDC: changeFor("USDC"),
-    CRO: changeFor("CRO"),
-    SOL: changeFor("SOL"),
-  };
+    return [asset, typeof change === "number" && Number.isFinite(change) ? change : null];
+  })) as PriceChanges;
 }
 
-function readCache(value: unknown) {
+function readLogoUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || !logoHosts.has(url.hostname) || !url.pathname.startsWith("/coins/images/")) {
+      return null;
+    }
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function normalizeMarketAssets(value: unknown): MarketAssetQuote[] | null {
+  if (!Array.isArray(value)) return null;
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const item of value) {
+    if (isRecord(item) && typeof item.id === "string") byId.set(item.id, item);
+  }
+
+  return MARKET_ASSET_CATALOG.map((definition) => {
+    const item = byId.get(definition.id);
+    const price = item?.priceUsd;
+    const change = item?.change24h;
+    return {
+      ...definition,
+      priceUsd: typeof price === "number" && Number.isFinite(price) && price > 0 ? price : null,
+      change24h: typeof change === "number" && Number.isFinite(change) ? change : null,
+      logoUrl: readLogoUrl(item?.logoUrl),
+    };
+  });
+}
+
+function readCache(value: unknown): PriceCacheSnapshot | null {
   if (isRecord(value) && isRecord(value.prices)) {
     const prices = normalizePrices(value.prices);
     if (!prices) return null;
@@ -48,71 +87,113 @@ function readCache(value: unknown) {
       prices,
       changes24h: normalizeChanges(value.changes24h),
       hasChanges: isRecord(value.changes24h),
+      marketAssets: normalizeMarketAssets(value.marketAssets),
     };
   }
   const prices = normalizePrices(value);
-  return prices ? { prices, changes24h: noChanges, hasChanges: false } : null;
+  return prices ? { prices, changes24h: noChanges, hasChanges: false, marketAssets: null } : null;
 }
 
-function readCoinPrice(coin: unknown, fallbackPrice: number) {
-  if (!isRecord(coin)) return fallbackPrice;
-  const price = coin.usd;
-  return typeof price === "number" && Number.isFinite(price) && price > 0 ? price : fallbackPrice;
+function fallbackMarketAssets(prices: PriceMap, changes24h: PriceChanges): MarketAssetQuote[] {
+  return emptyMarketAssets().map((asset) => {
+    const supportedAsset = ASSETS.find((candidate) => candidate === asset.symbol);
+    return supportedAsset
+      ? { ...asset, priceUsd: prices[supportedAsset], change24h: changes24h[supportedAsset] }
+      : asset;
+  });
 }
 
-function readCoinChange(coin: unknown) {
-  if (!isRecord(coin)) return null;
-  const change = coin.usd_24h_change;
-  return typeof change === "number" && Number.isFinite(change) ? change : null;
+function readPositiveNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function readChange(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function readProviderMarketAssets(value: unknown): MarketAssetQuote[] | null {
+  if (!Array.isArray(value)) return null;
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const item of value) {
+    if (isRecord(item) && typeof item.id === "string") byId.set(item.id, item);
+  }
+  if (byId.size === 0) return null;
+
+  return MARKET_ASSET_CATALOG.map((definition) => {
+    const item = byId.get(definition.id);
+    return {
+      ...definition,
+      priceUsd: readPositiveNumber(item?.current_price),
+      change24h: readChange(item?.price_change_percentage_24h),
+      logoUrl: readLogoUrl(item?.image),
+    };
+  });
+}
+
+function walletPrices(marketAssets: MarketAssetQuote[]): PriceMap {
+  return Object.fromEntries(ASSETS.map((asset) => {
+    const marketAsset = marketAssets.find((item) => item.symbol === asset);
+    return [asset, marketAsset?.priceUsd ?? fallback[asset]];
+  })) as PriceMap;
+}
+
+function walletChanges(marketAssets: MarketAssetQuote[]): PriceChanges {
+  return Object.fromEntries(ASSETS.map((asset) => {
+    const marketAsset = marketAssets.find((item) => item.symbol === asset);
+    return [asset, marketAsset?.change24h ?? null];
+  })) as PriceChanges;
+}
+
+function providerUrl(): URL {
+  const url = new URL("https://api.coingecko.com/api/v3/coins/markets");
+  url.searchParams.set("vs_currency", "usd");
+  url.searchParams.set("ids", MARKET_ASSET_CATALOG.map((asset) => asset.id).join(","));
+  url.searchParams.set("price_change_percentage", "24h");
+  url.searchParams.set("sparkline", "false");
+  return url;
 }
 
 export async function GET() {
   const cached = await prisma.priceCache.findUnique({ where: { id: "coingecko-60s" } });
   const cachedSnapshot = cached ? readCache(cached.prices) : null;
   const cacheIsFresh = cached && cached.updatedAt.getTime() > Date.now() - 60_000;
-  if (cacheIsFresh && cachedSnapshot?.hasChanges) {
+  if (cacheIsFresh && cachedSnapshot?.hasChanges && cachedSnapshot.marketAssets) {
     return NextResponse.json({
       source: "cache",
       prices: cachedSnapshot.prices,
       changes24h: cachedSnapshot.changes24h,
+      marketAssets: cachedSnapshot.marketAssets,
     });
   }
 
   try {
-    const response = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum,bitcoin,solana,cronos,usd-coin&vs_currencies=usd&include_24hr_change=true", {
-      next: { revalidate: 60 },
-    });
+    const response = await fetch(providerUrl(), { next: { revalidate: 60 } });
     if (!response.ok) throw new Error("CoinGecko unavailable");
-    const data: unknown = await response.json();
-    if (!isRecord(data)) throw new Error("CoinGecko returned invalid market data");
-    const prices = {
-      ETH: readCoinPrice(data.ethereum, fallback.ETH),
-      BTC: readCoinPrice(data.bitcoin, fallback.BTC),
-      SOL: readCoinPrice(data.solana, fallback.SOL),
-      CRO: readCoinPrice(data.cronos, fallback.CRO),
-      USDC: readCoinPrice(data["usd-coin"], fallback.USDC),
-    };
-    const changes24h = {
-      ETH: readCoinChange(data.ethereum),
-      BTC: readCoinChange(data.bitcoin),
-      SOL: readCoinChange(data.solana),
-      CRO: readCoinChange(data.cronos),
-      USDC: readCoinChange(data["usd-coin"]),
-    };
+    const marketAssets = readProviderMarketAssets(await response.json());
+    if (!marketAssets) throw new Error("CoinGecko returned invalid market data");
+    const prices = walletPrices(marketAssets);
+    const changes24h = walletChanges(marketAssets);
     await prisma.priceCache.upsert({
       where: { id: "coingecko-60s" },
-      update: { prices: { prices, changes24h } },
-      create: { id: "coingecko-60s", prices: { prices, changes24h } },
+      update: { prices: { prices, changes24h, marketAssets } },
+      create: { id: "coingecko-60s", prices: { prices, changes24h, marketAssets } },
     });
-    return NextResponse.json({ source: "coingecko", prices, changes24h });
+    return NextResponse.json({ source: "coingecko", prices, changes24h, marketAssets });
   } catch {
     if (cachedSnapshot) {
       return NextResponse.json({
         source: "stale-cache",
         prices: cachedSnapshot.prices,
         changes24h: cachedSnapshot.changes24h,
+        marketAssets: cachedSnapshot.marketAssets ??
+          fallbackMarketAssets(cachedSnapshot.prices, cachedSnapshot.changes24h),
       });
     }
-    return NextResponse.json({ source: "static-fallback", prices: fallback, changes24h: noChanges });
+    return NextResponse.json({
+      source: "static-fallback",
+      prices: fallback,
+      changes24h: noChanges,
+      marketAssets: fallbackMarketAssets(fallback, noChanges),
+    });
   }
 }
