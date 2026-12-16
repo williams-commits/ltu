@@ -1336,6 +1336,12 @@ export default function WalletApp() {
   const earnDepositUsd = earnDepositPrice === null
     ? null
     : formatUsd((Number(earnDepositAmount) || 0) * earnDepositPrice);
+  const earnDepositBalance = earnDepositAsset
+    ? formatBase(balances[earnDepositAsset], earnDepositAsset, 2)
+    : "0";
+  const earnDepositBalanceDisplay = earnDepositBalance.includes(".")
+    ? earnDepositBalance
+    : `${earnDepositBalance}.00`;
 
   function openEarnDeposit(asset: Asset) {
     setEarnDepositAmount("0");
@@ -2975,7 +2981,7 @@ export default function WalletApp() {
                 <b>Balance {earnDepositAsset}</b>
                 <small>Ult Network · demo</small>
               </span>
-              <strong>{formatBase(balances[earnDepositAsset], earnDepositAsset)} {earnDepositAsset}</strong>
+              <strong>{earnDepositBalanceDisplay} {earnDepositAsset}</strong>
               <button
                 type="button"
                 className="earn-deposit-add"
@@ -3032,7 +3038,6 @@ export default function WalletApp() {
               <button type="button" className="earn-deposit-submit" disabled>
                 Pool unavailable
               </button>
-              <p className="earn-deposit-disclaimer">Deposits are disabled in this demo. Your wallet balance will not change.</p>
             </div>
           </>
         )}

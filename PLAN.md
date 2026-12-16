@@ -231,6 +231,12 @@
   - [x] Verify lint, typecheck, tests, production build, and diff checks.
   - Acceptance: modal closes safely, Add routes to existing top-up support, no action can submit a deposit or change balances, and unavailable pool/APY state is explicit.
   - Final result: supported Earn asset cards/rows open a full-screen slide-up deposit preview with ledger balance, demo-network label, provider-quote USD estimate when available, keypad, Clear, Max, Add-to-Support, unavailable yearly earnings, and a disabled Pool unavailable action. No earn deposit or wallet mutation is possible. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Visual validation requires an authenticated wallet and was not performed; no wallet was created.
+- [x] Phase 37: Compare deposit sheet to latest reference
+  - [x] Compare header, balance row, amount hierarchy, earnings summary, keypad, and disabled action proportions against the supplied screenshot.
+  - [x] Refine amount spacing/type scale and position the bottom controls to better match the reference.
+  - [x] Re-run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: the sheet follows the reference proportions while retaining explicit unavailable APY and non-executable deposit behavior.
+  - Final result: refined the balance-row inset, fixed two-decimal zero balance, amount font/vertical placement, earnings spacing, keypad action height, and bottom inset to better match the reference. All checks pass. Browser inspection confirmed only the unauthenticated setup page is available; visual interaction with the sheet remains unverified without an authenticated wallet.
 
 ## Baseline Decisions
 
