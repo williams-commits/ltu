@@ -174,6 +174,33 @@
   - [x] Verify lint, typecheck, all tests, production build, and diff checks.
   - Acceptance: the three supplied screens and their transitions are represented; token selections and fee preferences respond; wallet balances are not mocked; no swap/bridge transaction or fee can be submitted or displayed as live.
   - Final result: implemented the Swap entry sheet, full-screen pair preview, searchable token slide-up, and Advanced settings sheet with fee-speed controls. Only ledger assets and actual balances are shown; no rate or gas estimate is fabricated, and Review swap remains disabled. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Browser visual verification remains deferred because the available page is at wallet creation and no persistent wallet was created.
+- [x] Phase 28: Screenshot-led Assets page
+  - [x] Replace the address-first wallet view with the supplied total-value, asset-list, Manage Crypto, and Earn hierarchy.
+  - [x] Show real ledger balances and provider-backed 24-hour asset changes; preserve balance visibility control.
+  - [x] Keep market-only screenshot tokens out of wallet balances and retain Manage Crypto/asset detail navigation.
+  - [x] Verify lint, typecheck, all tests, production build, and diff checks.
+  - Acceptance: the Assets screen follows the supplied hierarchy and compact card treatment; only ledger-backed assets/balances appear; values and 24-hour changes are data-backed or shown unavailable.
+  - Final result: rebuilt the Assets view around portfolio value, privacy toggle, provider-backed 24-hour changes, separated asset cards, Manage Crypto, and Earn. The five supported ledger assets retain real balances; unsupported screenshot tokens were not presented as wallet holdings. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Browser visual verification remains deferred because the available page is unauthenticated.
+- [x] Phase 29: Screenshot-led token detail and Explore leaderboard navigation
+  - [x] Replace supported-asset and market-only detail screens with a shared screenshot-derived token detail layout.
+  - [x] Route token selectors, market rows, and Explore asset rows to the appropriate detail page; keep market-only Send/Receive disabled and Buy non-executable.
+  - [x] Move Top gainers and Top decliners/Least movers headings outside their cards and route headings to Perps while preserving token-row detail navigation.
+  - [x] Verify lint, typecheck, all tests, production build, and diff checks.
+  - Acceptance: every token opens a consistent detail landing page; wallet figures use ledger-backed balances; market values are provider-backed or unavailable; missing historical data/metrics are not fabricated; leaderboard headings navigate to Perps and token rows open details.
+  - Final result: implemented the shared detail view with provider-backed quote/change, real supported-asset balance and activity, disabled market-only transfer actions, a clearly illustrative chart, unavailable unconfigured metrics, and Support-routed Buy. Explore leaderboard headings are outside their cards and open Perps; asset rows open token details. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Browser visual verification remains deferred because the available page is unauthenticated and no wallet was created.
+- [x] Phase 30: Match token detail screenshot and add slide-up token selector
+  - [x] Compare the current token detail to the 2026-11-19 screenshot and refine balance row, action icons, timeframe/tab treatment, metrics card, and empty activity alignment.
+  - [x] Replace the token header's direct Markets navigation with an accessible searchable slide-up selector for all market listings.
+  - [x] Verify lint, typecheck, all tests, production build, and diff checks.
+  - Acceptance: token dropdown opens and closes as a slide-up; searching and selecting a supported or market-only token opens its proper detail state; existing truthfulness constraints remain; key layout matches the reference more closely.
+  - Final result: compacted the balance row, tuned action icons, timeframe selection, tabs, metrics card, and empty activity alignment; the token header now opens a searchable slide-up selector for all market listings. Historical chart axes remain omitted because no historical series is configured. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The shared browser remained on the loading splash, so live visual verification could not be completed.
+- [x] Phase 31: Screenshot-led Receive page and unified token picker
+  - [x] Redesign Receive to the supplied header, QR, address/copy, safety note, and Share hierarchy; use provider logos.
+  - [x] Replace Receive's inline dropdown with the shared searchable bottom-sheet token picker.
+  - [x] Consolidate Receive, Swap, and token-detail selection into one picker backed by the central market catalog; disable market-only options for wallet actions.
+  - [x] Verify lint, typecheck, all tests, production build, and diff checks.
+  - Acceptance: Receive matches the screenshot, QR/address/logo stay synchronized to the selected token, Share shares or copies the demo address safely, and Receive/Swap/detail share one catalog and picker with market-only options disabled for wallet actions.
+  - Final result: Receive now uses the screenshot-led full-screen QR/address/share layout, real provider-backed token logos, and a tappable QR logo to open the shared picker. Receive, Swap, and token details use the same searchable market catalog and slide-up UI; market-only items are visible but disabled for wallet actions. Share uses the native share sheet when available and copies the address as a fallback; the share text preserves the demo-address warning. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Visual validation was blocked by the browser's unauthenticated wallet setup screen; no wallet was created.
 
 ## Baseline Decisions
 
@@ -184,8 +211,11 @@
 
 ## NEXT STEPS
 
+- If an authenticated wallet is already available, visually verify the Assets screen without creating persistent wallet state.
 - If an authenticated wallet is already available, visually verify the Swap entry sheet, swap preview, and Advanced settings without creating persistent wallet state.
 - If an authenticated wallet is already available, visually verify the Perps screen and pair sheet without creating persistent wallet state.
+- If an authenticated wallet is available, visually verify the token detail page, token selector sheet, and Explore leaderboard against the supplied screenshots.
+- If an authenticated wallet is available, visually verify Receive and the shared picker from Receive, Swap, and token details against the supplied screenshot.
 - Revisit the unapproved Explore refinement against its screenshot.
 - Keep all six requested market categories, including Stocks, Hot & new, and Perps, aligned to the latest screenshot set.
 - Keep the Markets header free of continuous price tickers; use screenshot-style quote cards within each category.

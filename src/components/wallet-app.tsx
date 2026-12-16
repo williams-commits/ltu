@@ -16,6 +16,7 @@ import {
   CircleHelp,
   Clock3,
   Copy,
+  Download,
   Eye,
   EyeOff,
   Fingerprint,
@@ -27,6 +28,7 @@ import {
   Rocket,
   ScanLine,
   Search,
+  Send,
   Settings,
   SlidersHorizontal,
   ShieldCheck,
@@ -67,16 +69,9 @@ import {
 } from "@/lib/market-catalog";
 import { canonicalPayload, SignedPayload } from "@/lib/ledger";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type Asset = keyof typeof ASSET_DECIMALS;
@@ -116,6 +111,7 @@ type View =
   | "earn"
   | "support"
   | "asset";
+type TokenPickerTarget = "receive" | "swap-from" | "swap-to" | "detail";
 type PriceMap = Record<Asset, number>;
 type PriceChanges = Record<Asset, number | null>;
 type NavigationTab = {
@@ -332,6 +328,11 @@ export default function WalletApp() {
   const [marketFilter, setMarketFilter] = useState<MarketFilter>("all");
   const [selectedMarketSymbol, setSelectedMarketSymbol] = useState<string | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<Asset>("ETH");
+  const [assetChartTimeframe, setAssetChartTimeframe] = useState<"1H" | "4H" | "1D" | "1W" | "1M" | "3M" | "1Y">("1D");
+  const [assetDetailTab, setAssetDetailTab] = useState<"vibe" | "about">("vibe");
+  const [tokenPickerTarget, setTokenPickerTarget] = useState<TokenPickerTarget | null>(null);
+  const [tokenPickerSearch, setTokenPickerSearch] = useState("");
+  const [receiveReturnView, setReceiveReturnView] = useState<View>("home");
   const [perpsPairSymbol, setPerpsPairSymbol] = useState("BTC");
   const [perpsPairPickerOpen, setPerpsPairPickerOpen] = useState(false);
   const [perpsPairSearch, setPerpsPairSearch] = useState("");
@@ -348,12 +349,10 @@ export default function WalletApp() {
   const [swapFromAsset, setSwapFromAsset] = useState<Asset>("ETH");
   const [swapToAsset, setSwapToAsset] = useState<Asset | null>(null);
   const [swapAmount, setSwapAmount] = useState("0");
-  const [swapTokenPicker, setSwapTokenPicker] = useState<"from" | "to" | null>(null);
-  const [swapTokenSearch, setSwapTokenSearch] = useState("");
   const [swapFeeSpeed, setSwapFeeSpeed] = useState<"standard" | "fast" | "priority">("standard");
   const swapEntryDialogRef = useRef<HTMLDialogElement>(null);
   const swapAdvancedDialogRef = useRef<HTMLDialogElement>(null);
-  const swapTokenDialogRef = useRef<HTMLDialogElement>(null);
+  const tokenPickerDialogRef = useRef<HTMLDialogElement>(null);
   const [selectedAssetSearch, setSelectedAssetSearch] = useState("");
   const [marketSearchOpen, setMarketSearchOpen] = useState(false);
   const [tokenSearch, setTokenSearch] = useState("");
@@ -386,6 +385,18 @@ export default function WalletApp() {
     () => ASSETS.reduce((total, asset) => total + baseAmountAsNumber(balances[asset], asset) * prices[asset], 0),
     [balances, prices],
   );
+  const walletPortfolioChange = useMemo(() => {
+    const heldAssets = ASSETS.filter((asset) => BigInt(balances[asset]) > BigInt(0));
+    if (!heldAssets.length) return null;
+    let previousTotal = 0;
+    for (const asset of heldAssets) {
+      const change = priceChanges[asset];
+      if (change === null || change <= -100) return null;
+      const currentValue = baseAmountAsNumber(balances[asset], asset) * prices[asset];
+      previousTotal += currentValue / (1 + change / 100);
+    }
+    return previousTotal > 0 ? ((totalUsd / previousTotal) - 1) * 100 : null;
+  }, [balances, prices, priceChanges, totalUsd]);
   const marketSourceLabel = ASSETS.some((asset) => priceChanges[asset] !== null)
     ? priceSource === "coingecko"
       ? "24h · CoinGecko"
@@ -502,11 +513,11 @@ export default function WalletApp() {
   }, [swapAdvancedOpen]);
 
   useEffect(() => {
-    const dialog = swapTokenDialogRef.current;
+    const dialog = tokenPickerDialogRef.current;
     if (!dialog) return;
-    if (swapTokenPicker && !dialog.open) dialog.showModal();
-    else if (!swapTokenPicker && dialog.open) dialog.close();
-  }, [swapTokenPicker]);
+    if (tokenPickerTarget && !dialog.open) dialog.showModal();
+    else if (!tokenPickerTarget && dialog.open) dialog.close();
+  }, [tokenPickerTarget]);
 
   const lockWallet = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -954,7 +965,44 @@ export default function WalletApp() {
 
   function openAsset(asset: Asset) {
     setSelectedAsset(asset);
+    setAssetChartTimeframe("1D");
+    setAssetDetailTab("vibe");
     setView("asset");
+  }
+
+  function openReceive(asset: Asset, returnView: View) {
+    setSelectedAsset(asset);
+    setReceiveReturnView(returnView);
+    setMessage("");
+    setView("receive");
+  }
+
+  async function copyReceiveAddress() {
+    try {
+      await navigator.clipboard.writeText(activeAddress);
+      setMessage("Address copied");
+    } catch (error) {
+      showError(error);
+    }
+  }
+
+  async function shareReceiveAddress() {
+    const text = `${ASSET_NAMES[selectedAsset]} demo address: ${activeAddress}. Real deposits are not credited.`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${ASSET_NAMES[selectedAsset]} address`, text });
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
+        showError(error);
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(activeAddress);
+      setMessage("Address copied to share");
+    } catch (error) {
+      showError(error);
+    }
   }
 
   function openGeneralSupport() {
@@ -972,6 +1020,16 @@ export default function WalletApp() {
     setSupportInput("I’d like to top up my wallet.");
     setSupportConversationId(null);
     setSupportConversation(null);
+    setSupportError("");
+    setSupportLive(false);
+    setView("support");
+  }
+
+  function requestAssetPurchase(assetSymbol: string) {
+    setSupportContext("general");
+    setSupportConversationId(null);
+    setSupportConversation(null);
+    setSupportInput(`I'd like to ask about buying ${assetSymbol}.`);
     setSupportError("");
     setSupportLive(false);
     setView("support");
@@ -1006,21 +1064,45 @@ export default function WalletApp() {
     setSwapAmount(`${whole || "0"}.${fraction}`);
   }
 
-  function openSwapTokenPicker(target: "from" | "to") {
-    setSwapTokenSearch("");
-    setSwapTokenPicker(target);
+  function openTokenPicker(target: TokenPickerTarget) {
+    setTokenPickerSearch("");
+    setTokenPickerTarget(target);
   }
 
-  function selectSwapToken(value: string) {
-    const nextAsset = value as Asset;
-    if (swapTokenPicker === "from") {
+  function openSwapTokenPicker(target: "from" | "to") {
+    openTokenPicker(target === "from" ? "swap-from" : "swap-to");
+  }
+
+  function selectSwapToken(nextAsset: Asset, target: "from" | "to") {
+    if (target === "from") {
       setSwapFromAsset(nextAsset);
       if (swapToAsset === nextAsset) setSwapToAsset(null);
-    } else if (swapTokenPicker === "to") {
+    } else {
       setSwapToAsset(nextAsset);
     }
     setSwapAmount("0");
-    setSwapTokenPicker(null);
+  }
+
+  function selectTokenFromPicker(asset: MarketAssetQuote) {
+    const target = tokenPickerTarget;
+    if (!target) return;
+    setTokenPickerTarget(null);
+    if (target === "detail") {
+      openMarketAsset(asset);
+      return;
+    }
+
+    const walletAsset = ASSETS.find((candidate) => candidate === asset.symbol);
+    if (!walletAsset) {
+      showError(new Error("This market listing isn't enabled for wallet actions."));
+      return;
+    }
+    if (target === "receive") {
+      setSelectedAsset(walletAsset);
+      setMessage("");
+    } else {
+      selectSwapToken(walletAsset, target === "swap-from" ? "from" : "to");
+    }
   }
 
   function reverseSwapAssets() {
@@ -1083,7 +1165,8 @@ export default function WalletApp() {
     else if (view === "send-amount") setView("send-address");
     else if (view === "perps") setView("home");
     else if (view === "swap") closeSwapPreview();
-    else if (view === "send-address" || view === "receive" || view === "asset") setView("home");
+    else if (view === "receive") setView(receiveReturnView);
+    else if (view === "send-address" || view === "asset") setView("home");
     else if (view === "activity") setView("wallet");
     else if (view === "earn" || view === "support") setView("home");
     else if (view === "token-management") setView("wallet");
@@ -1135,6 +1218,12 @@ export default function WalletApp() {
       .sort((left, right) => Math.abs(right.change24h ?? 0) - Math.abs(left.change24h ?? 0))
       .slice(0, 5);
   const selectedMarketAsset = marketAssets.find((asset) => asset.symbol === selectedMarketSymbol) ?? null;
+  const filteredTokenPickerAssets = useMemo(() => {
+    const search = tokenPickerSearch.trim().toLowerCase();
+    return marketAssets.filter((asset) =>
+      `${asset.symbol} ${asset.name}`.toLowerCase().includes(search),
+    );
+  }, [marketAssets, tokenPickerSearch]);
   const perpsPairs = PERPS_PAIR_OPTIONS.flatMap((option) => {
     const asset = marketAssets.find((marketAsset) => marketAsset.symbol === option.symbol);
     return asset ? [{ ...option, asset }] : [];
@@ -1148,11 +1237,6 @@ export default function WalletApp() {
       return false;
     }
   })();
-  const filteredSwapAssets = ASSETS.filter((asset) => {
-    const matchesSearch = `${asset} ${ASSET_NAMES[asset]}`.toLowerCase().includes(swapTokenSearch.trim().toLowerCase());
-    const isOtherSideAsset = swapTokenPicker === "from" ? asset === swapToAsset : asset === swapFromAsset;
-    return matchesSearch && !isOtherSideAsset;
-  });
   const filteredPerpsPairs = perpsPairs.filter((pair) =>
     `${pair.symbol}-USD ${pair.asset.name}`.toLowerCase().includes(perpsPairSearch.trim().toLowerCase()),
   );
@@ -1231,6 +1315,8 @@ export default function WalletApp() {
       openAsset(supportedAsset);
       return;
     }
+    setAssetChartTimeframe("1D");
+    setAssetDetailTab("vibe");
     setSelectedMarketSymbol(asset.symbol);
     setView("market-asset");
   }
@@ -1402,22 +1488,195 @@ export default function WalletApp() {
     );
   }
 
-  const renderAssetRow = (asset: Asset, compact = false) => {
+  const renderAssetRow = (asset: Asset) => {
     const amountValue = baseAmountAsNumber(balances[asset], asset);
     const usd = amountValue * prices[asset];
+    const balanceText = asset === "USDC" && amountValue === 0
+      ? "0.00"
+      : formatBase(balances[asset], asset);
     return (
-      <button className={`asset-row ${compact ? "asset-row-compact" : ""}`} key={asset} onClick={() => openAsset(asset)}>
-        <AssetMark asset={asset} />
-        <span className="asset-row-copy">
-          <b>{ASSET_NAMES[asset]}</b>
-          <small>{asset}</small>
+      <button className="wallet-asset-row" key={asset} onClick={() => openAsset(asset)}>
+        <AssetMark asset={asset} size="sm" />
+        <span className="wallet-asset-copy">
+          <b>{asset}</b>
+          <span className="wallet-asset-change"><MarketChange value={priceChanges[asset]} /></span>
         </span>
-        <span className="asset-row-value">
-          <b>{showBalance ? formatUsd(usd) : "••••"}</b>
-          <small>{showBalance ? `${formatBase(balances[asset], asset)} ${asset}` : "••••"}</small>
+        <span className="wallet-asset-value">
+          <b>{showBalance ? (usd === 0 ? "$0" : formatUsd(usd)) : "••••"}</b>
+          <small>{showBalance ? `${balanceText} ${asset}` : "••••"}</small>
         </span>
-        <ChevronRight className="asset-chevron" size={18} />
       </button>
+    );
+  };
+
+  const renderTokenDetail = ({
+    symbol,
+    name,
+    priceUsd,
+    change24h,
+    walletAsset,
+    quoteLabel,
+    onBack,
+  }: {
+    symbol: string;
+    name: string;
+    priceUsd: number | null;
+    change24h: number | null;
+    walletAsset: Asset | null;
+    quoteLabel: string;
+    onBack: () => void;
+  }) => {
+    const balanceAmount = walletAsset ? baseAmountAsNumber(balances[walletAsset], walletAsset) : null;
+    const walletPrice = walletAsset ? priceUsd ?? prices[walletAsset] : null;
+    const walletValue = balanceAmount === null || walletPrice === null ? null : balanceAmount * walletPrice;
+    const detailTransactions = walletAsset
+      ? transactions.filter((transaction) => transaction.asset === walletAsset)
+      : [];
+    const timeframes = ["1H", "4H", "1D", "1W", "1M", "3M", "1Y"] as const;
+    const changeLabel = change24h === null
+      ? "—"
+      : `${change24h > 0 ? "+" : ""}${change24h.toFixed(2)}%`;
+    const changeClass = change24h === null
+      ? "token-detail-change-unavailable"
+      : change24h >= 0
+        ? "market-change-positive"
+        : "market-change-negative";
+
+    return (
+      <main className="wallet-main token-detail-main">
+        <div className="token-detail-header">
+          <button className="token-detail-back" type="button" aria-label="Go back" onClick={onBack}>
+            <ArrowLeft size={22} />
+          </button>
+          <button
+            className="token-detail-identity"
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={tokenPickerTarget === "detail"}
+            aria-label={`Select token, currently ${symbol}`}
+            onClick={() => openTokenPicker("detail")}
+          >
+            <AssetLogo symbol={symbol} size="md" />
+            <span><b>{symbol}</b><small>{name}</small></span>
+            <ChevronDown size={16} />
+          </button>
+        </div>
+        <section className="token-detail-overview">
+          <div className="token-detail-price">
+            <strong>{priceUsd === null ? "Price unavailable" : formatUsd(priceUsd)}</strong>
+            <div className="token-detail-change"><b className={changeClass}>{changeLabel}</b><span>24h</span></div>
+            <div className="token-detail-balance">
+              <span>{walletAsset ? "Your balance" : "Market only"}</span>
+              <b>
+                {walletAsset && balanceAmount !== null && walletValue !== null
+                  ? <>{formatBase(balances[walletAsset], walletAsset)} {walletAsset}<small> · {walletValue === 0 ? "$0" : formatUsd(walletValue)}</small></>
+                  : "Not supported in wallet"}
+              </b>
+            </div>
+          </div>
+          <div className="token-detail-actions">
+            <button type="button" onClick={openSwapEntry}><ArrowLeftRight size={21} /><b>Swap</b></button>
+            <button
+              type="button"
+              disabled={!walletAsset}
+              title={walletAsset ? undefined : "This market-only asset cannot be sent in the demo"}
+              onClick={() => walletAsset && beginSend(walletAsset)}
+            >
+              <Send size={21} /><b>Send</b>
+            </button>
+            <button
+              type="button"
+              disabled={!walletAsset}
+              title={walletAsset ? undefined : "This market-only asset cannot be received in the demo"}
+              onClick={() => {
+                if (!walletAsset) return;
+                openReceive(walletAsset, view);
+              }}
+            >
+              <Download size={21} /><b>Receive</b>
+            </button>
+          </div>
+        </section>
+
+        <div className="token-chart-ranges" role="group" aria-label="Illustrative chart timeframe">
+          {timeframes.map((timeframe) => (
+            <button
+              type="button"
+              key={timeframe}
+              aria-pressed={assetChartTimeframe === timeframe}
+              className={assetChartTimeframe === timeframe ? "token-chart-range-active" : ""}
+              onClick={() => setAssetChartTimeframe(timeframe)}
+            >
+              {timeframe}
+            </button>
+          ))}
+        </div>
+        <div
+          className="token-price-chart"
+          role="img"
+          aria-label={`Illustrative ${assetChartTimeframe} chart for ${symbol}; historical price data is unavailable`}
+        >
+          <svg viewBox="0 0 640 250" preserveAspectRatio="none" aria-hidden="true">
+            <path
+              d="M0 108 L32 212 L66 168 L98 143 L130 138 L162 196 L194 236 L226 181 L258 224 L290 183 L322 130 L354 102 L386 53 L418 82 L450 105 L482 96 L514 116 L546 82 L578 60 L610 54 L640 60"
+              fill="none"
+              stroke="var(--success)"
+              strokeWidth="4"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span className="token-chart-mark">{priceUsd === null ? "—" : formatUsd(priceUsd)}</span>
+          <span className="token-chart-disclosure">Illustrative path · historical data unavailable</span>
+        </div>
+
+        <Tabs
+          value={assetDetailTab}
+          onValueChange={(value) => {
+            if (value === "vibe" || value === "about") setAssetDetailTab(value);
+          }}
+        >
+          <TabsList aria-label="Token information" className="token-detail-tabs">
+            <TabsTrigger className="token-detail-tab-trigger" value="vibe">Vibe</TabsTrigger>
+            <TabsTrigger className="token-detail-tab-trigger" value="about">About</TabsTrigger>
+          </TabsList>
+          <TabsContent className="token-detail-tab-content" value="vibe">
+            <Card className="token-vibe-card">
+            <CardContent className="token-vibe-grid">
+              {["Market cap", "Volume 24h", "Circulating supply", "Market rank"].map((label) => (
+                <div key={label}><span>{label}</span><b>—</b></div>
+              ))}
+            </CardContent>
+            </Card>
+          </TabsContent>
+          <TabsContent className="token-detail-tab-content" value="about">
+            <Card className="token-about-card">
+            <CardContent>
+              <b>{name} ({symbol})</b>
+              <p>{quoteLabel}. Additional project metrics and historical data are not available in this demo.</p>
+              <small>{walletAsset ? "Supported demo wallet asset." : "Market reference only; not supported as a wallet balance."}</small>
+            </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+
+        <section className="token-activity-section">
+          <div className="token-activity-heading">
+            <h2>Activity</h2>
+          </div>
+          {detailTransactions.length
+            ? <div className="activity-list">{detailTransactions.map(renderTransaction)}</div>
+            : <div className="token-activity-empty">No transactions yet.</div>}
+        </section>
+        <button
+          className="token-detail-buy-button"
+          type="button"
+          title="Buying is unavailable in this demo; this opens Support."
+          onClick={() => requestAssetPurchase(symbol)}
+        >
+          Buy
+        </button>
+      </main>
     );
   };
 
@@ -1460,8 +1719,8 @@ export default function WalletApp() {
 
   return (
     <AssetLogoProvider assets={marketAssets}>
-      <div className={`wallet-shell ${view === "swap" ? "wallet-shell-swap" : ""}`}>
-      {view !== "perps" && view !== "swap" && (
+      <div className={`wallet-shell ${view === "swap" ? "wallet-shell-swap" : ""} ${view === "asset" || view === "market-asset" ? "wallet-shell-token-detail" : ""} ${view === "receive" ? "wallet-shell-receive" : ""}`}>
+      {view !== "perps" && view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && (
       <header className={`app-header ${view === "home" ? "app-header-explore" : ""} ${view === "markets" ? "app-header-markets" : ""}`}>
         <button className="brand-button" onClick={() => setView("home")} aria-label="Ult Wallet home">
           <span className="brand-wordmark">ult<span className="brand-comet">✦</span></span>
@@ -1477,7 +1736,7 @@ export default function WalletApp() {
             <button className="topup-button" onClick={openTopUpSupport}><span>＋ Top up</span></button>
           ) : (
             <>
-              <button className="icon-button header-only-desktop" aria-label="Scan receive address" onClick={() => setView("receive")}><ScanLine size={22} /></button>
+              <button className="icon-button header-only-desktop" aria-label="Scan receive address" onClick={() => openReceive(selectedAsset, view)}><ScanLine size={22} /></button>
               <button className="icon-button" aria-label="Past activity" onClick={() => setView("activity")}><Clock3 size={22} /></button>
               <button className="icon-button" aria-label="Settings" onClick={() => setView("settings")}><Settings size={22} /></button>
               <button className="icon-button" aria-label="Support" onClick={openGeneralSupport}><Headphones size={22} /></button>
@@ -1539,20 +1798,28 @@ export default function WalletApp() {
 
           <section className="content-section explore-leaders">
             <div className="market-leaderboards">
-              <Card className="market-leader-card">
-                <CardHeader><CardTitle className="market-leader-title">Top gainers</CardTitle></CardHeader>
-                <CardContent className="market-leader-list">
-                  {gainers.length ? gainers.map(renderMarketLeader) : <p className="market-empty-state">24h market changes are unavailable.</p>}
-                </CardContent>
-              </Card>
-              <Card className="market-leader-card">
-                <CardHeader><CardTitle className="market-leader-title">{decliners.length >= 3 ? "Top decliners" : "Least movers"}</CardTitle></CardHeader>
-                <CardContent className="market-leader-list">
-                  {bottomMovers.length
-                    ? bottomMovers.map(renderMarketLeader)
-                    : <p className="market-empty-state">24h market changes are unavailable.</p>}
-                </CardContent>
-              </Card>
+              <section className="market-leader-section">
+                <div className="section-heading">
+                  <h2>Top gainers</h2>
+                </div>
+                <Card className="market-leader-card">
+                  <CardContent className="market-leader-list">
+                    {gainers.length ? gainers.map(renderMarketLeader) : <p className="market-empty-state">24h market changes are unavailable.</p>}
+                  </CardContent>
+                </Card>
+              </section>
+              <section className="market-leader-section">
+                <div className="section-heading">
+                  <h2>{decliners.length >= 3 ? "Top losers" : "Least movers"}</h2>
+                </div>
+                <Card className="market-leader-card">
+                  <CardContent className="market-leader-list">
+                    {bottomMovers.length
+                      ? bottomMovers.map(renderMarketLeader)
+                      : <p className="market-empty-state">24h market changes are unavailable.</p>}
+                  </CardContent>
+                </Card>
+              </section>
             </div>
           </section>
 
@@ -1665,50 +1932,52 @@ export default function WalletApp() {
       )}
 
       {view === "market-asset" && selectedMarketAsset && (
-        <main className="wallet-main subpage-main asset-detail-main market-asset-detail">
-          <ScreenHeader title="Market asset" onBack={() => setView("markets")} />
-          <div className="asset-detail-heading">
-            <div className="asset-detail-name">
-              <AssetLogo symbol={selectedMarketAsset.symbol} size="lg" />
-              <span><b>{selectedMarketAsset.name}</b><small>{selectedMarketAsset.symbol}</small></span>
-            </div>
-            <div className="asset-detail-price">
-              {selectedMarketAsset.priceUsd === null ? "Price unavailable" : formatUsd(selectedMarketAsset.priceUsd)}
-              <small>{selectedMarketAsset.provider === "yahoo-finance" ? "Yahoo Finance · delayed quote" : "CoinGecko market quote"}</small>
-            </div>
-          </div>
-          <section className="market-only-summary">
-            <span className="section-eyebrow">Market only · read-only</span>
-            <b>{selectedMarketAsset.change24h === null
-              ? "24h change unavailable"
-              : `${selectedMarketAsset.change24h > 0 ? "+" : ""}${selectedMarketAsset.change24h.toFixed(2)}%`}
-            </b>
-            <small>Market-only assets are not available as wallet balances or transfers.</small>
-          </section>
-          <p className="disclaimer"><ShieldCheck size={15} /> Prices are market references only. This asset cannot be sent or received in this demo.</p>
-        </main>
+        renderTokenDetail({
+          symbol: selectedMarketAsset.symbol,
+          name: selectedMarketAsset.name,
+          priceUsd: selectedMarketAsset.priceUsd,
+          change24h: selectedMarketAsset.change24h,
+          walletAsset: null,
+          quoteLabel: selectedMarketAsset.provider === "yahoo-finance"
+            ? "Yahoo Finance · delayed quote"
+            : "CoinGecko market quote",
+          onBack: () => setView("markets"),
+        })
       )}
 
       {view === "wallet" && (
-        <main className="wallet-main subpage-main">
-          <div className="page-title-block wallet-title"><div><h1>Assets</h1><p>{wallets.length || 0} public addresses · one wallet identity</p></div><button className="round-action" aria-label="Wallet settings" onClick={() => setView("settings")}><Settings size={20} /></button></div>
-          <div className="asset-list">{ASSETS.filter((asset) => visibleAssets.includes(asset)).map((asset) => renderAssetRow(asset))}</div>
-          <button className="outline-button full-button" onClick={() => setView("token-management")}>Manage crypto <Settings size={17} /></button>
-          <section className="content-section address-section">
-            <div className="section-heading"><h2>Your addresses</h2></div>
-            <div className="address-list">
-              {wallets.map((wallet) => (
-                <button className="address-row" key={wallet.chain} onClick={() => {
-                  navigator.clipboard.writeText(wallet.address).then(() => setMessage(`${wallet.chain} address copied`)).catch(showError);
-                }}>
-                  <span className="address-chain">{wallet.chain}</span>
-                  <code>{shortenAddress(wallet.address)}</code>
-                  <Copy size={16} />
-                </button>
-              ))}
+        <main className="wallet-main subpage-main wallet-assets-main">
+          <section className="wallet-total-summary" aria-label="Portfolio value">
+            <div className="wallet-total-label">
+              <span>Total value</span>
+              <button
+                type="button"
+                aria-label={showBalance ? "Hide portfolio values" : "Show portfolio values"}
+                onClick={() => setShowBalance((visible) => !visible)}
+              >
+                {showBalance ? <Eye size={18} /> : <EyeOff size={18} />}
+              </button>
+            </div>
+            <b className="wallet-total-amount">{showBalance ? (totalUsd === 0 ? "$0" : formatUsd(totalUsd)) : "••••"}</b>
+            <div className="wallet-total-change">
+              <MarketChange value={walletPortfolioChange} />
+              <span>24h</span>
             </div>
           </section>
-          <button className="outline-button full-button" onClick={() => setView("activity")}>Transaction history <ArrowRight size={17} /></button>
+          <div className="wallet-assets-heading"><h1>Assets</h1></div>
+          <div className="wallet-assets-list" aria-label="Wallet assets">
+            {ASSETS.filter((asset) => visibleAssets.includes(asset)).map((asset) => renderAssetRow(asset))}
+            {ASSETS.every((asset) => !visibleAssets.includes(asset)) && (
+              <p className="wallet-assets-empty">No assets shown. Manage Crypto to add supported assets.</p>
+            )}
+          </div>
+          <button className="wallet-manage-button" type="button" onClick={() => setView("token-management")}>
+            Manage Crypto <SlidersHorizontal size={17} />
+          </button>
+          <section className="wallet-earn-preview">
+            <h2>Earn</h2>
+            <button type="button" onClick={() => setView("earn")}>Explore Earn</button>
+          </section>
         </main>
       )}
 
@@ -1965,40 +2234,35 @@ export default function WalletApp() {
       {view === "receive" && (
         <main className="wallet-main flow-main receive-main">
           <ScreenHeader title="Receive address" onBack={navigateBack} right={<button className="icon-button" aria-label="Close receive" onClick={() => setView("home")}><X size={23} /></button>} />
-          <div className="receive-asset-selector">
-            <AssetMark asset={selectedAsset} />
-            <div><b>{ASSET_NAMES[selectedAsset]}</b><small>{selectedAsset} · demo address format</small></div>
-            <Select value={selectedAsset} onValueChange={(value) => setSelectedAsset(value as Asset)}>
-              <SelectTrigger className="receive-asset-trigger" aria-label="Choose asset">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ASSETS.map((asset) => (
-                  <SelectItem value={asset} key={asset}>{asset}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
           <div className="receive-content">
             <div className="qr-frame">
-              <QRCodeSVG value={activeAddress || "ult-demo-address-unavailable"} size={224} bgColor="#ffffff" fgColor="#111111" level="M" />
-              <div className={`qr-mark qr-mark-${selectedAsset.toLowerCase()}`}><AssetMark asset={selectedAsset} size="sm" /></div>
+              <QRCodeSVG value={activeAddress || "ult-demo-address-unavailable"} size={176} bgColor="#ffffff" fgColor="#111111" level="M" />
+              <button
+                className={`qr-mark qr-mark-${selectedAsset.toLowerCase()}`}
+                type="button"
+                aria-label={`Choose token, currently ${selectedAsset}`}
+                aria-haspopup="dialog"
+                aria-expanded={tokenPickerTarget === "receive"}
+                onClick={() => openTokenPicker("receive")}
+              >
+                <AssetLogo symbol={selectedAsset} size="sm" />
+              </button>
             </div>
             <h2>Your {ASSET_NAMES[selectedAsset]} address</h2>
-            <p>Use this address to receive {selectedAsset} on Ult Network only.</p>
-            <button className="address-copy" onClick={() => {
-              navigator.clipboard.writeText(activeAddress).then(() => setMessage("Address copied")).catch(showError);
+            <p className="receive-description">
+              Use this address to receive tokens and collectibles on {selectedAsset === "USDC" ? "Ethereum" : ASSET_NAMES[selectedAsset]}.
+            </p>
+            <button className="address-copy" type="button" aria-label={`Copy ${selectedAsset} receive address`} onClick={() => {
+              void copyReceiveAddress();
             }}>
-              <AssetMark asset={selectedAsset} size="sm" />
+              <AssetLogo symbol={selectedAsset} size="sm" />
               <code>{shortenAddress(activeAddress)}</code>
               <Copy size={18} />
             </button>
-            <p className="receive-warning">Never send real funds. On-chain deposits cannot be detected or credited.</p>
+            <p className="receive-warning">Demo address only. Real deposits aren&apos;t credited.</p>
           </div>
-          <button className="primary-button flow-bottom-button" onClick={() => {
-            navigator.clipboard.writeText(activeAddress).then(() => setMessage("Address copied")).catch(showError);
-          }}>
-            <Copy size={18} /> Copy address
+          <button className="primary-button flow-bottom-button receive-share-button" onClick={() => void shareReceiveAddress()}>
+            Share
           </button>
           {message && <div className="toast-message"><Check size={15} /> {message}</div>}
         </main>
@@ -2424,17 +2688,17 @@ export default function WalletApp() {
       </dialog>
 
       <dialog
-        ref={swapTokenDialogRef}
+        ref={tokenPickerDialogRef}
         className="swap-token-dialog"
-        aria-labelledby="swap-token-dialog-title"
-        onClose={() => setSwapTokenPicker(null)}
+        aria-labelledby="token-picker-dialog-title"
+        onClose={() => setTokenPickerTarget(null)}
         onClick={(event) => {
-          if (event.target === event.currentTarget) setSwapTokenPicker(null);
+          if (event.target === event.currentTarget) setTokenPickerTarget(null);
         }}
       >
         <div className="swap-token-dialog-header">
-          <h2 id="swap-token-dialog-title">Select a token</h2>
-          <button type="button" aria-label="Close token selector" onClick={() => setSwapTokenPicker(null)}>
+          <h2 id="token-picker-dialog-title">Select a token</h2>
+          <button type="button" aria-label="Close token selector" onClick={() => setTokenPickerTarget(null)}>
             <X size={20} />
           </button>
         </div>
@@ -2443,29 +2707,50 @@ export default function WalletApp() {
           <Input
             autoFocus
             className="swap-token-search-input"
-            aria-label="Search supported tokens"
-            value={swapTokenSearch}
-            onChange={(event) => setSwapTokenSearch(event.target.value)}
+            aria-label="Search tokens"
+            value={tokenPickerSearch}
+            onChange={(event) => setTokenPickerSearch(event.target.value)}
             placeholder="Search tokens"
           />
         </label>
-        <h3 className="swap-token-section-title">Supported assets</h3>
+        <h3 className="swap-token-section-title">All tokens</h3>
         <ul className="swap-token-list">
-          {filteredSwapAssets.length ? filteredSwapAssets.map((asset) => (
-            <li key={asset}>
-              <button className="swap-token-option" type="button" onClick={() => selectSwapToken(asset)}>
-                <AssetLogo symbol={asset} size="sm" />
-                <span className="swap-token-option-copy">
-                  <b>{asset}</b>
-                  <small>{ASSET_NAMES[asset]}</small>
-                </span>
-                <span className="swap-token-option-balance">
-                  <b>{formatBase(balances[asset], asset)} {asset}</b>
-                  <small>Available</small>
-                </span>
-              </button>
-            </li>
-          )) : <li className="swap-token-empty">No supported tokens match your search.</li>}
+          {filteredTokenPickerAssets.length ? filteredTokenPickerAssets.map((asset) => {
+            const walletAsset = ASSETS.find((candidate) => candidate === asset.symbol);
+            const walletSupported = asset.walletSupported && walletAsset !== undefined;
+            const sameAsOtherSwapAsset = tokenPickerTarget === "swap-from"
+              ? asset.symbol === swapToAsset
+              : tokenPickerTarget === "swap-to" && asset.symbol === swapFromAsset;
+            const optionDisabled = tokenPickerTarget !== "detail" && (!walletSupported || sameAsOtherSwapAsset);
+            return (
+              <li key={asset.symbol}>
+                <button className="swap-token-option" type="button" disabled={optionDisabled} onClick={() => selectTokenFromPicker(asset)}>
+                  <AssetLogo symbol={asset.symbol} size="sm" />
+                  <span className="swap-token-option-copy">
+                    <b>{asset.symbol}</b>
+                    <small>{asset.name}{walletSupported ? " · Wallet asset" : " · Market only"}</small>
+                  </span>
+                  <span className="swap-token-option-balance">
+                    {tokenPickerTarget !== "detail" && walletSupported && walletAsset && !sameAsOtherSwapAsset
+                      ? (
+                        <>
+                          <b>{formatBase(balances[walletAsset], walletAsset)} {walletAsset}</b>
+                          <small>Available</small>
+                        </>
+                      )
+                      : sameAsOtherSwapAsset
+                        ? <small>Already selected</small>
+                        : (
+                          <>
+                            <b>{asset.priceUsd === null ? "Unavailable" : formatUsd(asset.priceUsd)}</b>
+                            <MarketChange value={asset.change24h} />
+                          </>
+                        )}
+                  </span>
+                </button>
+              </li>
+            );
+          }) : <li className="swap-token-empty">No tokens match your search.</li>}
         </ul>
       </dialog>
 
@@ -2526,33 +2811,18 @@ export default function WalletApp() {
       </dialog>
 
       {view === "asset" && (
-        <main className="wallet-main subpage-main asset-detail-main">
-          <ScreenHeader title="" onBack={() => setView("home")} />
-          <div className="asset-detail-heading">
-            <div className="asset-detail-name"><AssetMark asset={selectedAsset} size="lg" /><span><b>{ASSET_NAMES[selectedAsset]}</b><small>{selectedAsset}</small></span></div>
-            <div className="asset-detail-price">{formatUsd(prices[selectedAsset])}<small>Market data · demo</small></div>
-          </div>
-          <div className="asset-balance-card">
-            <span className="section-eyebrow">Your balance</span>
-            <b>{formatBase(balances[selectedAsset], selectedAsset)} <span>{selectedAsset}</span></b>
-            <small>≈ {formatUsd(baseAmountAsNumber(balances[selectedAsset], selectedAsset) * prices[selectedAsset])}</small>
-          </div>
-          <div className="detail-actions">
-            <button onClick={() => beginSend(selectedAsset)}><ArrowUpRight size={21} /><b>Send</b></button>
-            <button onClick={() => setView("receive")}><ArrowDownLeft size={21} /><b>Receive</b></button>
-            <button onClick={openTopUpSupport}><WalletIcon size={21} /><b>Top up</b></button>
-          </div>
-          <section className="content-section">
-            <div className="section-heading"><h2>Activity</h2><button className="text-button" onClick={() => setView("activity")}>View all <ArrowRight size={15} /></button></div>
-            {transactions.filter((transaction) => transaction.asset === selectedAsset).length
-              ? <div className="activity-list">{transactions.filter((transaction) => transaction.asset === selectedAsset).map(renderTransaction)}</div>
-              : <div className="empty-inline">No transactions yet.</div>}
-          </section>
-          <div className="disclaimer"><ShieldCheck size={15} /> Addresses use real formats. The network is an internal simulation.</div>
-        </main>
+        renderTokenDetail({
+          symbol: selectedAsset,
+          name: ASSET_NAMES[selectedAsset],
+          priceUsd: prices[selectedAsset],
+          change24h: priceChanges[selectedAsset],
+          walletAsset: selectedAsset,
+          quoteLabel: marketSourceLabel,
+          onBack: () => setView("home"),
+        })
       )}
 
-      {view !== "swap" && (
+      {view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && (
       <footer className="bottom-dock">
         {view !== "perps" && (
           <div className="floating-search" onClick={() => setView("markets")} role="button" tabIndex={0} onKeyDown={(event) => event.key === "Enter" && setView("markets")}>
@@ -2563,7 +2833,7 @@ export default function WalletApp() {
           <div className="bottom-nav">
             {TABS.map(({ id, label, Icon }) => (
               <button
-                className={`bottom-nav-item ${view === id || id === "asset" && view === "perps" || id === "swap" && swapEntryOpen || id === "markets" && view === "market-asset" ? "nav-active" : ""}`}
+                className={`bottom-nav-item ${view === id || id === "asset" && view === "perps" || id === "swap" && swapEntryOpen ? "nav-active" : ""}`}
                 key={id}
                 onClick={() => navigateTab(id)}
               >
