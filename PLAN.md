@@ -255,6 +255,18 @@
   - [x] Preserve review/passcode confirmation and explicitly limit transfers to the demo ledger; run all checks.
   - Acceptance: BTC, ETH, USDC, CRO, and SOL show their mapped Bitcoin, Ethereum, Ethereum, Cronos, and Solana network labels; invalid chain address formats cannot continue; amount zero cannot continue to review; no external or unsupported network is implied.
   - Final result: the send flow now uses focused full-screen stages with asset-specific network labels, chain-specific address validation, screenshot-matched recipient and keypad layouts, and slide-up transitions. The amount action continues to the existing review/passcode stage; only demo-ledger transfers remain available. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Browser visual verification requires an authenticated wallet and was not performed; no wallet was created.
+- [x] Phase 41: Refine Send layout against workflow captures
+  - [x] Compare the address, amount, and review stages against the three latest screenshots and the original address/amount references.
+  - [x] Anchor stage actions and keypad controls to the full-height screen and prevent the balance token mark from stretching.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: all Send stages use the available viewport, bottom actions align consistently, the asset mark remains circular, and review/passcode behavior is unchanged.
+  - Final result: made the Send screens occupy the full viewport so the address Next action and amount keypad/Send action sit at the bottom, removed redundant network copy, and fixed the amount-page token mark flex sizing. The review CTA also anchors consistently. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Browser visual verification still requires an authenticated wallet; no wallet was created.
+- [x] Phase 42: Refine Send address entry against latest reference
+  - [x] Use neutral idle and accent-focused recipient field styling with clear invalid-address feedback.
+  - [x] Add an accessible Learn more disclosure that states supported recipients without implying domain or external-network support.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: blank input leaves Next disabled; invalid chain addresses are identified; the help text accurately limits receiving to registered demo wallets.
+  - Final result: updated the recipient field border/focus states, inline invalid-address feedback, and expandable recipient-support guidance. The network remains asset-mapped to configured demo chains only. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The browser could not be used for a live screenshot because its current tab reports a Chrome error.
 
 ## Baseline Decisions
 

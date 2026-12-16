@@ -373,6 +373,7 @@ export default function WalletApp() {
   const [tokenSearch, setTokenSearch] = useState("");
   const [visibleAssets, setVisibleAssets] = useState<Asset[]>(ASSETS);
   const [recipient, setRecipient] = useState("");
+  const [sendAddressHelpOpen, setSendAddressHelpOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [handle, setHandle] = useState("");
   const [supportInput, setSupportInput] = useState("");
@@ -979,6 +980,7 @@ export default function WalletApp() {
   function beginSend(asset: Asset) {
     setSelectedAsset(asset);
     setRecipient("");
+    setSendAddressHelpOpen(false);
     setAmount("");
     setSendPasscode("");
     setMessage("");
@@ -2225,26 +2227,44 @@ export default function WalletApp() {
                   {SEND_NETWORKS[selectedAsset].label}
                 </span>
               </div>
-              <small>Transfers use the Ult demo ledger only.</small>
             </div>
             <label className="field-label" htmlFor="recipient-address">Recipient address</label>
-            <div className="recipient-input-wrap">
+            <div className={`recipient-input-wrap${recipient.trim() && !isRecipientAddressValid ? " recipient-input-invalid" : ""}`}>
               <Input
                 id="recipient-address"
                 className="wallet-input"
                 autoComplete="off"
                 spellCheck={false}
                 value={recipient}
+                aria-invalid={recipient.trim().length > 0 && !isRecipientAddressValid}
+                aria-describedby={`send-recipient-help${sendAddressHelpOpen ? " send-recipient-help-detail" : ""}`}
                 onChange={(event) => setRecipient(event.target.value.trim())}
                 placeholder="Paste demo wallet address"
               />
               <button className="recipient-qr-button" aria-label="Scan code is unavailable in this demo" title="Camera scanning is not enabled in the demo"><QrCode size={20} /></button>
             </div>
-            <p className="helper-text">
+            <p className={`send-recipient-help${recipient.trim() && !isRecipientAddressValid ? " send-recipient-help-error" : ""}`} id="send-recipient-help">
               {recipient.trim() && !isRecipientAddressValid
                 ? `Enter a valid ${SEND_NETWORKS[selectedAsset].label} address.`
-                : "Only wallets registered on the Ult demo ledger can receive."}
+                : (
+                  <>
+                    Which addresses are supported?{" "}
+                    <button
+                      type="button"
+                      aria-expanded={sendAddressHelpOpen}
+                      aria-controls="send-recipient-help-detail"
+                      onClick={() => setSendAddressHelpOpen((open) => !open)}
+                    >
+                      Learn more
+                    </button>
+                  </>
+                )}
             </p>
+            {sendAddressHelpOpen && (
+              <p className="send-recipient-info" id="send-recipient-help-detail">
+                Only correctly formatted addresses belonging to wallets on the Ult demo ledger can receive. Domains and external-network transfers aren’t available.
+              </p>
+            )}
           </section>
           {message && <div className="inline-message error-message">{message}</div>}
           <button
