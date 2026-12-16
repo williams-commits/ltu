@@ -11,6 +11,7 @@ import {
   ChartCandlestick,
   ChartNoAxesCombined,
   Check,
+  CheckCheck,
   ChevronDown,
   ChevronRight,
   CircleHelp,
@@ -24,6 +25,7 @@ import {
   LockKeyhole,
   Leaf,
   Plus,
+  Paperclip,
   QrCode,
   Rocket,
   ScanLine,
@@ -1781,8 +1783,8 @@ export default function WalletApp() {
 
   return (
     <AssetLogoProvider assets={marketAssets}>
-      <div className={`wallet-shell ${view === "swap" ? "wallet-shell-swap" : ""} ${view === "asset" || view === "market-asset" ? "wallet-shell-token-detail" : ""} ${view === "receive" ? "wallet-shell-receive" : ""} ${view === "token-management" ? "wallet-shell-token-management" : ""} ${view === "activity" ? "wallet-shell-activity" : ""} ${view === "earn" ? "wallet-shell-earn" : ""}`}>
-      {view !== "perps" && view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && (
+      <div className={`wallet-shell ${view === "swap" ? "wallet-shell-swap" : ""} ${view === "asset" || view === "market-asset" ? "wallet-shell-token-detail" : ""} ${view === "receive" ? "wallet-shell-receive" : ""} ${view === "token-management" ? "wallet-shell-token-management" : ""} ${view === "activity" ? "wallet-shell-activity" : ""} ${view === "earn" ? "wallet-shell-earn" : ""} ${view === "support" ? "wallet-shell-support" : ""}`}>
+      {view !== "perps" && view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && view !== "support" && (
       <header className={`app-header ${view === "home" ? "app-header-explore" : ""} ${view === "markets" ? "app-header-markets" : ""}`}>
         <button className="brand-button" onClick={() => setView("home")} aria-label="Ult Wallet home">
           <span className="brand-wordmark">ult<span className="brand-comet">✦</span></span>
@@ -2450,38 +2452,67 @@ export default function WalletApp() {
       )}
 
       {view === "support" && (
-        <main className="wallet-main subpage-main support-page">
-          <ScreenHeader title="Ult support" onBack={navigateBack} right={<button className="icon-button" aria-label="Close support" onClick={() => setView("home")}><X size={23} /></button>} />
+        <main className="support-page">
+          <header className="support-header">
+            <span className="support-brand-icon"><span className="brand-comet">✦</span></span>
+            <span className="support-header-copy">
+              <b>Ult</b>
+              <small>The team can also help</small>
+            </span>
+            <button className="support-close" type="button" aria-label="Close support" onClick={() => setView("home")}><X size={24} /></button>
+          </header>
+          <div className="support-intro">Ask us anything, or share your feedback.</div>
           {supportContext === "topup" && (
-            <div className="support-topic">
+            <div className="support-topic" role="note">
               <b>Top up support</b>
-              <span>This message continues in your existing support chat. Wallet balances are never changed by chat.</span>
+              <span>Ask our team about adding funds. Chat messages never change your wallet balance.</span>
             </div>
           )}
-          {supportError && <p className="support-error" role="status">{supportError}</p>}
           <div className="support-thread">
-            {supportConversation?.messages.map((item) => (
-              <div className={`support-message ${item.senderRole === "USER" ? "support-outgoing" : "support-incoming"}`} key={item.id}>
-                {item.senderRole === "ADMIN"
-                  ? <span className="support-mark"><span className="brand-comet">✦</span></span>
-                  : <span />}
-                <div>
-                  {item.senderRole === "ADMIN" && <b>Ult Support</b>}
-                  <p>{item.body}</p>
-                  <small>{new Date(item.createdAt).toLocaleString()}</small>
-                </div>
-              </div>
-            ))}
+            {supportError && <p className="support-error" role="status">{supportError}</p>}
             {!supportConversation && !supportLoading && (
-              <div className="support-message support-incoming">
-                <span className="support-mark"><span className="brand-comet">✦</span></span>
-                <div>
-                  <b>Ult Support</b>
-                  <p>Send a message to open a conversation with the support team. Replies appear here live.</p>
-                  <small>Never share your recovery phrase or passcode.</small>
+              <>
+                <div className="support-message support-incoming">
+                  <div className="support-incoming-bubble">
+                    <div className="support-message-author">
+                      <span className="support-brand-icon support-brand-icon-small"><span className="brand-comet">✦</span></span>
+                      <b>Ult</b>
+                    </div>
+                    <p>Thanks for reaching out! Please choose the topic of your inquiry:</p>
+                  </div>
                 </div>
-              </div>
+                <div className="support-day-divider">{new Date().toLocaleDateString(undefined, { month: "2-digit", day: "2-digit", year: "numeric" })}</div>
+              </>
             )}
+            {supportConversation?.messages.map((item, index, messages) => {
+              const date = new Date(item.createdAt);
+              const dateLabel = date.toLocaleDateString(undefined, { month: "2-digit", day: "2-digit", year: "numeric" });
+              const previousDate = index > 0
+                ? new Date(messages[index - 1].createdAt).toLocaleDateString(undefined, { month: "2-digit", day: "2-digit", year: "numeric" })
+                : null;
+              return (
+                <div className="support-message-group" key={item.id}>
+                  {dateLabel !== previousDate && <div className="support-day-divider">{dateLabel}</div>}
+                  <div className={`support-message ${item.senderRole === "USER" ? "support-outgoing" : "support-incoming"}`}>
+                    {item.senderRole === "ADMIN" ? (
+                      <div className="support-incoming-bubble">
+                        <div className="support-message-author">
+                          <span className="support-brand-icon support-brand-icon-small"><span className="brand-comet">✦</span></span>
+                          <b>Ult</b>
+                        </div>
+                        <p>{item.body}</p>
+                        <small>{date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</small>
+                      </div>
+                    ) : (
+                      <div className="support-outgoing-bubble">
+                        <p>{item.body}</p>
+                        <small>{date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}<CheckCheck size={14} aria-label="Sent" /></small>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
             {supportConversation && (
               <div className="support-live-status" role="status">
                 <span className={supportLive ? "support-live-dot" : "support-offline-dot"} />
@@ -2490,29 +2521,32 @@ export default function WalletApp() {
                   : supportLive ? "Live updates connected" : "Reconnecting to support…"}
               </div>
             )}
+            <div ref={supportMessagesEndRef} />
           </div>
-          <form
-            className="support-composer"
-            onSubmit={(event) => void sendSupportMessage(event)}
-          >
-            <span className="icon-button support-attachment-disabled" aria-hidden="true"><Copy size={18} /></span>
-            <Input
-              className="wallet-composer-input"
-              value={supportInput}
-              onChange={(event) => setSupportInput(event.target.value)}
-              placeholder="Type a message…"
-              maxLength={2000}
-              disabled={supportSending || supportLoading}
-            />
-            <button
-              className="send-message-button"
-              type="submit"
-              aria-label="Send message"
-              disabled={!supportInput.trim() || supportSending || supportLoading}
+          <div className="support-composer-dock">
+            <form
+              className="support-composer"
+              onSubmit={(event) => void sendSupportMessage(event)}
             >
-              <ArrowUpRight size={19} />
-            </button>
-          </form>
+              <button className="support-attachment-disabled" type="button" aria-label="Attachments are not available" title="Attachments are not available" disabled><Paperclip size={20} /></button>
+              <Input
+                className="wallet-composer-input"
+                value={supportInput}
+                onChange={(event) => setSupportInput(event.target.value)}
+                placeholder="Type a message…"
+                maxLength={2000}
+                disabled={supportSending || supportLoading}
+              />
+              <button
+                className="send-message-button"
+                type="submit"
+                aria-label="Send message"
+                disabled={!supportInput.trim() || supportSending || supportLoading}
+              >
+                <Send size={19} />
+              </button>
+            </form>
+          </div>
         </main>
       )}
 
@@ -3055,7 +3089,7 @@ export default function WalletApp() {
         })
       )}
 
-      {view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && (
+      {view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && view !== "support" && (
       <footer className="bottom-dock">
         {view !== "perps" && (
           <div className="floating-search" onClick={() => setView("markets")} role="button" tabIndex={0} onKeyDown={(event) => event.key === "Enter" && setView("markets")}>

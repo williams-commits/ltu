@@ -237,6 +237,18 @@
   - [x] Re-run lint, typecheck, tests, production build, and diff checks.
   - Acceptance: the sheet follows the reference proportions while retaining explicit unavailable APY and non-executable deposit behavior.
   - Final result: refined the balance-row inset, fixed two-decimal zero balance, amount font/vertical placement, earnings spacing, keypad action height, and bottom inset to better match the reference. All checks pass. Browser inspection confirmed only the unauthenticated setup page is available; visual interaction with the sheet remains unverified without an authenticated wallet.
+- [x] Phase 38: Correct deposit-sheet spacing regression
+  - [x] Remove viewport-relative bottom padding that left excessive empty space below the keypad and disabled action.
+  - [x] Constrain the balance-row token mark to a fixed circular size.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: keypad and disabled action sit close to the bottom safe area without a large artificial gap; token mark remains circular; deposits remain disabled.
+  - Final result: replaced the `14vh` bottom inset with a 14px/safe-area inset and fixed the token mark at 36px square. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The live browser remains unauthenticated, so the final sheet could not be interacted with there.
+- [x] Phase 39: Screenshot-led Support chat redesign
+  - [x] Replace the standard wallet page chrome with a full-height branded chat header, intro, date dividers, message bubbles, and bottom composer.
+  - [x] Preserve live conversation loading/sending and make unavailable attachments visibly disabled.
+  - [x] Update the design anchor and run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: the Support screen matches the supplied chat hierarchy, uses only actual persisted messages/timestamps, and keeps close, send, and live updates functional.
+  - Final result: implemented the focused support chat layout, welcome prompt, real-message date/time treatment, styled sender bubbles, safe-area composer, and unavailable attachment control. Existing API/live update behavior is unchanged. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Browser visual verification requires an authenticated wallet and was not performed; no wallet was created.
 
 ## Baseline Decisions
 
@@ -255,6 +267,7 @@
 - If an authenticated wallet is available, visually verify Token management against the supplied screenshot; do not create a wallet solely for verification.
 - If an authenticated wallet is available, visually verify Past Activity against the supplied screenshot; do not create a wallet solely for verification.
 - If an authenticated wallet is available, visually verify Earn against the supplied screenshot; do not create a wallet solely for verification.
+- If an authenticated wallet is available, visually verify the redesigned Support chat against the supplied screenshot; do not create a wallet solely for verification.
 - Revisit the unapproved Explore refinement against its screenshot.
 - Keep all six requested market categories, including Stocks, Hot & new, and Perps, aligned to the latest screenshot set.
 - Keep the Markets header free of continuous price tickers; use screenshot-style quote cards within each category.
