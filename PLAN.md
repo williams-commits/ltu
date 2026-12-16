@@ -24,12 +24,13 @@
 - [x] Phase 4: User UI
   - [x] Analyze provided Ult screenshots and record design anchor.
   - [x] Replace the provisional frontend with the screenshot-matched dark mobile shell.
-  - [x] Implement onboarding create/backup quiz/passcode/fund flow.
+  - [x] Implement onboarding create/backup quiz/passcode flow; user funding actions removed.
   - [x] Implement Home, Markets, Earn, Wallet, Profile, Send, Receive, Activity, Perps demo, Swap, Support, and Terminal entry.
   - [x] Add the floating 5-tab mobile dock and responsive desktop constraints.
   - Acceptance: screenshot implementation pass complete; runtime visual verification and final interaction pass remain.
 - [x] Phase 5: Faucet, admin, and worker
-  - [x] Implement faucet cooldown and configurable drips.
+  - [x] Legacy faucet implementation disabled; user funding and Top up UI removed.
+  - [x] Restrict funding to seeded/admin treasury sends; user-facing faucet and Top up routes are disabled.
   - [x] Implement guarded admin overview, send, airdrop, freeze, audit, and reconciliation.
   - [x] Verify same-wallet admin authentication and treasury signatures.
   - Acceptance: AC3 PASS, AC4 PASS, AC5 PASS.
@@ -38,6 +39,9 @@
   - [x] Complete README threat model and demo script.
   - [x] Verify no TODO stubs and no user secret fields.
   - Acceptance: AC1 PASS, AC2 PASS, AC3 PASS, AC4 PASS, AC5 PASS, AC6 PASS, AC7 PASS, AC8 PASS.
+  - Live browser/API pass: wallet A restored, wallet B restored/registered, admin ETH send returned `sim_...`, reconciliation PASS.
+  - Admin reconciliation crash repaired: forbidden responses are handled, valid `results` arrays are guarded, and seeded-admin reconciliation displays PASS for all assets.
+  - Hard simulation labels verified in browser: auth/network/earn views use `SIMULATION · NO REAL FUNDS` only.
 
 ## Baseline Decisions
 
@@ -48,6 +52,5 @@
 
 ## NEXT STEPS
 
-- Backend is complete and passes live acceptance: challenge replay, faucet credit/cooldown, admin send, reconciliation, and confirmation worker.
-- Screenshot-derived frontend implementation is complete using the screenshots received on 2026-12-16.
-- Run `npm run dev` and `npm run worker`, then fund a demo wallet for the final browser interaction pass.
+- Development and final browser acceptance are complete.
+- Run `npm run dev` and `npm run worker` to launch the demo.

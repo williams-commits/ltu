@@ -56,7 +56,6 @@ type View =
   | "send-amount"
   | "send-review"
   | "receive"
-  | "fund"
   | "earn"
   | "support"
   | "asset";
@@ -605,26 +604,6 @@ export default function WalletApp() {
     }
   }
 
-  async function claimFaucet() {
-    setBusy(true);
-    setMessage("");
-    try {
-      const response = await fetch("/api/faucet/claim", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ asset: selectedAsset }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Faucet claim failed");
-      setMessage(`Demo funds submitted · ${data.simHash}`);
-      await refreshWallet();
-    } catch (error) {
-      showError(error);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function beginSend(asset: Asset) {
     setSelectedAsset(asset);
     setRecipient("");
@@ -643,7 +622,7 @@ export default function WalletApp() {
     setMessage("");
     if (view === "send-review") setView("send-amount");
     else if (view === "send-amount") setView("send-address");
-    else if (view === "send-address" || view === "receive" || view === "fund" || view === "asset") setView("home");
+    else if (view === "send-address" || view === "receive" || view === "asset") setView("home");
     else if (view === "activity") setView("wallet");
     else if (view === "earn" || view === "support") setView("home");
     else if (view === "token-management") setView("wallet");
@@ -878,7 +857,7 @@ export default function WalletApp() {
           <button className="icon-button" aria-label="Past activity" onClick={() => setView("activity")}><Clock3 size={22} /></button>
           <button className="icon-button" aria-label="Settings" onClick={() => setView("settings")}><Settings size={22} /></button>
           <button className="icon-button" aria-label="Support" onClick={() => setView("support")}><Headphones size={22} /></button>
-          <button className="topup-button" onClick={() => { setSelectedAsset("ETH"); setView("fund"); }}>＋ <span>Top up</span></button>
+          <button className="topup-button" onClick={() => setView("activity")}><span>Activity</span></button>
         </div>
       </header>
 
@@ -899,7 +878,6 @@ export default function WalletApp() {
           <section className="quick-actions" aria-label="Wallet actions">
             <button onClick={() => beginSend("ETH")}><span className="quick-action-icon"><ArrowUpRight size={22} /></span><b>Send</b></button>
             <button onClick={() => { setSelectedAsset("ETH"); setView("receive"); }}><span className="quick-action-icon"><ArrowDownLeft size={22} /></span><b>Receive</b></button>
-            <button onClick={() => { setSelectedAsset("ETH"); setView("fund"); }}><span className="quick-action-icon"><WalletIcon size={21} /></span><b>Fund</b></button>
             <button onClick={() => setView("activity")}><span className="quick-action-icon"><Clock3 size={21} /></span><b>Activity</b></button>
           </section>
 
@@ -1082,14 +1060,14 @@ export default function WalletApp() {
           </SettingsGroup>
           <SettingsGroup title="Assets">
             <button className="settings-row" onClick={() => setView("token-management")}>
-              <span><b>Token management</b><small>Choose visible demo assets</small></span><ChevronRight size={20} />
+              <span><b>Token management</b><small>Choose visible assets</small></span><ChevronRight size={20} />
             </button>
             <button className="settings-row" onClick={() => setView("activity")}>
-              <span><b>Transaction history</b><small>{transactions.length} simulated transactions</small></span><ChevronRight size={20} />
+              <span><b>Transaction history</b><small>{transactions.length} transactions</small></span><ChevronRight size={20} />
             </button>
           </SettingsGroup>
           <SettingsGroup title="Network">
-            <div className="settings-row settings-static"><span><b>Ult Demo Network</b><small>Internal off-chain ledger</small></span><span className="simulation-dot" /></div>
+            <div className="settings-row settings-static"><span><b>Ult Network</b><small>Internal off-chain ledger</small></span><span className="simulation-dot" /></div>
             <div className="settings-row settings-static"><span><b>External deposits</b><small>Not supported</small></span><CircleHelp size={18} /></div>
           </SettingsGroup>
           <SettingsGroup title="Support">
@@ -1282,26 +1260,6 @@ export default function WalletApp() {
         </main>
       )}
 
-      {view === "fund" && (
-        <main className="wallet-main subpage-main">
-          <ScreenHeader title="Top up" onBack={navigateBack} />
-          <div className="page-title-block"><h1>Top up once</h1><p>Get a fixed amount of demo funds to try your wallet.</p></div>
-          <div className="asset-list">
-            {ASSETS.map((asset) => (
-              <button className={`asset-row ${selectedAsset === asset ? "row-selected" : ""}`} key={asset} onClick={() => setSelectedAsset(asset)}>
-                <AssetMark asset={asset} />
-                <span className="asset-row-copy"><b>{ASSET_NAMES[asset]}</b><small>{asset}</small></span>
-                <span className="asset-row-value"><b>{formatBase(({ ETH: "500000000000000000", BTC: "1000000", SOL: "5000000000", CRO: "100000000000000000000", USDC: "500000000" })[asset], asset)} {asset}</b><small>Once per 24 hours</small></span>
-                <span className={`radio-dot ${selectedAsset === asset ? "radio-selected" : ""}`} />
-              </button>
-            ))}
-          </div>
-          <div className="simulation-callout"><ShieldCheck size={17} /><span>Faucet credits are simulated and subject to a server-enforced 24-hour cooldown per asset.</span></div>
-          {message && <div className="inline-message">{message}</div>}
-          <button className="primary-button full-button" disabled={busy} onClick={() => void claimFaucet()}>{busy ? "Submitting…" : `Get ${selectedAsset} demo funds`}</button>
-        </main>
-      )}
-
       {view === "earn" && (
         <main className="wallet-main subpage-main earn-page">
           <ScreenHeader title="Earn" onBack={navigateBack} />
@@ -1325,7 +1283,7 @@ export default function WalletApp() {
           </div>
           <div className="asset-list earn-list">
             {(["USDC", "ETH", "CRO", "SOL", "BTC"] as Asset[]).map((asset) => (
-              <button className="asset-row" key={asset} onClick={() => setView("fund")}>
+              <button className="asset-row" key={asset} onClick={() => openAsset(asset)}>
                 <AssetMark asset={asset} />
                 <span className="asset-row-copy"><b>{ASSET_NAMES[asset]}</b><small>{asset} demo earn</small></span>
                 <span className="asset-row-value"><b className="positive-value">0.00% APY</b><small>Simulation only</small></span>
@@ -1417,7 +1375,7 @@ export default function WalletApp() {
           <div className="detail-actions">
             <button onClick={() => beginSend(selectedAsset)}><ArrowUpRight size={21} /><b>Send</b></button>
             <button onClick={() => setView("receive")}><ArrowDownLeft size={21} /><b>Receive</b></button>
-            <button onClick={() => setView("fund")}><WalletIcon size={21} /><b>Top up</b></button>
+            <button onClick={() => setView("activity")}><Clock3 size={21} /><b>Activity</b></button>
           </div>
           <section className="content-section">
             <div className="section-heading"><h2>Activity</h2><button className="text-button" onClick={() => setView("activity")}>View all <ArrowRight size={15} /></button></div>
@@ -1456,7 +1414,7 @@ export default function WalletApp() {
         </nav>
       </footer>
 
-      {message && !["send-address", "send-amount", "send-review", "settings", "fund", "receive"].includes(view) && (
+      {message && !["send-address", "send-amount", "send-review", "settings", "receive"].includes(view) && (
         <div className={`toast-message ${message.toLowerCase().includes("failed") || message.toLowerCase().includes("error") ? "toast-error" : ""}`}>
           {message}
           <button aria-label="Dismiss message" onClick={() => setMessage("")}><X size={14} /></button>

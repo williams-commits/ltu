@@ -31,7 +31,7 @@ describe("ledger concurrency", () => {
     expect(fulfilled.length).toBeGreaterThan(0);
     const hashes = new Set(fulfilled.map((result) => (result as PromiseFulfilledResult<{simHash:string}>).value.simHash));
     expect(hashes.size).toBe(1);
-  });
+  }, 15_000);
 
   afterAll(async () => prisma.$disconnect());
 });

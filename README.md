@@ -53,9 +53,9 @@ No user secret is sent to or stored by the server. The database stores wallet ID
 ## Demo script
 
 1. Open `/`; create a wallet and complete the backup quiz and 6-digit passcode.
-2. Use **Fund** to claim demo funds.
-3. Restore the seeded admin mnemonic in a second browser/profile through the same sign-in flow.
-4. Open `/admin`; send or airdrop ETH/BTC/SOL to wallet A.
+2. Restore the seeded admin mnemonic in a second browser/profile through the same sign-in flow.
+3. Open `/admin`; send or airdrop ETH/BTC/SOL to wallet A.
+4. Users cannot top up or claim faucet funds; balances are credited only by admin treasury sends.
 5. Watch wallet A move Pending → Confirming → Confirmed.
 6. Wallet A sends to wallet B and opens the transaction in `/terminal`.
 7. Restore wallet A in a fresh/incognito profile; balances reappear.
