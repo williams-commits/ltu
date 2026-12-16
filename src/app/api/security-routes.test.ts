@@ -28,6 +28,7 @@ vi.mock("@/lib/ledger", async (importOriginal) => {
 });
 
 import { POST as freezeWallet } from "./admin/freeze/route";
+import { POST as claimFaucet } from "./faucet/claim/route";
 import { POST as submitTransfer } from "./transfers/submit/route";
 
 function request(path: string, body: unknown): NextRequest {
@@ -72,6 +73,31 @@ describe("protected API routes", () => {
 
     expect(response.status).toBe(403);
     expect(mocks.walletUpdate).not.toHaveBeenCalled();
+  });
+
+  it("allows an authenticated admin to freeze a wallet and records the action", async () => {
+    mocks.getSessionWallet.mockResolvedValue("admin-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "ADMIN" });
+    mocks.walletUpdate.mockResolvedValue({ address: "demo-address", frozen: true });
+    mocks.auditCreate.mockResolvedValue({});
+
+    const response = await freezeWallet(request("/api/admin/freeze", {
+      address: "demo-address",
+      frozen: true,
+    }));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).wallet.frozen).toBe(true);
+    expect(mocks.auditCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: "ADMIN_FREEZE" }),
+    }));
+  });
+
+  it("keeps the user faucet disabled", async () => {
+    const response = await claimFaucet();
+
+    expect(response.status).toBe(403);
+    expect((await response.json()).error).toMatch(/only through the admin console/i);
   });
 
   it("rejects transfer submissions without a wallet session", async () => {

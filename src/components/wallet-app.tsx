@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowLeft,
@@ -72,6 +72,23 @@ type TransactionRow = {
   createdAt: string;
   from: string;
   to: string;
+};
+type SupportMessageRow = {
+  id: string;
+  conversationId: string;
+  senderRole: "USER" | "ADMIN";
+  body: string;
+  createdAt: string;
+};
+type SupportConversationRow = {
+  id: string;
+  userWalletId: string;
+  subject: string;
+  status: "OPEN" | "CLOSED";
+  createdAt: string;
+  updatedAt: string;
+  messages: SupportMessageRow[];
+  _count?: { messages: number };
 };
 const ASSETS: Asset[] = ["BTC", "ETH", "USDC", "CRO", "SOL"];
 const ASSET_NAMES: Record<Asset, string> = {
@@ -208,8 +225,16 @@ export default function WalletApp() {
   const [amount, setAmount] = useState("");
   const [handle, setHandle] = useState("");
   const [supportInput, setSupportInput] = useState("");
-  const [supportMessages, setSupportMessages] = useState<Array<{ role: "user" | "support"; text: string }>>([]);
   const [supportContext, setSupportContext] = useState<"general" | "topup">("general");
+  const supportContextRef = useRef<"general" | "topup">("general");
+  const [supportConversations, setSupportConversations] = useState<SupportConversationRow[]>([]);
+  const [supportConversationId, setSupportConversationId] = useState<string | null>(null);
+  const [supportConversation, setSupportConversation] = useState<SupportConversationRow | null>(null);
+  const [supportLoading, setSupportLoading] = useState(false);
+  const [supportSending, setSupportSending] = useState(false);
+  const [supportLive, setSupportLive] = useState(false);
+  const [supportError, setSupportError] = useState("");
+  const supportMessagesEndRef = useRef<HTMLDivElement>(null);
   const [revealedMnemonic, setRevealedMnemonic] = useState("");
   const [showRevealControl, setShowRevealControl] = useState(false);
   const [showExportControl, setShowExportControl] = useState(false);
@@ -257,6 +282,12 @@ export default function WalletApp() {
     setOnboarding("unlock");
     setView("home");
     setRevealedMnemonic("");
+    setSupportConversationId(null);
+    setSupportConversation(null);
+    setSupportConversations([]);
+    setSupportInput("");
+    setSupportContext("general");
+    supportContextRef.current = "general";
   }, []);
 
   useEffect(() => {
@@ -291,6 +322,82 @@ export default function WalletApp() {
     source.onmessage = () => void refreshWallet();
     return () => source.close();
   }, [authenticated, refreshWallet]);
+
+  useEffect(() => {
+    if (!authenticated || view !== "support") return;
+    let active = true;
+    void (async () => {
+      setSupportLoading(true);
+      setSupportError("");
+      try {
+        const response = await fetch("/api/support/conversations", { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error ?? "Could not load support requests.");
+        if (!Array.isArray(data.conversations)) throw new Error("Support inbox returned an invalid response.");
+        if (!active) return;
+        const conversations = data.conversations as SupportConversationRow[];
+        setSupportConversations(conversations);
+        const selected = supportContextRef.current === "topup"
+          ? undefined
+          : conversations.find((item) => item.status === "OPEN") ?? conversations[0];
+        setSupportConversationId(selected?.id ?? null);
+        setSupportConversation(selected ?? null);
+      } catch (error) {
+        if (active) setSupportError(error instanceof Error ? error.message : "Could not load support requests.");
+      } finally {
+        if (active) setSupportLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [authenticated, view]);
+
+  useEffect(() => {
+    if (!authenticated || view !== "support" || !supportConversationId) return;
+    let active = true;
+    let source: EventSource | null = null;
+    void (async () => {
+      try {
+        const response = await fetch(`/api/support/conversations/${supportConversationId}`, { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error ?? "Could not open this support conversation.");
+        if (!active) return;
+        setSupportConversation(data.conversation as SupportConversationRow);
+        source = new EventSource(`/api/support/conversations/${supportConversationId}/events`);
+        source.onopen = () => setSupportLive(true);
+        source.onmessage = (event) => {
+          try {
+            const update = JSON.parse(event.data) as { conversation?: SupportConversationRow };
+            if (update.conversation) {
+              const conversation = update.conversation;
+              setSupportConversation(conversation);
+              setSupportConversations((current) => current.map((item) =>
+                item.id === conversation.id ? { ...item, ...conversation } : item,
+              ));
+            }
+          } catch {
+            setSupportError("Received an invalid live support update.");
+          }
+        };
+        source.onerror = () => setSupportLive(false);
+        source.addEventListener("close", () => {
+          setSupportLive(false);
+          source?.close();
+        });
+      } catch (error) {
+        if (active) setSupportError(error instanceof Error ? error.message : "Could not open this support conversation.");
+      }
+    })();
+    return () => {
+      active = false;
+      source?.close();
+    };
+  }, [authenticated, view, supportConversationId]);
+
+  useEffect(() => {
+    supportMessagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [supportConversation?.id, supportConversation?.messages.length]);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -619,11 +726,102 @@ export default function WalletApp() {
     setView("asset");
   }
 
+  function openGeneralSupport() {
+    supportContextRef.current = "general";
+    setSupportContext("general");
+    setSupportConversationId(null);
+    setSupportConversation(null);
+    setSupportInput("");
+    setSupportError("");
+    setSupportLive(false);
+    setView("support");
+  }
+
   function openTopUpSupport() {
+    supportContextRef.current = "topup";
     setSupportContext("topup");
     setSupportInput("I’d like to top up my wallet.");
-    setSupportMessages([]);
+    setSupportConversationId(null);
+    setSupportConversation(null);
+    setSupportError("");
+    setSupportLive(false);
     setView("support");
+  }
+
+  function selectSupportConversation(conversation: SupportConversationRow) {
+    supportContextRef.current = "general";
+    setSupportContext("general");
+    setSupportConversationId(conversation.id);
+    setSupportConversation(conversation);
+    setSupportError("");
+    setSupportLive(false);
+  }
+
+  function startNewSupportConversation() {
+    supportContextRef.current = "general";
+    setSupportContext("general");
+    setSupportConversationId(null);
+    setSupportConversation(null);
+    setSupportInput("");
+    setSupportError("");
+    setSupportLive(false);
+  }
+
+  async function sendSupportMessage(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const body = supportInput.trim();
+    if (!body || supportSending) return;
+    setSupportSending(true);
+    setSupportError("");
+    try {
+      const creating = !supportConversationId;
+      const response = await fetch(
+        creating
+          ? "/api/support/conversations"
+          : `/api/support/conversations/${supportConversationId}/messages`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(creating
+            ? {
+                subject: supportContext === "topup" ? "Top up request" : "Wallet support",
+                body,
+              }
+            : { body }),
+        },
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Message could not be sent.");
+      if (creating) {
+        const conversation = data.conversation as SupportConversationRow;
+        if (!conversation?.id || !Array.isArray(conversation.messages)) {
+          throw new Error("Support returned an invalid conversation.");
+        }
+        setSupportConversations((current) => [
+          conversation,
+          ...current.filter((item) => item.id !== conversation.id),
+        ]);
+        setSupportConversation(conversation);
+        setSupportConversationId(conversation.id);
+        supportContextRef.current = "general";
+        setSupportContext("general");
+      } else {
+        const sentMessage = data.message as SupportMessageRow;
+        if (!sentMessage?.id) throw new Error("Support returned an invalid message.");
+        setSupportConversation((current) => current && ({
+          ...current,
+          updatedAt: sentMessage.createdAt,
+          messages: current.messages.some((item) => item.id === sentMessage.id)
+            ? current.messages
+            : [...current.messages, sentMessage],
+        }));
+      }
+      setSupportInput("");
+    } catch (error) {
+      setSupportError(error instanceof Error ? error.message : "Message could not be sent.");
+    } finally {
+      setSupportSending(false);
+    }
   }
 
   function navigateBack() {
@@ -864,7 +1062,7 @@ export default function WalletApp() {
           <button className="icon-button header-only-desktop" aria-label="Scan receive address" onClick={() => setView("receive")}><ScanLine size={22} /></button>
           <button className="icon-button" aria-label="Past activity" onClick={() => setView("activity")}><Clock3 size={22} /></button>
           <button className="icon-button" aria-label="Settings" onClick={() => setView("settings")}><Settings size={22} /></button>
-          <button className="icon-button" aria-label="Support" onClick={() => { setSupportContext("general"); setView("support"); }}><Headphones size={22} /></button>
+          <button className="icon-button" aria-label="Support" onClick={openGeneralSupport}><Headphones size={22} /></button>
           <button className="topup-button" onClick={openTopUpSupport}><span>＋ Top up</span></button>
         </div>
       </header>
@@ -1303,50 +1501,78 @@ export default function WalletApp() {
       {view === "support" && (
         <main className="wallet-main subpage-main support-page">
           <ScreenHeader title="Ult support" onBack={navigateBack} right={<button className="icon-button" aria-label="Close support" onClick={() => setView("home")}><X size={23} /></button>} />
+          <div className="support-conversation-bar">
+            <div className="support-conversation-list" aria-label="Your support requests">
+              {supportConversations.map((conversation) => (
+                <button
+                  className={`support-conversation-chip ${supportConversationId === conversation.id ? "support-conversation-active" : ""}`}
+                  key={conversation.id}
+                  onClick={() => selectSupportConversation(conversation)}
+                >
+                  <b>{conversation.subject}</b>
+                  <small>{conversation.status.toLowerCase()} · {conversation._count?.messages ?? conversation.messages.length} messages</small>
+                </button>
+              ))}
+            </div>
+            <button className="support-new-button" onClick={startNewSupportConversation}>＋ New request</button>
+          </div>
+          {supportError && <p className="support-error" role="status">{supportError}</p>}
           <div className="support-thread">
-            {supportContext === "topup" && (
+            {supportContext === "topup" && !supportConversationId && (
               <div className="support-topic">
                 <b>Top up request</b>
-                <span>Funding is available through the admin team only.</span>
+                <span>Send this request to the admin support team. Wallet balances are never changed by chat.</span>
               </div>
             )}
-            <div className="support-message support-incoming">
-              <span className="support-mark"><span className="brand-comet">✦</span></span>
-              <div>
-                <b>Ult</b>
-                <p>Thanks for reaching out! Please choose the topic of your inquiry.</p>
-                <small>Demo assistant · no live operator</small>
-              </div>
-            </div>
-            {supportMessages.map((item, index) => (
-              <div className={`support-message ${item.role === "user" ? "support-outgoing" : "support-incoming"}`} key={`${item.text}-${index}`}>
-                {item.role === "support" ? <span className="support-mark"><span className="brand-comet">✦</span></span> : <span />}
-                <div>{item.role === "support" && <b>Ult</b>}<p>{item.text}</p></div>
+            {supportConversation?.messages.map((item) => (
+              <div className={`support-message ${item.senderRole === "USER" ? "support-outgoing" : "support-incoming"}`} key={item.id}>
+                {item.senderRole === "ADMIN"
+                  ? <span className="support-mark"><span className="brand-comet">✦</span></span>
+                  : <span />}
+                <div>
+                  {item.senderRole === "ADMIN" && <b>Ult Support</b>}
+                  <p>{item.body}</p>
+                  <small>{new Date(item.createdAt).toLocaleString()}</small>
+                </div>
               </div>
             ))}
+            {!supportConversation && !supportLoading && (
+              <div className="support-message support-incoming">
+                <span className="support-mark"><span className="brand-comet">✦</span></span>
+                <div>
+                  <b>Ult Support</b>
+                  <p>Send a message to open a conversation with the support team. Replies appear here live.</p>
+                  <small>Never share your recovery phrase or passcode.</small>
+                </div>
+              </div>
+            )}
+            {supportConversation && (
+              <div className="support-live-status" role="status">
+                <span className={supportLive ? "support-live-dot" : "support-offline-dot"} />
+                {supportConversation.status === "CLOSED" ? "Conversation closed" : supportLive ? "Live updates connected" : "Reconnecting to support…"}
+              </div>
+            )}
           </div>
           <form
             className="support-composer"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const text = supportInput.trim();
-              if (!text) return;
-              setSupportMessages((messages) => [...messages, { role: "user", text }]);
-              setSupportInput("");
-              window.setTimeout(() => setSupportMessages((messages) => [
-                ...messages,
-                {
-                  role: "support",
-                  text: supportContext === "topup"
-                    ? "Top ups are admin-managed. Your request is saved in this demo support thread; no funds or external payment will be processed."
-                    : "This is a demo support screen. Wallet funds and all transactions are simulated.",
-                },
-              ]), 350);
-            }}
+            onSubmit={(event) => void sendSupportMessage(event)}
           >
-            <button type="button" className="icon-button" aria-label="Attachment unavailable"><Copy size={18} /></button>
-            <input value={supportInput} onChange={(event) => setSupportInput(event.target.value)} placeholder="Type a message…" />
-            <button className="send-message-button" type="submit" aria-label="Send message"><ArrowUpRight size={19} /></button>
+            <span className="icon-button support-attachment-disabled" aria-hidden="true"><Copy size={18} /></span>
+            <input
+              value={supportInput}
+              onChange={(event) => setSupportInput(event.target.value)}
+              placeholder={supportConversation?.status === "CLOSED" ? "This conversation is closed" : "Type a message…"}
+              maxLength={2000}
+              disabled={supportSending || supportLoading || supportConversation?.status === "CLOSED"}
+            />
+            <button
+              className="send-message-button"
+              type="submit"
+              aria-label="Send message"
+              disabled={!supportInput.trim() || supportSending || supportLoading || supportConversation?.status === "CLOSED"}
+            >
+              <ArrowUpRight size={19} />
+            </button>
           </form>
         </main>
       )}

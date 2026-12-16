@@ -1,0 +1,265 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+const mocks = vi.hoisted(() => ({
+  getSessionWallet: vi.fn(),
+  userFindUnique: vi.fn(),
+  conversationFindMany: vi.fn(),
+  conversationFindUnique: vi.fn(),
+  conversationCreate: vi.fn(),
+  conversationUpdate: vi.fn(),
+  conversationUpdateMany: vi.fn(),
+  messageCreate: vi.fn(),
+  auditCreate: vi.fn(),
+  transaction: vi.fn(),
+}));
+
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    user: { findUnique: mocks.userFindUnique },
+    supportConversation: {
+      findMany: mocks.conversationFindMany,
+      findUnique: mocks.conversationFindUnique,
+      create: mocks.conversationCreate,
+      update: mocks.conversationUpdate,
+      updateMany: mocks.conversationUpdateMany,
+    },
+    supportMessage: { create: mocks.messageCreate },
+    auditLog: { create: mocks.auditCreate },
+    $transaction: mocks.transaction,
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSessionWallet: mocks.getSessionWallet }));
+
+import { GET as adminInbox, PATCH as updateSupportStatus } from "../admin/support/route";
+import { GET as conversationEvents } from "./conversations/[conversationId]/events/route";
+import { GET as getConversation } from "./conversations/[conversationId]/route";
+import { POST as postMessage } from "./conversations/[conversationId]/messages/route";
+import { GET as listConversations, POST as createConversation } from "./conversations/route";
+
+function request(path: string, method: string, body?: unknown): NextRequest {
+  return new NextRequest(`http://localhost${path}`, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+function context(conversationId = "conversation-1") {
+  return { params: Promise.resolve({ conversationId }) };
+}
+
+afterEach(() => vi.clearAllMocks());
+
+describe("support conversation APIs", () => {
+  it("persists a user's opening message with a new conversation", async () => {
+    mocks.getSessionWallet.mockResolvedValue("user-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "USER" });
+    const conversation = {
+      id: "conversation-1",
+      subject: "Top up request",
+      status: "OPEN",
+      messages: [{ id: "message-1", body: "Please help me top up." }],
+    };
+    mocks.conversationCreate.mockResolvedValue(conversation);
+
+    const response = await createConversation(request("/api/support/conversations", "POST", {
+      subject: "Top up request",
+      body: "Please help me top up.",
+    }));
+
+    expect(response.status).toBe(201);
+    expect((await response.json()).conversation.id).toBe("conversation-1");
+    expect(mocks.conversationCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        userWalletId: "user-wallet",
+        subject: "Top up request",
+        messages: { create: expect.objectContaining({ body: "Please help me top up.", senderRole: "USER" }) },
+      }),
+      include: {
+        messages: {
+          select: { id: true, conversationId: true, senderRole: true, body: true, createdAt: true },
+        },
+      },
+    }));
+  });
+
+  it("prevents admin accounts from opening user support requests", async () => {
+    mocks.getSessionWallet.mockResolvedValue("admin-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "ADMIN" });
+
+    const response = await createConversation(request("/api/support/conversations", "POST", {
+      subject: "Support request",
+      body: "This should not open as a user conversation.",
+    }));
+
+    expect(response.status).toBe(403);
+    expect(mocks.conversationCreate).not.toHaveBeenCalled();
+  });
+
+  it("lists only the authenticated user's conversations", async () => {
+    mocks.getSessionWallet.mockResolvedValue("user-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "USER" });
+    mocks.conversationFindMany.mockResolvedValue([]);
+
+    const response = await listConversations();
+
+    expect(response.status).toBe(200);
+    expect(mocks.conversationFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { userWalletId: "user-wallet" },
+    }));
+  });
+
+  it("hides another user's conversation from an authenticated user", async () => {
+    mocks.getSessionWallet.mockResolvedValue("other-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "USER" });
+    mocks.conversationFindUnique.mockResolvedValue({
+      id: "conversation-1",
+      userWalletId: "owner-wallet",
+      messages: [],
+    });
+
+    const response = await getConversation(request("/api/support/conversations/conversation-1", "GET"), context());
+
+    expect(response.status).toBe(404);
+  });
+
+  it("does not allow a user to send to a closed conversation", async () => {
+    mocks.getSessionWallet.mockResolvedValue("user-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "USER" });
+    mocks.conversationFindUnique.mockResolvedValue({
+      id: "conversation-1",
+      userWalletId: "user-wallet",
+      status: "CLOSED",
+    });
+
+    const response = await postMessage(
+      request("/api/support/conversations/conversation-1/messages", "POST", { body: "Following up" }),
+      context(),
+    );
+
+    expect(response.status).toBe(409);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("does not let a user post to another user's conversation", async () => {
+    mocks.getSessionWallet.mockResolvedValue("other-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "USER" });
+    mocks.conversationFindUnique.mockResolvedValue({
+      id: "conversation-1",
+      userWalletId: "owner-wallet",
+      status: "OPEN",
+    });
+
+    const response = await postMessage(
+      request("/api/support/conversations/conversation-1/messages", "POST", { body: "Intruding" }),
+      context(),
+    );
+
+    expect(response.status).toBe(404);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("allows an admin to reply and atomically updates the conversation timestamp", async () => {
+    mocks.getSessionWallet.mockResolvedValue("admin-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "ADMIN" });
+    mocks.conversationFindUnique.mockResolvedValue({
+      id: "conversation-1",
+      userWalletId: "user-wallet",
+      status: "OPEN",
+    });
+    mocks.conversationUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.messageCreate.mockResolvedValue({
+      id: "message-admin-1",
+      conversationId: "conversation-1",
+      senderWalletId: "admin-wallet",
+      senderRole: "ADMIN",
+      body: "How can we help?",
+      createdAt: new Date().toISOString(),
+    });
+    mocks.transaction.mockImplementation(async (callback) => callback({
+      supportConversation: { updateMany: mocks.conversationUpdateMany },
+      supportMessage: { create: mocks.messageCreate },
+    }));
+
+    const response = await postMessage(
+      request("/api/support/conversations/conversation-1/messages", "POST", { body: "How can we help?" }),
+      context(),
+    );
+
+    expect(response.status).toBe(201);
+    expect(mocks.messageCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ senderWalletId: "admin-wallet", senderRole: "ADMIN" }),
+    }));
+  });
+
+  it("streams the conversation snapshot to an authorized client", async () => {
+    mocks.getSessionWallet.mockResolvedValue("user-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "USER" });
+    mocks.conversationFindUnique
+      .mockResolvedValueOnce({ userWalletId: "user-wallet" })
+      .mockResolvedValueOnce({
+        id: "conversation-1",
+        userWalletId: "user-wallet",
+        status: "OPEN",
+        updatedAt: new Date(),
+        _count: { messages: 1 },
+        messages: [{ id: "message-1", body: "Saved reply", createdAt: new Date() }],
+      });
+
+    const response = await conversationEvents(
+      request("/api/support/conversations/conversation-1/events", "GET"),
+      context(),
+    );
+    const reader = response.body?.getReader();
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
+    const firstEvent = await reader?.read();
+    expect(new TextDecoder().decode(firstEvent?.value)).toContain("Saved reply");
+    await reader?.cancel();
+  });
+
+  it("does not open a live stream for another user's conversation", async () => {
+    mocks.getSessionWallet.mockResolvedValue("other-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "USER" });
+    mocks.conversationFindUnique.mockResolvedValue({ userWalletId: "owner-wallet" });
+
+    const response = await conversationEvents(
+      request("/api/support/conversations/conversation-1/events", "GET"),
+      context(),
+    );
+
+    expect(response.status).toBe(404);
+  });
+
+  it("restricts the admin inbox and audits admin status changes", async () => {
+    mocks.getSessionWallet.mockResolvedValue("regular-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "USER" });
+
+    const forbidden = await adminInbox();
+    expect(forbidden.status).toBe(403);
+    expect(mocks.conversationFindMany).not.toHaveBeenCalled();
+
+    mocks.getSessionWallet.mockResolvedValue("admin-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "ADMIN" });
+    mocks.conversationFindUnique.mockResolvedValue({ id: "conversation-1" });
+    mocks.conversationUpdate.mockResolvedValue({
+      id: "conversation-1",
+      status: "CLOSED",
+    });
+    mocks.auditCreate.mockResolvedValue({});
+    mocks.transaction.mockImplementation(async (callback) => callback({
+      supportConversation: { update: mocks.conversationUpdate },
+      auditLog: { create: mocks.auditCreate },
+    }));
+
+    const updated = await updateSupportStatus(request("/api/admin/support", "PATCH", {
+      conversationId: "conversation-1",
+      status: "CLOSED",
+    }));
+
+    expect(updated.status).toBe(200);
+    expect(mocks.auditCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: "SUPPORT_STATUS_CHANGE" }),
+    }));
+  });
+});

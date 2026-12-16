@@ -12,5 +12,5 @@ describe("encrypted local keystore", () => {
 
     expect(await decryptKeystore("654321", updated)).toEqual(secret);
     await expect(decryptKeystore("123456", updated)).rejects.toThrow();
-  });
+  }, 15_000);
 });

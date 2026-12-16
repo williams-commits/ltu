@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { decryptKeystore, loadLocalKeystore } from "@/lib/client/keystore";
 
@@ -19,6 +19,22 @@ type AuditEntry = {
   createdAt: string;
 };
 type AirdropRow = { address: string; asset: string; amountBase: string };
+type SupportMessage = {
+  id: string;
+  senderRole: "USER" | "ADMIN";
+  body: string;
+  createdAt: string;
+};
+type SupportConversation = {
+  id: string;
+  userWalletId: string;
+  subject: string;
+  status: "OPEN" | "CLOSED";
+  updatedAt: string;
+  user: { handle: string | null };
+  messages: SupportMessage[];
+  _count: { messages: number };
+};
 type ApiResult = { response: Response; data: Record<string, unknown> };
 
 async function readApi(response: Response): Promise<ApiResult> {
@@ -53,6 +69,15 @@ export default function AdminPage() {
   const [reconcile, setReconcile] = useState<{ pass: boolean; results: ReconcileResult[] } | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [auditError, setAuditError] = useState("");
+  const [supportThreads, setSupportThreads] = useState<SupportConversation[]>([]);
+  const [selectedSupportId, setSelectedSupportId] = useState<string | null>(null);
+  const [selectedSupport, setSelectedSupport] = useState<SupportConversation | null>(null);
+  const [supportReply, setSupportReply] = useState("");
+  const [supportChatError, setSupportChatError] = useState("");
+  const [supportChatBusy, setSupportChatBusy] = useState(false);
+  const [supportInboxLive, setSupportInboxLive] = useState(false);
+  const [supportThreadLive, setSupportThreadLive] = useState(false);
+  const supportMessagesEndRef = useRef<HTMLDivElement>(null);
   const [asset, setAsset] = useState("ETH");
   const [address, setAddress] = useState("");
   const [amount, setAmount] = useState("");
@@ -64,10 +89,15 @@ export default function AdminPage() {
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [{ response: overviewResponse, data: overviewData }, { response: auditResponse, data: auditData }] =
+    const [
+      { response: overviewResponse, data: overviewData },
+      { response: auditResponse, data: auditData },
+      { response: supportResponse, data: supportData },
+    ] =
       await Promise.all([
         fetch("/api/admin/overview").then(readApi),
         fetch("/api/admin/audit").then(readApi),
+        fetch("/api/admin/support").then(readApi),
       ]);
     if (overviewResponse.ok) setOverview(overviewData as unknown as AdminOverview);
     else setOverview(null);
@@ -78,12 +108,77 @@ export default function AdminPage() {
       setAuditLogs([]);
       setAuditError(String(auditData.error ?? "Could not load audit records."));
     }
+    if (supportResponse.ok && Array.isArray(supportData.conversations)) {
+      const conversations = supportData.conversations as SupportConversation[];
+      setSupportThreads(conversations);
+      setSelectedSupportId((current) =>
+        current && conversations.some((item) => item.id === current)
+          ? current
+          : conversations[0]?.id ?? null,
+      );
+      setSupportChatError("");
+    } else {
+      setSupportThreads([]);
+      setSupportChatError(String(supportData.error ?? "Could not load support inbox."));
+    }
   }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void refresh(), 0);
     return () => window.clearTimeout(timer);
   }, [refresh]);
+
+  useEffect(() => {
+    if (!overview) return;
+    const source = new EventSource("/api/admin/support/events");
+    source.onopen = () => setSupportInboxLive(true);
+    source.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data) as { conversations?: SupportConversation[] };
+        if (Array.isArray(data.conversations)) setSupportThreads(data.conversations);
+      } catch {
+        setSupportChatError("Received an invalid live support inbox update.");
+      }
+    };
+    source.onerror = () => setSupportInboxLive(false);
+    return () => source.close();
+  }, [overview]);
+
+  useEffect(() => {
+    if (!overview || !selectedSupportId) return;
+    let active = true;
+    let source: EventSource | null = null;
+    void (async () => {
+      try {
+        const response = await fetch(`/api/support/conversations/${selectedSupportId}`, { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error ?? "Could not open this conversation.");
+        if (!active) return;
+        setSelectedSupport(data.conversation as SupportConversation);
+        source = new EventSource(`/api/support/conversations/${selectedSupportId}/events`);
+        source.onopen = () => setSupportThreadLive(true);
+        source.onmessage = (event) => {
+          try {
+            const update = JSON.parse(event.data) as { conversation?: SupportConversation };
+            if (update.conversation) setSelectedSupport(update.conversation);
+          } catch {
+            setSupportChatError("Received an invalid live support message.");
+          }
+        };
+        source.onerror = () => setSupportThreadLive(false);
+      } catch (error) {
+        if (active) setSupportChatError(error instanceof Error ? error.message : "Could not open this conversation.");
+      }
+    })();
+    return () => {
+      active = false;
+      source?.close();
+    };
+  }, [overview, selectedSupportId]);
+
+  useEffect(() => {
+    supportMessagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [selectedSupport?.id, selectedSupport?.messages.length]);
 
   async function authorizeLocalAction(): Promise<boolean> {
     if (!/^\d{6}$/.test(passcode)) {
@@ -224,6 +319,60 @@ export default function AdminPage() {
     }
   }
 
+  async function sendSupportReply(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const body = supportReply.trim();
+    if (!selectedSupportId || !body || supportChatBusy) return;
+    setSupportChatBusy(true);
+    setSupportChatError("");
+    try {
+      const { response, data } = await fetch(`/api/support/conversations/${selectedSupportId}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body }),
+      }).then(readApi);
+      if (!response.ok) throw new Error(String(data.error ?? "Could not send support reply."));
+      const sent = data.message as SupportMessage;
+      if (!sent?.id) throw new Error("Support returned an invalid message.");
+      setSelectedSupport((current) => current && ({
+        ...current,
+        updatedAt: sent.createdAt,
+        messages: current.messages.some((item) => item.id === sent.id)
+          ? current.messages
+          : [...current.messages, sent],
+      }));
+      setSupportReply("");
+    } catch (error) {
+      setSupportChatError(error instanceof Error ? error.message : "Could not send support reply.");
+    } finally {
+      setSupportChatBusy(false);
+    }
+  }
+
+  async function toggleSupportStatus() {
+    if (!selectedSupport || supportChatBusy) return;
+    setSupportChatBusy(true);
+    setSupportChatError("");
+    try {
+      const { response, data } = await fetch("/api/admin/support", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversationId: selectedSupport.id,
+          status: selectedSupport.status === "OPEN" ? "CLOSED" : "OPEN",
+        }),
+      }).then(readApi);
+      if (!response.ok) throw new Error(String(data.error ?? "Could not update conversation status."));
+      const conversation = data.conversation as SupportConversation;
+      setSelectedSupport((current) => current ? { ...current, ...conversation } : current);
+      await refreshAudit();
+    } catch (error) {
+      setSupportChatError(error instanceof Error ? error.message : "Could not update conversation status.");
+    } finally {
+      setSupportChatBusy(false);
+    }
+  }
+
   return (
     <main className="admin-console">
       <header className="admin-header">
@@ -252,6 +401,74 @@ export default function AdminPage() {
               ` · ${reconcile.results.map((item) => `${item.asset}:${item.ok ? "PASS" : "FAIL"}`).join(" ")}`}
           </p>
         )}
+      </section>
+      <section className="admin-panel admin-support-panel">
+        <div className="admin-panel-heading">
+        <h2>Live support</h2>
+        <span className={`admin-live-indicator ${supportInboxLive ? "is-live" : ""}`}>
+          <i />{supportInboxLive ? "Inbox live" : "Connecting"}
+        </span>
+        </div>
+        {supportChatError && <p className="admin-message" role="status">{supportChatError}</p>}
+        <div className="admin-support-layout">
+        <nav className="admin-support-threads" aria-label="Support conversations">
+          {supportThreads.length === 0
+            ? <p>{overview ? "No support conversations yet." : "Admin access required."}</p>
+            : supportThreads.map((thread) => (
+              <button
+                className={`admin-support-thread ${selectedSupportId === thread.id ? "is-selected" : ""}`}
+                key={thread.id}
+                onClick={() => {
+                  setSelectedSupportId(thread.id);
+                  setSelectedSupport(thread);
+                  setSupportReply("");
+                  setSupportChatError("");
+                  setSupportThreadLive(false);
+                }}
+              >
+                <span><b>{thread.subject}</b><small>{thread.user.handle ?? thread.userWalletId.slice(0, 12)}</small></span>
+                <small className={`support-status support-status-${thread.status.toLowerCase()}`}>{thread.status}</small>
+                <small className="admin-support-preview">{thread.messages[0]?.body ?? "No messages"}</small>
+              </button>
+            ))}
+        </nav>
+        {selectedSupport ? (
+          <div className="admin-support-chat">
+            <header className="admin-support-chat-header">
+              <div>
+                <b>{selectedSupport.subject}</b>
+                <small>{selectedSupport.user.handle ?? selectedSupport.userWalletId} · {supportThreadLive ? "Live messages" : "Connecting…"}</small>
+              </div>
+              <button className="admin-secondary" disabled={supportChatBusy} onClick={() => void toggleSupportStatus()}>
+                {selectedSupport.status === "OPEN" ? "Close" : "Reopen"}
+              </button>
+            </header>
+            <div className="admin-support-messages" aria-live="polite">
+              {selectedSupport.messages.map((item) => (
+                <article className={`admin-support-message ${item.senderRole === "ADMIN" ? "is-admin" : ""}`} key={item.id}>
+                  <small>{item.senderRole === "ADMIN" ? "Support" : selectedSupport.user.handle ?? "User"} · {new Date(item.createdAt).toLocaleString()}</small>
+                  <p>{item.body}</p>
+                </article>
+              ))}
+              <div ref={supportMessagesEndRef} />
+            </div>
+            <form className="admin-support-composer" onSubmit={(event) => void sendSupportReply(event)}>
+              <input
+                value={supportReply}
+                onChange={(event) => setSupportReply(event.target.value)}
+                placeholder={selectedSupport.status === "CLOSED" ? "Reopen to reply" : "Reply to this conversation…"}
+                maxLength={2000}
+                disabled={supportChatBusy || selectedSupport.status === "CLOSED"}
+              />
+              <button className="admin-primary" type="submit" disabled={supportChatBusy || selectedSupport.status === "CLOSED" || !supportReply.trim()}>
+                Send reply
+              </button>
+            </form>
+          </div>
+        ) : (
+          <p className="admin-support-empty">{overview ? "Select a conversation to view and reply." : "Support inbox is admin-only."}</p>
+        )}
+        </div>
       </section>
       <section className="admin-panel admin-send-panel">
         <div className="admin-panel-heading"><h2>Treasury send</h2></div>

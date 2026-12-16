@@ -54,12 +54,14 @@ No user secret is sent to or stored by the server. The database stores wallet ID
 
 1. Open `/`; create a wallet and complete the backup quiz and 6-digit passcode.
 2. Restore the seeded admin mnemonic in a second browser/profile through the same sign-in flow.
-3. Open `/admin`; send or airdrop ETH/BTC/SOL to wallet A.
+3. Open `/admin`; send assets to wallet A or submit a bulk airdrop CSV with `address,asset,amountBase` columns. Amounts are positive integer base units.
 4. Users cannot top up or claim faucet funds; Top up buttons open Support, and balances are credited only by admin treasury sends.
 5. Watch wallet A move Pending → Confirming → Confirmed.
 6. Wallet A sends to wallet B and opens the transaction in `/terminal`.
 7. Restore wallet A in a fresh/incognito profile; balances reappear.
-8. Run `/admin/reconcile` and verify PASS.
+8. Run reconciliation from the admin console and verify PASS.
+
+The admin console also supports wallet freeze/unfreeze, recent audit events, and a live support inbox. Support conversations and messages persist in PostgreSQL; users can see replies live while connected, and admins can reply or close/reopen requests from `/admin`. The app does not connect to an external support provider, so an operator must be signed in to the admin console to respond. Top up requests create support conversations only and never credit funds.
 
 ## Commands
 
