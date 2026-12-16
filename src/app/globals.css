@@ -739,6 +739,43 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .earn-empty-icon { display: grid; width: 38px; height: 38px; place-items: center; margin-bottom: 10px; border-radius: 13px; background: #42d5eb14; color: var(--accent); }
 .earn-pools-empty h2 { margin: 0; font-size: 15px; }
 .earn-pools-empty p { max-width: 280px; margin: 6px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
+.earn-deposit-dialog { position: fixed; inset: 0; display: none; width: min(100vw, 430px); max-width: none; height: 100dvh; max-height: 100dvh; flex-direction: column; margin: 0 auto; padding: 0 12px max(14px, env(safe-area-inset-bottom)); border: 0; background: #111111; color: var(--text-primary); }
+.earn-deposit-dialog[open] { display: flex; animation: earn-deposit-sheet-up 220ms ease-out; }
+.earn-deposit-dialog::backdrop { background: #000a; }
+.earn-deposit-header { display: grid; min-height: 76px; flex: 0 0 auto; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; border-bottom: 1px solid var(--divider); }
+.earn-deposit-header button { display: grid; width: 38px; height: 38px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-primary); }
+.earn-deposit-header h2 { margin: 0; font-size: 18px; font-weight: 700; text-align: center; }
+.earn-deposit-header > span { width: 40px; }
+.earn-deposit-balance { display: flex; min-height: 82px; flex: 0 0 auto; align-items: center; gap: 9px; border-bottom: 1px solid var(--divider); }
+.earn-deposit-balance > .asset-mark { width: 42px; height: 42px; }
+.earn-deposit-balance > span { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.earn-deposit-balance > span b { font-size: 15px; white-space: nowrap; }
+.earn-deposit-balance > span small { color: var(--text-secondary); font-size: 11px; }
+.earn-deposit-balance > strong { font-size: 13px; white-space: nowrap; }
+.earn-deposit-add { min-height: 42px; padding: 0 13px; border: 0; border-radius: 15px; background: var(--accent); color: #062329; font-size: 13px; font-weight: 750; white-space: nowrap; }
+.earn-deposit-content { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.earn-deposit-amount { padding-top: clamp(62px, 17vh, 132px); text-align: center; }
+.earn-deposit-amount-line { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+.earn-deposit-amount-line strong { max-width: calc(100vw - 130px); overflow: hidden; font-size: clamp(48px, 14vw, 67px); font-weight: 750; letter-spacing: -2px; text-overflow: ellipsis; white-space: nowrap; }
+.earn-deposit-amount-line span { color: #92959f; font-size: clamp(30px, 8vw, 42px); font-weight: 700; }
+.earn-deposit-accent-line { width: 132px; height: 4px; margin: 5px auto 13px; border-radius: 99px; background: #299cf2; }
+.earn-deposit-amount p { margin: 5px 0; color: var(--text-secondary); font-size: 14px; }
+.earn-yearly-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-top: 40px; color: var(--text-secondary); font-size: 14px; }
+.earn-yearly-row > span:last-child { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; text-align: right; }
+.earn-yearly-row b { color: var(--text-primary); font-size: 16px; }
+.earn-yearly-row small { font-size: 11px; }
+.earn-deposit-controls { flex: 0 0 auto; }
+.earn-deposit-tools { display: flex; height: 43px; align-items: center; justify-content: space-between; border-top: 1px solid var(--divider); }
+.earn-deposit-tools button { padding: 0 3px; border: 0; background: transparent; color: var(--text-primary); font-size: 14px; font-weight: 600; }
+.earn-deposit-dialog .numeric-keypad { grid-template-columns: repeat(3, 1fr); }
+.earn-deposit-dialog .numeric-keypad button { min-height: 54px; }
+.earn-deposit-submit { width: 100%; min-height: 58px; margin-top: 10px; border: 0; border-radius: 19px; background: #31555b; color: #b6c8cb; font-size: 15px; font-weight: 750; }
+.earn-deposit-submit:disabled { opacity: 1; }
+.earn-deposit-disclaimer { margin: 7px 4px 0; color: #7f828b; font-size: 10px; line-height: 1.4; text-align: center; }
+@keyframes earn-deposit-sheet-up { from { transform: translateY(28px); opacity: .8; } to { transform: translateY(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .earn-deposit-dialog[open] { animation: none; }
+}
 .positive-value { color: var(--success); }
 .support-page { min-height: calc(100dvh - 172px); display: flex; flex-direction: column; }
 .support-error { margin: 8px 0 0; color: var(--danger); font-size: 12px; }

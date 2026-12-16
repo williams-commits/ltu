@@ -295,6 +295,8 @@ export default function WalletApp() {
   const [activityFilter, setActivityFilter] = useState<"All" | Asset>("All");
   const [earnCategory, setEarnCategory] = useState("Stablecoins");
   const [earnSearch, setEarnSearch] = useState("");
+  const [earnDepositAsset, setEarnDepositAsset] = useState<Asset | null>(null);
+  const [earnDepositAmount, setEarnDepositAmount] = useState("0");
   const [onboarding, setOnboarding] = useState<"none" | "create" | "restore" | "unlock">("none");
   const [onboardingStep, setOnboardingStep] = useState(1);
   const [mnemonic, setMnemonic] = useState("");
@@ -355,6 +357,7 @@ export default function WalletApp() {
   const swapEntryDialogRef = useRef<HTMLDialogElement>(null);
   const swapAdvancedDialogRef = useRef<HTMLDialogElement>(null);
   const tokenPickerDialogRef = useRef<HTMLDialogElement>(null);
+  const earnDepositDialogRef = useRef<HTMLDialogElement>(null);
   const [selectedAssetSearch, setSelectedAssetSearch] = useState("");
   const [marketSearchOpen, setMarketSearchOpen] = useState(false);
   const [tokenSearch, setTokenSearch] = useState("");
@@ -520,6 +523,13 @@ export default function WalletApp() {
     if (tokenPickerTarget && !dialog.open) dialog.showModal();
     else if (!tokenPickerTarget && dialog.open) dialog.close();
   }, [tokenPickerTarget]);
+
+  useEffect(() => {
+    const dialog = earnDepositDialogRef.current;
+    if (!dialog) return;
+    if (earnDepositAsset && !dialog.open) dialog.showModal();
+    else if (!earnDepositAsset && dialog.open) dialog.close();
+  }, [earnDepositAsset]);
 
   const lockWallet = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -1320,6 +1330,38 @@ export default function WalletApp() {
     .filter((asset) =>
       `${asset} ${ASSET_NAMES[asset]}`.toLowerCase().includes(earnSearch.trim().toLowerCase()),
     );
+  const earnDepositPrice = earnDepositAsset
+    ? marketAssets.find((asset) => asset.symbol === earnDepositAsset)?.priceUsd ?? null
+    : null;
+  const earnDepositUsd = earnDepositPrice === null
+    ? null
+    : formatUsd((Number(earnDepositAmount) || 0) * earnDepositPrice);
+
+  function openEarnDeposit(asset: Asset) {
+    setEarnDepositAmount("0");
+    setEarnDepositAsset(asset);
+  }
+
+  function updateEarnDepositKey(key: string) {
+    if (!earnDepositAsset) return;
+    if (key === "delete") {
+      setEarnDepositAmount((current) => current.length <= 1 ? "0" : current.slice(0, -1));
+      return;
+    }
+    if (key === "clear") {
+      setEarnDepositAmount("0");
+      return;
+    }
+    if (key === ",") {
+      setEarnDepositAmount((current) => current.includes(".") ? current : `${current}.`);
+      return;
+    }
+    const decimals = ASSET_DECIMALS[earnDepositAsset];
+    setEarnDepositAmount((current) => {
+      if (current.includes(".") && (current.split(".")[1] ?? "").length >= decimals) return current;
+      return current === "0" ? key : `${current}${key}`;
+    });
+  }
 
   function openMarketAsset(asset: MarketAssetQuote) {
     const supportedAsset = asset.walletSupported
@@ -2335,11 +2377,17 @@ export default function WalletApp() {
             </div>
             <div className="earn-recommended-grid">
               {(["BTC", "USDC", "ETH", "CRO", "SOL"] as Asset[]).map((asset) => (
-                <div className="earn-recommended-card" key={asset}>
+                <button
+                  type="button"
+                  className="earn-recommended-card"
+                  key={asset}
+                  onClick={() => openEarnDeposit(asset)}
+                  aria-label={`Preview ${asset} earn deposit`}
+                >
                   <AssetMark asset={asset} />
                   <span><b>{asset}</b><small>Pool unavailable</small></span>
                   <b className="earn-unavailable" aria-label="APY unavailable">—</b>
-                </div>
+                </button>
               ))}
             </div>
           </section>
@@ -2369,14 +2417,20 @@ export default function WalletApp() {
           {earnPoolAssets.length ? (
             <div className="earn-pool-list">
               {earnPoolAssets.map((asset) => (
-                <div className="earn-pool-row" key={asset}>
+                <button
+                  type="button"
+                  className="earn-pool-row"
+                  key={asset}
+                  onClick={() => openEarnDeposit(asset)}
+                  aria-label={`Preview ${asset} earn deposit`}
+                >
                   <AssetMark asset={asset} />
                   <span className="asset-row-copy">
                     <b>{asset}</b>
                     <small>Wallet asset · no pool configured</small>
                   </span>
                   <span className="earn-pool-unavailable">APY unavailable</span>
-                </div>
+                </button>
               ))}
             </div>
           ) : (
@@ -2895,6 +2949,93 @@ export default function WalletApp() {
             </li>
           )) : <li className="perps-pair-empty">No matching pairs.</li>}
         </ul>
+      </dialog>
+
+      <dialog
+        ref={earnDepositDialogRef}
+        className="earn-deposit-dialog"
+        aria-labelledby="earn-deposit-title"
+        onClose={() => setEarnDepositAsset(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setEarnDepositAsset(null);
+        }}
+      >
+        {earnDepositAsset && (
+          <>
+            <header className="earn-deposit-header">
+              <button type="button" aria-label="Close deposit preview" onClick={() => setEarnDepositAsset(null)}>
+                <ArrowLeft size={24} />
+              </button>
+              <h2 id="earn-deposit-title">Deposit {earnDepositAsset}</h2>
+              <span />
+            </header>
+            <section className="earn-deposit-balance">
+              <AssetMark asset={earnDepositAsset} />
+              <span>
+                <b>Balance {earnDepositAsset}</b>
+                <small>Ult Network · demo</small>
+              </span>
+              <strong>{formatBase(balances[earnDepositAsset], earnDepositAsset)} {earnDepositAsset}</strong>
+              <button
+                type="button"
+                className="earn-deposit-add"
+                onClick={() => {
+                  setEarnDepositAsset(null);
+                  openTopUpSupport();
+                }}
+              >
+                Add {earnDepositAsset}
+              </button>
+            </section>
+
+            <div className="earn-deposit-content">
+              <div className="earn-deposit-amount">
+                <div className="earn-deposit-amount-line">
+                  <strong>{earnDepositAmount || "0"}</strong>
+                  <span>{earnDepositAsset}</span>
+                </div>
+                <div className="earn-deposit-accent-line" />
+                <p>~ {earnDepositUsd ?? "—"} USD</p>
+                <p>≈ {earnDepositAmount || "0"} {earnDepositAsset}</p>
+              </div>
+              <div className="earn-yearly-row">
+                <span>Yearly earnings</span>
+                <span>
+                  <b>Unavailable</b>
+                  <small>Pool / APY not configured</small>
+                </span>
+              </div>
+            </div>
+
+            <div className="earn-deposit-controls">
+              <div className="earn-deposit-tools">
+                <button type="button" onClick={() => setEarnDepositAmount("0")}>Clear</button>
+                <button
+                  type="button"
+                  onClick={() => setEarnDepositAmount(formatBase(balances[earnDepositAsset], earnDepositAsset))}
+                >
+                  Max. amount
+                </button>
+              </div>
+              <div className="numeric-keypad">
+                {["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "delete"].map((key) => (
+                  <button
+                    type="button"
+                    key={key}
+                    onClick={() => updateEarnDepositKey(key)}
+                    aria-label={key === "delete" ? "Delete digit" : key === "," ? "Decimal separator" : key}
+                  >
+                    {key === "delete" ? <span className="backspace-glyph">⌫</span> : key}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="earn-deposit-submit" disabled>
+                Pool unavailable
+              </button>
+              <p className="earn-deposit-disclaimer">Deposits are disabled in this demo. Your wallet balance will not change.</p>
+            </div>
+          </>
+        )}
       </dialog>
 
       {view === "asset" && (

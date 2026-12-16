@@ -225,6 +225,12 @@
   - [x] Verify lint, typecheck, tests, production build, and diff checks.
   - Acceptance: Earn visually follows the screenshot's hierarchy while showing only supported assets and never implying an active pool, deposit, or APY.
   - Final result: refined the category list to show the supported USDC wallet asset with an explicit unavailable-pool state for Stablecoins and empty states for other categories; the recommended cards remain preview-only. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Visual validation requires an authenticated wallet and was not performed; no wallet was created.
+- [x] Phase 36: Earn deposit preview sheet
+  - [x] Open a screenshot-style amount-entry sheet from Earn asset selections and display the selected supported asset's ledger balance.
+  - [x] Add clear/max/keypad interactions and provider-priced USD preview while keeping yearly earnings/APY unavailable.
+  - [x] Verify lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: modal closes safely, Add routes to existing top-up support, no action can submit a deposit or change balances, and unavailable pool/APY state is explicit.
+  - Final result: supported Earn asset cards/rows open a full-screen slide-up deposit preview with ledger balance, demo-network label, provider-quote USD estimate when available, keypad, Clear, Max, Add-to-Support, unavailable yearly earnings, and a disabled Pool unavailable action. No earn deposit or wallet mutation is possible. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Visual validation requires an authenticated wallet and was not performed; no wallet was created.
 
 ## Baseline Decisions
 
