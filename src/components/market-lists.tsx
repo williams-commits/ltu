@@ -3,7 +3,6 @@
 import { AssetLogo } from "@/components/asset-logo";
 import { Search } from "lucide-react";
 import type { CurrencyPairQuote, MarketAssetQuote } from "@/lib/market-catalog";
-import type { ReactNode } from "react";
 
 const CURRENCY_FLAGS: Record<string, string> = {
   EUR: "🇪🇺",
@@ -178,73 +177,42 @@ function formatRate(pair: CurrencyPairQuote): string {
   }).format(pair.rate);
 }
 
-function CurrencyPairFlags({ base, quote, ticker = false }: { base: string; quote: string; ticker?: boolean }) {
+function CurrencyPairFlags({
+  base,
+  quote,
+  size = "row",
+}: {
+  base: string;
+  quote: string;
+  size?: "row" | "large";
+}) {
   return (
-    <span className={`currency-pair-mark${ticker ? " currency-pair-mark-ticker" : ""}`} aria-hidden="true">
+    <span className={`currency-pair-mark${size === "large" ? " currency-pair-mark-large" : ""}`} aria-hidden="true">
       <span className="currency-flag">{CURRENCY_FLAGS[base] ?? base}</span>
       <span className="currency-flag">{CURRENCY_FLAGS[quote] ?? quote}</span>
     </span>
   );
 }
 
-function renderTickerChange(value: number | null): ReactNode {
-  if (value === null || !Number.isFinite(value)) {
-    return <span className="market-ticker-change market-change-unavailable">—</span>;
-  }
-  const roundedValue = Number(value.toFixed(2));
-  if (roundedValue === 0) return <span className="market-ticker-change market-change-flat">0.00%</span>;
-  const positive = roundedValue > 0;
+export function CurrencyPairTrendingCarousel({ pairs }: { pairs: readonly CurrencyPairQuote[] }) {
   return (
-    <span className={`market-ticker-change ${positive ? "market-change-positive" : "market-change-negative"}`}>
-      {positive ? "▲" : "▼"}{Math.abs(roundedValue).toFixed(2)}%
-    </span>
-  );
-}
-
-export function MarketTickerBanner({
-  assets,
-  pairs,
-}: {
-  assets: readonly MarketAssetQuote[];
-  pairs: readonly CurrencyPairQuote[];
-}) {
-  const items = [
-    ...assets.map((asset) => ({
-      key: `asset-${asset.symbol}`,
-      content: (
-        <>
-          <span className="market-ticker-asset"><AssetLogo symbol={asset.symbol} size="sm" /><b>{asset.symbol}</b></span>
-          <span className="market-ticker-value">{formatUsd(asset.priceUsd)}</span>
-          {renderTickerChange(asset.change24h)}
-        </>
-      ),
-    })),
-    ...pairs.map((pair) => ({
-      key: `pair-${pair.symbol}`,
-      content: (
-        <>
-          <span className="market-ticker-pair"><CurrencyPairFlags base={pair.base} quote={pair.quote} ticker /><b>{pair.symbol}</b></span>
-          <span className="market-ticker-value">{formatRate(pair)}</span>
-        </>
-      ),
-    })),
-  ];
-
-  return (
-    <div className="market-ticker-banner" aria-label="Market price ticker">
-      <span className="market-ticker-title">Market</span>
-      <div className="market-ticker-window" aria-live="off">
-        {items.length ? (
-          <div className="market-ticker-track">
-            {[false, true].map((duplicate) => (
-              <div className="market-ticker-group" aria-hidden={duplicate || undefined} key={String(duplicate)}>
-                {items.map((item) => <span className="market-ticker-item" key={item.key}>{item.content}</span>)}
-              </div>
-            ))}
+    <ul className="market-trending-list currency-trending-list" aria-label="Featured currency pairs">
+      {pairs.slice(0, 5).map((pair, index) => (
+        <li key={pair.symbol}>
+          <div className="currency-trending-card" data-tone={index % 4}>
+            <span className="currency-trending-watermark">
+              <CurrencyPairFlags base={pair.base} quote={pair.quote} size="large" />
+            </span>
+            <span className="currency-trending-identity">
+              <CurrencyPairFlags base={pair.base} quote={pair.quote} />
+              <b>{pair.symbol}</b>
+            </span>
+            <span className="currency-trending-rate">{formatRate(pair)}</span>
+            <span className="currency-trending-reference">{pair.date ? `Reference · ${pair.date}` : "Reference rate unavailable"}</span>
           </div>
-        ) : <span className="market-ticker-unavailable">Market data unavailable</span>}
-      </div>
-    </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

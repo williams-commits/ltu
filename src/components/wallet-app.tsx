@@ -41,8 +41,8 @@ import { AssetLogo, AssetLogoProvider } from "@/components/asset-logo";
 import {
   AssetList,
   CurrencyPairList,
+  CurrencyPairTrendingCarousel,
   MarketFilterBar,
-  MarketTickerBanner,
   MarketTrendingCarousel,
 } from "@/components/market-lists";
 import {
@@ -1386,10 +1386,6 @@ export default function WalletApp() {
               <TabsTrigger className="market-category-trigger" value="commodities">Commodities</TabsTrigger>
               <TabsTrigger className="market-category-trigger" value="fx">Foreign Exchange</TabsTrigger>
             </TabsList>
-            <MarketTickerBanner
-              assets={marketCategory === "fx" ? [] : marketAssetsForCategory}
-              pairs={marketCategory === "fx" ? currencyPairs : []}
-            />
             <TabsContent value="crypto" className="market-category-content">
               <div className="market-trending-heading">
                 <h1>Trending</h1><span className="market-source">{marketSourceLabel}</span>
@@ -1407,21 +1403,25 @@ export default function WalletApp() {
               {marketFilterBar}
               {marketSearchField}
               <AssetList assets={displayedMarketAssets} onSelect={openMarketAsset} />
-              <p className="market-screen-disclaimer"><ShieldCheck size={13} /> Gold-token prices are read-only and do not represent ownership of the underlying metal.</p>
+              {/* <p className="market-screen-disclaimer"><ShieldCheck size={13} /> Gold-token prices are read-only and do not represent ownership of the underlying metal.</p> */}
             </TabsContent>
             <TabsContent value="fx" className="market-category-content">
               <div className="market-trending-heading">
                 <h1>Foreign Exchange</h1><span className="market-source">{currencySourceLabel}</span>
               </div>
+              <CurrencyPairTrendingCarousel pairs={currencyPairs} />
               {marketFilterBar}
               {marketSearchField}
+              <div className="currency-pair-table-heading" aria-hidden="true">
+                <span>Currency pair</span><span>Reference rate</span>
+              </div>
               <CurrencyPairList pairs={displayedCurrencyPairs} />
-              <p className="market-screen-disclaimer"><ShieldCheck size={13} /> Reference rates are not executable quotes or transfer instructions.</p>
+              {/* <p className="market-screen-disclaimer"><ShieldCheck size={13} /> Reference rates are not executable quotes or transfer instructions.</p> */}
             </TabsContent>
           </Tabs>
-          {marketCategory !== "fx" && (
+          {/* {marketCategory !== "fx" && (
             <p className="market-screen-disclaimer"><ShieldCheck size={13} /> Market listings are read-only; unsupported assets cannot be transferred.</p>
-          )}
+          )} */}
         </main>
       )}
 

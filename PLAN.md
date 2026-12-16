@@ -138,13 +138,19 @@
   - Acceptance: the market screen follows the supplied hierarchy at phone width, remains responsive, and never invents stock quotes or implies unsupported assets can transfer.
   - Decision at Phase 22 (superseded by Phase 23): show Stocks as unavailable because no equity quote provider is configured; use existing CoinGecko crypto/commodity-token data and Frankfurter FX reference rates.
   - Final result: visually checked at 384px with screenshot-aligned layout measurements and no horizontal overflow. Verified Crypto wallet/market-only/RWA filters, commodity filters, FX filters, search/no-match behavior, read-only unsupported listings, and the explicit Stocks unavailable state. Lint, typecheck, all 38 tests, production build, and `git diff --check` pass.
-- [x] Phase 23: Markets ticker, FX expansion, and asset clickability
+- [x] Phase 23: Initial Markets ticker, FX expansion, and asset clickability
   - [x] Remove Stocks from the market categories.
   - [x] Add an animated, reduced-motion-aware ticker using provider quotes.
   - [x] Expand Frankfurter-backed FX major/cross pairs and show real currency flags.
   - [x] Make every crypto and commodity listing open an asset detail while keeping unsupported assets read-only.
   - Acceptance: no Stocks category or stock listings; ticker reflects provider data; FX cross rates are correctly derived; all crypto rows/cards are actionable without enabling unsupported transfers.
-  - Final result: Stocks removed; 25 provider-backed FX pairs display with real flags; major/cross-rate calculations pass; ticker motion and reduced-motion behavior verified; all crypto/commodity listings open details while unsupported assets stay read-only. Lint, typecheck, all 38 tests, production build, browser checks at 384px, and `git diff --check` pass.
+  - Final result: Stocks removed; 25 provider-backed FX pairs display with real flags; major/cross-rate calculations pass; all crypto/commodity listings open details while unsupported assets stay read-only. The initial ticker design was superseded by Phase 24.
+- [x] Phase 24: FX pair carousel refinement
+  - [x] Remove the continuous price ticker.
+  - [x] Add screenshot-inspired, horizontally browsable cards for featured FX pairs using reference rates and dates.
+  - [x] Style the complete FX pair list as a structured, enterprise-oriented rate table.
+  - Acceptance: no price ticker is visible; FX presents featured pair cards and an accurate, searchable 25-pair reference list with flags, without inventing daily percentage changes.
+  - Final result: removed the continuous ticker; FX now has screenshot-inspired featured pair cards and an enterprise-style reference-rate list. Lint, typecheck, all 38 tests, production build, and `git diff --check` pass. The shared browser session had expired to the wallet unlock screen, so no fresh authenticated visual check was possible.
 
 ## Baseline Decisions
 
@@ -157,5 +163,6 @@
 
 - Revisit the unapproved Explore refinement against its screenshot.
 - Keep Stocks out of Markets per the latest request; do not add stock listings.
+- Keep the Markets header free of continuous price tickers; use the featured FX carousel for the requested horizontal cards.
 - Start `npm run worker` in a separate terminal when you want new simulated blocks to appear in the explorer.
 - Support is an internal admin-operated chat; no external support provider or email delivery is configured.

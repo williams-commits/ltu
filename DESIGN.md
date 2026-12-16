@@ -39,7 +39,7 @@ The supplied Explore screenshot is the authoritative color and surface reference
 - Asset row: circular token color mark, name/symbol left, amount and USD value right.
 - App shell: mobile-first wallet in a 430 px phone-width frame, centered on desktop, with its bottom navigation centered to the same frame.
 - Explore follows the supplied hierarchy: For you and total value, horizontally browsable top movers, Hot & new asset pills, paired gainers/least-movers cards, and a floating search above four primary tabs with a separate Assets action. Market figures come from the supported-asset APIs; unavailable changes are never invented.
-- Markets uses a compact, horizontally scrolling price ticker above category content. Crypto/RWA rows and trending cards open provider-backed detail views; only the five ledger assets expose wallet actions. Foreign Exchange uses Frankfurter reference rates for major and cross pairs with overlapping country/region flags.
+- Crypto/RWA rows and trending cards open provider-backed detail views; only the five ledger assets expose wallet actions. Foreign Exchange leads with a swipeable carousel of featured pair cards, followed by a structured reference-rate list with overlapping country/region flags. Do not add a continuously scrolling price ticker.
 - Send flow: title header, balance, large amount field, numeric keypad, fees and clear/max utilities.
 - Navigation tabs follow the screenshot's floating capsule treatment; only demo-safe routes are exposed.
 
@@ -56,7 +56,7 @@ The supplied Explore screenshot is the authoritative color and surface reference
 Use restrained 160–220 ms opacity/transform transitions; no spring-heavy or decorative animation.
 
 ## Imagery
-Token marks use validated CoinGecko logo URLs with CSS symbol fallbacks. Currency pairs use overlapping emoji country/region flags and provider-backed rates; avoid product photography and logos copied from screenshots.
+Token marks use validated CoinGecko logo URLs with CSS symbol fallbacks. Currency pairs use overlapping emoji country/region flags, provider-backed rates, and calm institutional card/table styling; avoid product photography and logos copied from screenshots.
 
 ## Do / Don't
 - Do preserve the near-black monochrome canvas and cyan primary actions.
