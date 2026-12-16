@@ -249,6 +249,12 @@
   - [x] Update the design anchor and run lint, typecheck, tests, production build, and diff checks.
   - Acceptance: the Support screen matches the supplied chat hierarchy, uses only actual persisted messages/timestamps, and keeps close, send, and live updates functional.
   - Final result: implemented the focused support chat layout, welcome prompt, real-message date/time treatment, styled sender bubbles, safe-area composer, and unavailable attachment control. Existing API/live update behavior is unchanged. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Browser visual verification requires an authenticated wallet and was not performed; no wallet was created.
+- [x] Phase 40: Screenshot-led two-stage Send flow
+  - [x] Match the full-screen Sending address/network step and the Send-asset amount keypad step; transition between them with a restrained slide-up.
+  - [x] Map each supported asset to its configured chain and validate recipient address format before enabling Next.
+  - [x] Preserve review/passcode confirmation and explicitly limit transfers to the demo ledger; run all checks.
+  - Acceptance: BTC, ETH, USDC, CRO, and SOL show their mapped Bitcoin, Ethereum, Ethereum, Cronos, and Solana network labels; invalid chain address formats cannot continue; amount zero cannot continue to review; no external or unsupported network is implied.
+  - Final result: the send flow now uses focused full-screen stages with asset-specific network labels, chain-specific address validation, screenshot-matched recipient and keypad layouts, and slide-up transitions. The amount action continues to the existing review/passcode stage; only demo-ledger transfers remain available. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Browser visual verification requires an authenticated wallet and was not performed; no wallet was created.
 
 ## Baseline Decisions
 
@@ -268,6 +274,7 @@
 - If an authenticated wallet is available, visually verify Past Activity against the supplied screenshot; do not create a wallet solely for verification.
 - If an authenticated wallet is available, visually verify Earn against the supplied screenshot; do not create a wallet solely for verification.
 - If an authenticated wallet is available, visually verify the redesigned Support chat against the supplied screenshot; do not create a wallet solely for verification.
+- If an authenticated wallet is available, visually verify both Send stages for BTC, ETH, USDC, CRO, and SOL; do not create a wallet solely for verification.
 - Revisit the unapproved Explore refinement against its screenshot.
 - Keep all six requested market categories, including Stocks, Hot & new, and Perps, aligned to the latest screenshot set.
 - Keep the Markets header free of continuous price tickers; use screenshot-style quote cards within each category.

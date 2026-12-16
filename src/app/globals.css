@@ -294,27 +294,38 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .revealed-words span { display: flex; gap: 6px; padding: 8px; border: 1px solid var(--divider); border-radius: 9px; background: var(--surface-raised); font-size: 12px; }
 .revealed-words small { color: var(--text-secondary); }
 .flow-main { position: relative; display: flex; min-height: calc(100dvh - 242px); flex-direction: column; padding-top: 0; }
+.wallet-shell-send { min-height: 100dvh; padding-bottom: 0; }
+.wallet-shell-send .send-page { width: min(calc(100% - 32px), 430px); min-height: 100dvh; padding-bottom: 0; animation: send-page-slide-up 220ms ease-out; }
+.send-page .screen-header { min-height: 84px; margin: 0; border-bottom: 1px solid var(--divider); }
+.send-page .flow-bottom-button { min-height: 44px; margin-bottom: max(16px, env(safe-area-inset-bottom)); border-radius: 15px; }
 .send-asset-summary, .balance-line { display: flex; align-items: center; gap: 13px; min-height: 85px; border-bottom: 1px solid var(--divider); background: transparent; }
 .send-asset-summary { width: 100%; border: 0; border-bottom: 1px solid var(--divider); text-align: left; }
+.send-address-page .send-asset-summary { min-height: 64px; padding: 0 12px; border-bottom: 0; }
+.send-page .balance-line { padding: 0 12px; }
+.send-asset-summary > .asset-mark { width: 40px; height: 40px; }
 .send-asset-summary > span:nth-child(2), .balance-line > span { display: flex; flex: 1; flex-direction: column; gap: 3px; }
 .send-asset-summary b, .balance-line b { font-size: 16px; }
 .send-asset-summary small, .balance-line small { color: var(--text-secondary); font-size: 12px; }
 .send-asset-summary > svg { color: var(--text-secondary); }
-.send-form-section { padding-top: 29px; }
+.send-form-section { padding: 10px 12px 0; }
+.send-network-section { margin-bottom: 16px; }
+.send-field-title { margin: 0 0 10px; color: var(--text-secondary); font-size: 15px; font-weight: 650; }
+.send-network-options { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.send-network-chip { display: inline-flex; min-height: 34px; flex: 0 0 auto; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: 13px; font-weight: 600; }
+.send-network-chip .network-dot { width: 6px; height: 6px; }
 .field-label { display: grid; gap: 9px; color: #e8e8eb; font-size: 14px; font-weight: 600; }
-.recipient-input-wrap { display: flex; gap: 0; margin-top: 10px; overflow: hidden; border: 1px solid #3b3b40; border-radius: 16px; background: #222225; }
+.recipient-input-wrap { display: flex; height: 46px; gap: 0; margin-top: 10px; overflow: hidden; border: 1px solid var(--accent); border-radius: 15px; background: #222225; }
 .recipient-input-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px #42d5eb20; }
 .recipient-input-wrap .wallet-input { min-width: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.recipient-qr-button { display: grid; flex: 0 0 48px; place-items: center; border: 0; border-left: 1px solid var(--divider); background: transparent; color: var(--accent); }
+.recipient-qr-button { display: grid; flex: 0 0 42px; place-items: center; border: 0; border-left: 1px solid var(--divider); background: transparent; color: var(--accent); }
 .helper-text { margin: 9px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
-.network-info { display: flex; justify-content: space-between; margin-top: 28px; padding: 16px 0; border-bottom: 1px solid var(--divider); color: var(--text-secondary); font-size: 13px; }
-.network-info b { display: flex; align-items: center; gap: 8px; color: var(--text-primary); font-weight: 550; }
 .primary-button { width: 100%; min-height: 56px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 0 18px; border: 0; border-radius: 17px; background: var(--accent); color: #062329; font-size: 16px; font-weight: 750; transition: transform .18s ease, background .18s ease; }
 .flow-bottom-button { margin-top: auto; margin-bottom: max(14px, env(safe-area-inset-bottom)); }
 .amount-flow { min-height: calc(100dvh - 242px); }
 .balance-line { min-height: 76px; }
 .balance-line > strong { font-size: 15px; }
 .amount-entry { display: flex; flex-direction: column; align-items: center; padding-top: 53px; }
+.send-page.amount-flow .amount-entry { padding-top: 18px; }
 .amount-value-line { display: flex; align-items: baseline; justify-content: center; max-width: 100%; gap: 10px; }
 .amount-number { max-width: calc(100vw - 120px); overflow: hidden; font-size: clamp(42px, 12vw, 66px); font-weight: 750; letter-spacing: -2px; text-overflow: ellipsis; white-space: nowrap; }
 .amount-symbol { color: #b7b9bf; font-size: 23px; font-weight: 650; }
@@ -325,12 +336,14 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .max-amount { color: var(--accent); }
 .numeric-keypad { display: grid; grid-template-columns: repeat(3, 1fr); overflow: hidden; border-top: 1px solid #37373b; border-left: 1px solid #37373b; background: #1f1f22; }
 .numeric-keypad button { min-height: 59px; display: grid; place-items: center; border: 0; border-right: 1px solid #37373b; border-bottom: 1px solid #37373b; background: transparent; color: #f2f2f4; font-size: 23px; font-weight: 500; }
+.send-page .numeric-keypad button { min-height: 54px; }
 .numeric-keypad button:active { background: #333338; }
 .backspace-glyph { font-size: 24px; }
-.fee-hint { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin: 11px 0 0; color: var(--text-secondary); font-size: 11px; }
-.fee-hint b { color: #e3e3e5; }
-.fee-hint span { color: var(--text-secondary); }
 .amount-flow .flow-bottom-button { margin-top: 17px; }
+@keyframes send-page-slide-up { from { transform: translateY(28px); opacity: .9; } to { transform: translateY(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .wallet-shell-send .send-page { animation: none; }
+}
 .review-asset { display: flex; align-items: center; gap: 12px; padding: 27px 2px 18px; }
 .review-asset > div { display: flex; flex-direction: column; gap: 4px; }
 .review-asset b { font-size: 16px; }

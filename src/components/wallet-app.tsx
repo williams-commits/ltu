@@ -49,6 +49,7 @@ import {
   validateMnemonic,
 } from "@/lib/crypto/derivation";
 import { AssetLogo, AssetLogoProvider } from "@/components/asset-logo";
+import { validateAddress } from "@/lib/address";
 import {
   AssetList,
   CurrencyPairList,
@@ -152,6 +153,13 @@ type SupportConversationRow = {
   _count?: { messages: number };
 };
 const ASSETS: Asset[] = ["BTC", "ETH", "USDC", "CRO", "SOL"];
+const SEND_NETWORKS: Record<Asset, { chain: SignedPayload["chain"]; label: string }> = {
+  BTC: { chain: "BTC", label: "Bitcoin" },
+  ETH: { chain: "ETH", label: "Ethereum" },
+  USDC: { chain: "ETH", label: "Ethereum" },
+  CRO: { chain: "CRO", label: "Cronos" },
+  SOL: { chain: "SOL", label: "Solana" },
+};
 const PERPS_PAIR_OPTIONS = [
   { symbol: "BTC", leverage: "100x" },
   { symbol: "ETH", leverage: "50x" },
@@ -384,9 +392,10 @@ export default function WalletApp() {
   const [busy, setBusy] = useState(false);
 
   const activeAddress = useMemo(
-    () => wallets.find((wallet) => wallet.chain === (selectedAsset === "USDC" ? "ETH" : selectedAsset))?.address ?? "",
+    () => wallets.find((wallet) => wallet.chain === SEND_NETWORKS[selectedAsset].chain)?.address ?? "",
     [selectedAsset, wallets],
   );
+  const isRecipientAddressValid = validateAddress(SEND_NETWORKS[selectedAsset].chain, recipient.trim());
 
   const totalUsd = useMemo(
     () => ASSETS.reduce((total, asset) => total + baseAmountAsNumber(balances[asset], asset) * prices[asset], 0),
@@ -912,9 +921,8 @@ export default function WalletApp() {
       const content = (await decryptKeystore(sendPasscode, keystore)) as { derived: DerivedWallet };
       const keys = content.derived;
       setWalletKeys(keys);
-      const keyName = selectedAsset === "USDC" ? "eth" : selectedAsset.toLowerCase();
-      const walletKey = keys[keyName as "eth" | "btc" | "sol" | "cro"];
-      const chain = selectedAsset === "USDC" ? "ETH" : selectedAsset;
+      const chain = SEND_NETWORKS[selectedAsset].chain;
+      const walletKey = chain === "ETH" ? keys.eth : chain === "CRO" ? keys.cro : chain === "BTC" ? keys.btc : keys.sol;
       const amountBase = amountToBase(amount, selectedAsset);
       const quoteResponse = await fetch("/api/transfers/quote", {
         method: "POST",
@@ -1783,8 +1791,8 @@ export default function WalletApp() {
 
   return (
     <AssetLogoProvider assets={marketAssets}>
-      <div className={`wallet-shell ${view === "swap" ? "wallet-shell-swap" : ""} ${view === "asset" || view === "market-asset" ? "wallet-shell-token-detail" : ""} ${view === "receive" ? "wallet-shell-receive" : ""} ${view === "token-management" ? "wallet-shell-token-management" : ""} ${view === "activity" ? "wallet-shell-activity" : ""} ${view === "earn" ? "wallet-shell-earn" : ""} ${view === "support" ? "wallet-shell-support" : ""}`}>
-      {view !== "perps" && view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && view !== "support" && (
+      <div className={`wallet-shell ${view === "swap" ? "wallet-shell-swap" : ""} ${view === "asset" || view === "market-asset" ? "wallet-shell-token-detail" : ""} ${view === "receive" ? "wallet-shell-receive" : ""} ${view === "token-management" ? "wallet-shell-token-management" : ""} ${view === "activity" ? "wallet-shell-activity" : ""} ${view === "earn" ? "wallet-shell-earn" : ""} ${view === "support" ? "wallet-shell-support" : ""} ${view === "send-address" || view === "send-amount" || view === "send-review" ? "wallet-shell-send" : ""}`}>
+      {view !== "perps" && view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && view !== "support" && view !== "send-address" && view !== "send-amount" && view !== "send-review" && (
       <header className={`app-header ${view === "home" ? "app-header-explore" : ""} ${view === "markets" ? "app-header-markets" : ""}`}>
         <button className="brand-button" onClick={() => setView("home")} aria-label="Ult Wallet home">
           <span className="brand-wordmark">ult<span className="brand-comet">✦</span></span>
@@ -2202,14 +2210,23 @@ export default function WalletApp() {
       )}
 
       {view === "send-address" && (
-        <main className="wallet-main flow-main">
+        <main className="wallet-main flow-main send-page send-address-page">
           <ScreenHeader title="Sending" onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
-          <button className="send-asset-summary" onClick={() => setView("asset")}>
+          <div className="send-asset-summary">
             <AssetMark asset={selectedAsset} />
-            <span><b>{selectedAsset}</b><small>Balance {formatBase(balances[selectedAsset], selectedAsset)} {selectedAsset}</small></span>
-            <ChevronRight size={18} />
-          </button>
+            <span><b>{ASSET_NAMES[selectedAsset]}</b><small>Balance {formatBase(balances[selectedAsset], selectedAsset)} {selectedAsset}</small></span>
+          </div>
           <section className="send-form-section">
+            <div className="send-network-section">
+              <p className="send-field-title">Network</p>
+              <div className="send-network-options">
+                <span className="send-network-chip" aria-label={`${SEND_NETWORKS[selectedAsset].label} demo network selected`}>
+                  <span className="network-dot" />
+                  {SEND_NETWORKS[selectedAsset].label}
+                </span>
+              </div>
+              <small>Transfers use the Ult demo ledger only.</small>
+            </div>
             <label className="field-label" htmlFor="recipient-address">Recipient address</label>
             <div className="recipient-input-wrap">
               <Input
@@ -2223,15 +2240,16 @@ export default function WalletApp() {
               />
               <button className="recipient-qr-button" aria-label="Scan code is unavailable in this demo" title="Camera scanning is not enabled in the demo"><QrCode size={20} /></button>
             </div>
-            <p className="helper-text">Send only to an address registered on Ult Network.</p>
-            <div className="network-info">
-              <span>Network</span><b><span className="network-dot" /> Ult Network</b>
-            </div>
+            <p className="helper-text">
+              {recipient.trim() && !isRecipientAddressValid
+                ? `Enter a valid ${SEND_NETWORKS[selectedAsset].label} address.`
+                : "Only wallets registered on the Ult demo ledger can receive."}
+            </p>
           </section>
           {message && <div className="inline-message error-message">{message}</div>}
           <button
             className="primary-button flow-bottom-button"
-            disabled={!recipient.trim()}
+            disabled={!isRecipientAddressValid}
             onClick={() => { setMessage(""); setView("send-amount"); }}
           >
             Next
@@ -2240,7 +2258,7 @@ export default function WalletApp() {
       )}
 
       {view === "send-amount" && (
-        <main className="wallet-main flow-main amount-flow">
+        <main className="wallet-main flow-main send-page amount-flow">
           <ScreenHeader title={`Send ${selectedAsset}`} onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
           <div className="balance-line">
             <AssetMark asset={selectedAsset} />
@@ -2265,7 +2283,6 @@ export default function WalletApp() {
               </button>
             ))}
           </div>
-          <div className="fee-hint">Network fee <b>{formatBase(FEES[selectedAsset], selectedAsset)} {selectedAsset}</b> <span>· charged in {selectedAsset}</span></div>
           {message && <div className="inline-message error-message">{message}</div>}
           <button
             className="primary-button flow-bottom-button"
@@ -2286,15 +2303,15 @@ export default function WalletApp() {
               }
             }}
           >
-            Review transfer
+            Send
           </button>
         </main>
       )}
 
       {view === "send-review" && (
-        <main className="wallet-main flow-main">
+        <main className="wallet-main flow-main send-page">
           <ScreenHeader title="Review transfer" onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
-          <div className="review-asset"><AssetMark asset={selectedAsset} /><div><b>{ASSET_NAMES[selectedAsset]}</b><small>{selectedAsset} · Ult Network</small></div></div>
+          <div className="review-asset"><AssetMark asset={selectedAsset} /><div><b>{ASSET_NAMES[selectedAsset]}</b><small>{SEND_NETWORKS[selectedAsset].label} · Ult demo</small></div></div>
           <div className="review-total">
             <b>{amount} <span>{selectedAsset}</span></b>
             <small>≈ {formatUsd((Number(amount || 0) || 0) * prices[selectedAsset])}</small>
@@ -3089,7 +3106,7 @@ export default function WalletApp() {
         })
       )}
 
-      {view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && view !== "support" && (
+      {view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && view !== "support" && view !== "send-address" && view !== "send-amount" && view !== "send-review" && (
       <footer className="bottom-dock">
         {view !== "perps" && (
           <div className="floating-search" onClick={() => setView("markets")} role="button" tabIndex={0} onKeyDown={(event) => event.key === "Enter" && setView("markets")}>
