@@ -356,6 +356,9 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .positive-value { color: var(--success); }
 .support-page { min-height: calc(100dvh - 172px); display: flex; flex-direction: column; }
 .support-thread { flex: 1; padding: 18px 0; }
+.support-topic { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; padding: 13px 14px; border: 1px solid #42d5eb38; border-radius: 15px; background: #42d5eb0d; }
+.support-topic b { color: var(--accent); font-size: 13px; }
+.support-topic span { color: #c5c7cc; font-size: 12px; line-height: 1.45; }
 .support-message { display: grid; grid-template-columns: 43px minmax(0,1fr); gap: 10px; margin-bottom: 16px; }
 .support-message > div { max-width: 84%; }
 .support-mark { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--divider); border-radius: 50%; background: #202023; }

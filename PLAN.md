@@ -31,6 +31,7 @@
 - [x] Phase 5: Faucet, admin, and worker
   - [x] Legacy faucet implementation disabled; user funding and Top up UI removed.
   - [x] Restrict funding to seeded/admin treasury sends; user-facing faucet and Top up routes are disabled.
+    - [x] Restore visible Top up affordances; all Top up actions open Support and never mutate balances.
   - [x] Implement guarded admin overview, send, airdrop, freeze, audit, and reconciliation.
   - [x] Verify same-wallet admin authentication and treasury signatures.
   - Acceptance: AC3 PASS, AC4 PASS, AC5 PASS.

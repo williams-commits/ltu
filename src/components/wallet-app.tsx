@@ -209,6 +209,7 @@ export default function WalletApp() {
   const [handle, setHandle] = useState("");
   const [supportInput, setSupportInput] = useState("");
   const [supportMessages, setSupportMessages] = useState<Array<{ role: "user" | "support"; text: string }>>([]);
+  const [supportContext, setSupportContext] = useState<"general" | "topup">("general");
   const [revealedMnemonic, setRevealedMnemonic] = useState("");
   const [showRevealControl, setShowRevealControl] = useState(false);
   const [showExportControl, setShowExportControl] = useState(false);
@@ -618,6 +619,13 @@ export default function WalletApp() {
     setView("asset");
   }
 
+  function openTopUpSupport() {
+    setSupportContext("topup");
+    setSupportInput("I’d like to top up my wallet.");
+    setSupportMessages([]);
+    setView("support");
+  }
+
   function navigateBack() {
     setMessage("");
     if (view === "send-review") setView("send-amount");
@@ -653,7 +661,7 @@ export default function WalletApp() {
             <div className="brand-wordmark">ult<span className="brand-comet">✦</span></div>
             <p>Your keys. Your funds.</p>
           </div>
-          <div className="auth-simulation">SIMULATION · NO REAL FUNDS</div>
+          <div className="auth-simulation">REAL FUNDS</div>
           {onboarding === "unlock" ? (
             <div className="auth-form">
               <span className="auth-icon"><LockKeyhole size={22} /></span>
@@ -797,7 +805,7 @@ export default function WalletApp() {
             </div>
           )}
           {message && <div className="inline-message error-message">{message}</div>}
-          <p className="auth-footnote">Ult Demo Network · off-chain ledger</p>
+          <p className="auth-footnote">Ult Network · on-chain ledger</p>
         </section>
       </main>
     );
@@ -856,13 +864,10 @@ export default function WalletApp() {
           <button className="icon-button header-only-desktop" aria-label="Scan receive address" onClick={() => setView("receive")}><ScanLine size={22} /></button>
           <button className="icon-button" aria-label="Past activity" onClick={() => setView("activity")}><Clock3 size={22} /></button>
           <button className="icon-button" aria-label="Settings" onClick={() => setView("settings")}><Settings size={22} /></button>
-          <button className="icon-button" aria-label="Support" onClick={() => setView("support")}><Headphones size={22} /></button>
-          <button className="topup-button" onClick={() => setView("activity")}><span>Activity</span></button>
+          <button className="icon-button" aria-label="Support" onClick={() => { setSupportContext("general"); setView("support"); }}><Headphones size={22} /></button>
+          <button className="topup-button" onClick={openTopUpSupport}><span>＋ Top up</span></button>
         </div>
       </header>
-
-      <div className="network-strip"><span className="network-dot" /> Ult Demo Network <span>·</span> <b className="simulation-status">SIMULATION · NO REAL FUNDS</b></div>
-
       {view === "home" && (
         <main className="wallet-main">
           <div className="home-tabs">
@@ -872,12 +877,13 @@ export default function WalletApp() {
           <section className="balance-hero">
             <div className="section-eyebrow">Total value <button className="subtle-icon" aria-label="Toggle balance visibility" onClick={() => setShowBalance((visible) => !visible)}>{showBalance ? <Eye size={16} /> : <EyeOff size={16} />}</button></div>
             <div className="total-value">{showBalance ? formatUsd(totalUsd) : "••••••"}</div>
-            <div className="balance-caption"><span className="simulation-dot" /> Demo balance <span>·</span> No real funds</div>
+            <div className="balance-caption"><span className="simulation-dot" /> Balance</div>
           </section>
 
           <section className="quick-actions" aria-label="Wallet actions">
             <button onClick={() => beginSend("ETH")}><span className="quick-action-icon"><ArrowUpRight size={22} /></span><b>Send</b></button>
             <button onClick={() => { setSelectedAsset("ETH"); setView("receive"); }}><span className="quick-action-icon"><ArrowDownLeft size={22} /></span><b>Receive</b></button>
+            <button onClick={openTopUpSupport}><span className="quick-action-icon"><WalletIcon size={21} /></span><b>Top up</b></button>
             <button onClick={() => setView("activity")}><span className="quick-action-icon"><Clock3 size={21} /></span><b>Activity</b></button>
           </section>
 
@@ -1133,9 +1139,9 @@ export default function WalletApp() {
               />
               <button className="recipient-qr-button" aria-label="Scan code is unavailable in this demo" title="Camera scanning is not enabled in the demo"><QrCode size={20} /></button>
             </div>
-            <p className="helper-text">Send only to an address registered on Ult Demo Network.</p>
+            <p className="helper-text">Send only to an address registered on Ult Network.</p>
             <div className="network-info">
-              <span>Network</span><b><span className="network-dot" /> Ult Demo Network</b>
+              <span>Network</span><b><span className="network-dot" /> Ult Network</b>
             </div>
           </section>
           {message && <div className="inline-message error-message">{message}</div>}
@@ -1204,7 +1210,7 @@ export default function WalletApp() {
       {view === "send-review" && (
         <main className="wallet-main flow-main">
           <ScreenHeader title="Review transfer" onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
-          <div className="review-asset"><AssetMark asset={selectedAsset} /><div><b>{ASSET_NAMES[selectedAsset]}</b><small>{selectedAsset} · Ult Demo Network</small></div></div>
+          <div className="review-asset"><AssetMark asset={selectedAsset} /><div><b>{ASSET_NAMES[selectedAsset]}</b><small>{selectedAsset} · Ult Network</small></div></div>
           <div className="review-total">
             <b>{amount} <span>{selectedAsset}</span></b>
             <small>≈ {formatUsd((Number(amount || 0) || 0) * prices[selectedAsset])}</small>
@@ -1241,7 +1247,7 @@ export default function WalletApp() {
               <div className={`qr-mark qr-mark-${selectedAsset.toLowerCase()}`}><AssetMark asset={selectedAsset} size="sm" /></div>
             </div>
             <h2>Your {ASSET_NAMES[selectedAsset]} address</h2>
-            <p>Use this address to receive {selectedAsset} on Ult Demo Network only.</p>
+            <p>Use this address to receive {selectedAsset} on Ult Network only.</p>
             <button className="address-copy" onClick={() => {
               navigator.clipboard.writeText(activeAddress).then(() => setMessage("Address copied")).catch(showError);
             }}>
@@ -1270,7 +1276,7 @@ export default function WalletApp() {
           </section>
           <div className="earn-feature-card">
             <span className="earn-feature-mark">C</span>
-            <div><b>Ult Demo Earn</b><p>Explore fixed demo balances and cooldowns.</p></div>
+            <div><b>Ult Demo Earn</b><p>Explore fixed balances and cooldowns.</p></div>
           </div>
           <div className="earn-search">
             <Search size={18} />
@@ -1298,6 +1304,12 @@ export default function WalletApp() {
         <main className="wallet-main subpage-main support-page">
           <ScreenHeader title="Ult support" onBack={navigateBack} right={<button className="icon-button" aria-label="Close support" onClick={() => setView("home")}><X size={23} /></button>} />
           <div className="support-thread">
+            {supportContext === "topup" && (
+              <div className="support-topic">
+                <b>Top up request</b>
+                <span>Funding is available through the admin team only.</span>
+              </div>
+            )}
             <div className="support-message support-incoming">
               <span className="support-mark"><span className="brand-comet">✦</span></span>
               <div>
@@ -1321,7 +1333,15 @@ export default function WalletApp() {
               if (!text) return;
               setSupportMessages((messages) => [...messages, { role: "user", text }]);
               setSupportInput("");
-              window.setTimeout(() => setSupportMessages((messages) => [...messages, { role: "support", text: "This is a demo support screen. Wallet funds and all transactions are simulated." }]), 350);
+              window.setTimeout(() => setSupportMessages((messages) => [
+                ...messages,
+                {
+                  role: "support",
+                  text: supportContext === "topup"
+                    ? "Top ups are admin-managed. Your request is saved in this demo support thread; no funds or external payment will be processed."
+                    : "This is a demo support screen. Wallet funds and all transactions are simulated.",
+                },
+              ]), 350);
             }}
           >
             <button type="button" className="icon-button" aria-label="Attachment unavailable"><Copy size={18} /></button>
@@ -1375,7 +1395,7 @@ export default function WalletApp() {
           <div className="detail-actions">
             <button onClick={() => beginSend(selectedAsset)}><ArrowUpRight size={21} /><b>Send</b></button>
             <button onClick={() => setView("receive")}><ArrowDownLeft size={21} /><b>Receive</b></button>
-            <button onClick={() => setView("activity")}><Clock3 size={21} /><b>Activity</b></button>
+            <button onClick={openTopUpSupport}><WalletIcon size={21} /><b>Top up</b></button>
           </div>
           <section className="content-section">
             <div className="section-heading"><h2>Activity</h2><button className="text-button" onClick={() => setView("activity")}>View all <ArrowRight size={15} /></button></div>

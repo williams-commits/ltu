@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Ult Wallet Demo",
-  description: "Closed-loop wallet and ledger simulation",
+  title: "Ult Wallet",
+  description: "Ledger for Ultiverse",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
