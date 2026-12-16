@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { Wallet } from "ethers";
+import bs58 from "bs58";
 import * as ecc from "tiny-secp256k1";
 import nacl from "tweetnacl";
 import { createMnemonic, deriveWallet, validateMnemonic } from "./crypto/derivation";
-import { validateAddress } from "./address";
-import { canonicalPayload, parseBigInt, simHash, SignedPayload, verifySenderSignature } from "./ledger";
+import { isChainCompatible, validateAddress } from "./address";
+import {
+  adminSendIdempotencyKey,
+  canonicalPayload,
+  parseBigInt,
+  simHash,
+  simulatedBlockHash,
+  simulatedTransactionHash,
+  SignedPayload,
+  verifySenderSignature,
+} from "./ledger";
+import { signTreasuryPayload, treasuryAddress } from "./treasury";
 
 describe("crypto derivation", () => {
   it("derives deterministic real address formats from one mnemonic", async () => {
@@ -33,6 +44,13 @@ describe("crypto derivation", () => {
     expect(validateAddress("BTC", wallet.btc.address)).toBe(true);
     expect(validateAddress("SOL", wallet.sol.address)).toBe(true);
   });
+
+  it("allows EVM wallet aliases while rejecting cross-chain recipients", () => {
+    expect(isChainCompatible("ETH", "CRO")).toBe(true);
+    expect(isChainCompatible("CRO", "ETH")).toBe(true);
+    expect(isChainCompatible("BTC", "SOL")).toBe(false);
+    expect(isChainCompatible("SOL", "BTC")).toBe(false);
+  });
 });
 
 describe("ledger primitives", () => {
@@ -41,7 +59,7 @@ describe("ledger primitives", () => {
     expect(() => parseBigInt("1.5")).toThrow();
   });
 
-  it("creates canonical payloads and simulated hashes", async () => {
+  it("creates canonical payloads and chain-formatted simulated hashes", async () => {
     const signer = Wallet.createRandom();
     const payload: SignedPayload = {
       network: "ult-demo-1",
@@ -55,8 +73,60 @@ describe("ledger primitives", () => {
       ts: "2026-12-16T00:00:00.000Z",
     };
     const signature = await signer.signMessage(canonicalPayload(payload));
-    expect(simHash(payload, signature)).toMatch(/^sim_[0-9a-f]{64}$/);
+    expect(simHash(payload, signature)).toMatch(/^0x[0-9a-f]{64}$/);
     expect(verifySenderSignature(payload, signature, signer.address, signer.publicKey)).toBe(true);
+  });
+
+  it("formats simulated transaction and block IDs for each supported chain", () => {
+    const data = '{"demo":true}';
+    const signature = "test-signature";
+    expect(simulatedTransactionHash("ETH", data, signature)).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(simulatedTransactionHash("CRO", data, signature)).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(simulatedTransactionHash("USDC", data, signature)).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(simulatedTransactionHash("BTC", data, signature)).toMatch(/^[0-9a-f]{64}$/);
+    expect(bs58.decode(simulatedTransactionHash("SOL", data, signature))).toHaveLength(64);
+    expect(simulatedBlockHash("ETH", "1:now")).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(simulatedBlockHash("BTC", "1:now")).toMatch(/^[0-9a-f]{64}$/);
+    expect(bs58.decode(simulatedBlockHash("SOL", "1:now"))).toHaveLength(32);
+  });
+
+  it("scopes admin idempotency keys by asset and chain", () => {
+    const common = {
+      actorWalletId: "admin",
+      nonce: 1,
+      to: "recipient",
+      amountBase: "100",
+    };
+    const ethKey = adminSendIdempotencyKey({ ...common, chain: "ETH", asset: "ETH" });
+    const usdcKey = adminSendIdempotencyKey({ ...common, chain: "ETH", asset: "USDC" });
+    const btcKey = adminSendIdempotencyKey({ ...common, chain: "BTC", asset: "BTC" });
+    expect(new Set([ethKey, usdcKey, btcKey]).size).toBe(3);
+  });
+
+  it("signs treasury payloads with the key for each chain", async () => {
+    const wallet = await deriveWallet("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about");
+    const cases = [
+      { asset: "ETH", chain: "ETH", feeBase: "210000000000000", key: wallet.eth },
+      { asset: "CRO", chain: "CRO", feeBase: "10000000000000000", key: wallet.cro },
+      { asset: "BTC", chain: "BTC", feeBase: "2000", key: wallet.btc },
+      { asset: "SOL", chain: "SOL", feeBase: "5000000", key: wallet.sol },
+      { asset: "USDC", chain: "ETH", feeBase: "500000", key: wallet.eth },
+    ] as const;
+    for (const [index, item] of cases.entries()) {
+      const payload: SignedPayload = {
+        network: "ult-demo-1",
+        chain: item.chain,
+        from: treasuryAddress(wallet, item.chain),
+        to: "recipient",
+        asset: item.asset,
+        amountBase: "100",
+        feeBase: item.feeBase,
+        nonce: index + 1,
+        ts: "2026-12-16T00:00:00.000Z",
+      };
+      const signature = await signTreasuryPayload(wallet, payload);
+      expect(verifySenderSignature(payload, signature, payload.from, item.key.publicKey)).toBe(true);
+    }
   });
 
   it("rejects a tampered payload", async () => {

@@ -1,26 +1,29 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { submitLedgerTransaction } from "./ledger-engine";
 import { SignedPayload } from "./ledger";
 
 const prisma = new PrismaClient();
+const runId = randomUUID();
+const walletId = `test-concurrency-wallet-${runId}`;
+const recipientAddress = `test-concurrency-address-${runId}`;
+const idempotencyKeyPrefix = `concurrency:${runId}:`;
 
 describe("ledger concurrency", () => {
   it("allows 20 identical idempotent sends to spend exactly once", async () => {
-    const walletId = "test-concurrency-wallet";
     await prisma.user.upsert({ where:{ walletId }, update:{}, create:{ walletId } });
     await prisma.wallet.upsert({
-      where:{ address:"test-concurrency-address" },
+      where:{ address:recipientAddress },
       update:{ walletId },
-      create:{ walletId, chain:"ETH", address:"test-concurrency-address", derivationPath:"m/44'/60'/0'/0/0" },
+      create:{ walletId, chain:"ETH", address:recipientAddress, derivationPath:"m/44'/60'/0'/0/0" },
     });
-    const previous = await prisma.transaction.findFirst({ where:{ from:"FAUCET_TREASURY", asset:"ETH" }, orderBy:{ nonce:"desc" } });
-    const nonce = (previous?.nonce ?? 0) + 1;
+    const nonce = 1;
     const payload: SignedPayload = {
-      network:"ult-demo-1", chain:"ETH", from:"FAUCET_TREASURY", to:"test-concurrency-address",
+      network:"ult-demo-1", chain:"ETH", from:`test-faucet-${runId}`, to:recipientAddress,
       asset:"ETH", amountBase:"12345", feeBase:"0", nonce, ts:new Date().toISOString(),
     };
-    const idempotencyKey = `concurrency:${payload.nonce}`;
+    const idempotencyKey = `${idempotencyKeyPrefix}${payload.nonce}`;
     const sends = Array.from({ length:20 }, () => submitLedgerTransaction(prisma, {
       payload,
       signature:"sim_test_signature",
@@ -48,5 +51,21 @@ describe("ledger concurrency", () => {
     })).rejects.toThrow("Nonce replay rejected");
   }, 15_000);
 
-  afterAll(async () => prisma.$disconnect());
+  afterAll(async () => {
+    const transactions = await prisma.transaction.findMany({
+      where: { idempotencyKey: { startsWith: idempotencyKeyPrefix } },
+      select: { id: true },
+    });
+    const transactionIds = transactions.map((transaction) => transaction.id);
+    await prisma.$transaction(async (tx) => {
+      if (transactionIds.length) {
+        await tx.journalEntry.deleteMany({ where: { txId: { in: transactionIds } } });
+        await tx.transaction.deleteMany({ where: { id: { in: transactionIds } } });
+      }
+      await tx.account.deleteMany({ where: { walletId } });
+      await tx.wallet.deleteMany({ where: { walletId } });
+      await tx.user.deleteMany({ where: { walletId } });
+    });
+    await prisma.$disconnect();
+  });
 });

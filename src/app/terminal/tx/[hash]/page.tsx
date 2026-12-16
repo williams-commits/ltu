@@ -1,25 +1,110 @@
 import Link from "next/link";
+import { ArrowLeft, ArrowRight, FileCode2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { prisma } from "@/lib/prisma";
+import { ASSET_DECIMALS } from "@/lib/constants";
+
 export const instant = false;
+
+function formatAmount(value: string, asset: string) {
+  if (!/^-?\d+$/.test(value) || !(asset in ASSET_DECIMALS)) return `${value} base units`;
+  const decimals = ASSET_DECIMALS[asset as keyof typeof ASSET_DECIMALS];
+  const amount = BigInt(value);
+  const scale = 10n ** BigInt(decimals);
+  const absolute = amount < 0n ? -amount : amount;
+  const whole = (absolute / scale).toLocaleString("en-US");
+  const fraction = (absolute % scale).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return `${amount < 0n ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""} ${asset}`;
+}
+
+function labelAddress(value: string) {
+  if (value === "ADMIN_TREASURY") return "Admin treasury";
+  if (value === "FAUCET_TREASURY") return "Faucet treasury";
+  if (value === "GENESIS") return "Genesis";
+  if (value === "TREASURY") return "Treasury";
+  return value;
+}
 
 export default async function TransactionPage({ params }: { params: Promise<{ hash: string }> }) {
   const { hash } = await params;
-  const response = await fetch(`${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/explorer/tx/${hash}`, { cache:"no-store" });
-  const data = await response.json();
-  const tx = data.transaction;
-  if (!tx) return <main style={{ padding:40 }}>Transaction not found</main>;
+  const transaction = await prisma.transaction.findUnique({
+    where: { simHash: hash },
+    include: { entries: { include: { account: { select: { kind: true } } } } },
+  });
+  if (!transaction) {
+    return (
+      <main className="wallet-main subpage-main explorer-page">
+        <Button asChild variant="ghost"><Link href="/terminal"><ArrowLeft size={16} />Back to explorer</Link></Button>
+        <Card className="explorer-not-found"><CardHeader><CardTitle>Transaction not found</CardTitle><CardDescription>The hash is not present in the Ult demo ledger.</CardDescription></CardHeader></Card>
+      </main>
+    );
+  }
+  const payload = JSON.parse(transaction.signedPayload) as Record<string, unknown>;
+  const chain = transaction.asset === "USDC" ? "ETH" : transaction.asset;
+  const block = transaction.blockHeight === null ? null : await prisma.simBlock.findUnique({
+    where: { chain_height: { chain: chain as "ETH" | "CRO" | "BTC" | "SOL", height: transaction.blockHeight } },
+  });
+
   return (
-    <main style={{ minHeight:"100vh", padding:28 }}>
-      <Link href="/terminal" style={{ color:"#86A9FF" }}>← Demo Terminal</Link>
-      <h1>sim transaction</h1>
-      <section className="card" style={{ padding:20 }}>
-        <p><strong>Status:</strong> {tx.status} · confirmations {tx.confirmations}</p>
-        <p><strong>Hash:</strong> <code>{tx.simHash}</code></p>
-        <p><strong>Payload:</strong></p><pre style={{ overflow:"auto", background:"#0D1016", padding:12 }}>{tx.signedPayload}</pre>
-        <p><strong>Signature:</strong></p><code style={{ wordBreak:"break-all" }}>{tx.signature}</code>
-        <h3>Journal entries</h3>
-        {tx.entries.map((entry: { id:string; amountBase:string; asset:string }) => <div key={entry.id} style={{ borderTop:"1px solid rgba(255,255,255,.06)", padding:8 }}>{entry.asset} · {entry.amountBase}</div>)}
+    <main className="wallet-main subpage-main explorer-page">
+      <header className="screen-header">
+        <Link className="icon-button" href="/terminal" aria-label="Back to explorer"><ArrowLeft size={19} /></Link>
+        <h1>Transaction details</h1>
+        <span className="screen-header-spacer" />
+      </header>
+
+      <section className="explorer-detail-intro">
+        <div>
+          <span className="section-eyebrow"><FileCode2 size={16} /> {chain} · {transaction.type.replace("_", " ")}</span>
+          <h2>{formatAmount(transaction.amountBase, transaction.asset)}</h2>
+        </div>
+        <Badge variant={transaction.status === "CONFIRMED" ? "success" : transaction.status === "FAILED" ? "danger" : "default"}>{transaction.status}</Badge>
       </section>
-      <div className="simulation">SIMULATION · NO REAL FUNDS</div>
+
+      <Card className="explorer-detail-card">
+        <CardHeader><CardTitle>Transaction overview</CardTitle><CardDescription>Recorded on the internal Ult demo ledger.</CardDescription></CardHeader>
+        <CardContent className="explorer-detail-rows">
+          <div><span>Transaction hash</span><code>{transaction.simHash}</code></div>
+          <div><span>From</span><code>{labelAddress(transaction.from)}</code></div>
+          <div><span>To</span><code>{labelAddress(transaction.to)}</code></div>
+          <div><span>Asset</span><strong>{transaction.asset}</strong></div>
+          <div><span>Amount</span><strong>{formatAmount(transaction.amountBase, transaction.asset)}</strong></div>
+          <div><span>Fee</span><strong>{formatAmount(transaction.feeBase, transaction.asset)}</strong></div>
+          <div><span>Nonce</span><strong>{transaction.nonce}</strong></div>
+          <div><span>Confirmations</span><strong>{transaction.confirmations}</strong></div>
+          <div><span>Block</span><strong>{block ? `#${block.height}` : "Not assigned"}</strong></div>
+          {block && <div><span>Block hash</span><code>{block.hash}</code></div>}
+          <div><span>Timestamp</span><strong>{transaction.ts.toLocaleString()}</strong></div>
+        </CardContent>
+      </Card>
+
+      <Card className="explorer-detail-card">
+        <CardHeader><CardTitle>Signed payload</CardTitle><CardDescription>Human-readable fields used by the ledger signature.</CardDescription></CardHeader>
+        <CardContent>
+          <pre className="explorer-payload">{JSON.stringify(payload, null, 2)}</pre>
+          <details className="explorer-signature">
+            <summary>Show signature</summary>
+            <code>{transaction.signature}</code>
+          </details>
+        </CardContent>
+      </Card>
+
+      <Card className="explorer-detail-card">
+        <CardHeader><CardTitle>Journal entries</CardTitle><CardDescription>Balanced account movements for this transaction.</CardDescription></CardHeader>
+        <CardContent className="explorer-detail-rows">
+          {transaction.entries.map((entry) => (
+            <div key={entry.id}>
+              <span>{entry.account.kind.replaceAll("_", " ")} · {entry.asset}</span>
+              <strong>{formatAmount(entry.amountBase, entry.asset)}</strong>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Button asChild variant="secondary"><Link href="/terminal"><ArrowLeft size={16} />Return to explorer<ArrowRight size={16} /></Link></Button>
+      <p className="explorer-disclaimer">SIMULATION · NO REAL FUNDS · This chain-formatted identifier does not refer to an on-chain transaction.</p>
     </main>
   );
 }

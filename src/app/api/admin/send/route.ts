@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Wallet as EthersWallet } from "ethers";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSessionWallet } from "@/lib/session";
 import { deriveWallet } from "@/lib/crypto/derivation";
-import { canonicalPayload, SignedPayload } from "@/lib/ledger";
+import { adminSendIdempotencyKey, SignedPayload } from "@/lib/ledger";
 import { submitLedgerTransaction, getNextNonce } from "@/lib/ledger-engine";
 import { FEES, NETWORK } from "@/lib/constants";
 import { getAdminMnemonic } from "@/lib/platform";
+import { signTreasuryPayload, treasuryAddress } from "@/lib/treasury";
+import { isChainCompatible, validateAddress } from "@/lib/address";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -26,11 +27,15 @@ export async function POST(request: NextRequest) {
   const mnemonic = getAdminMnemonic();
   const treasury = await deriveWallet(mnemonic);
   const chain = body.data.asset === "USDC" ? "ETH" : body.data.asset;
-  const nonce = await getNextNonce(prisma, "ADMIN_TREASURY", body.data.asset);
+  if (!isChainCompatible(chain, recipient.chain) || !validateAddress(chain, recipient.address)) {
+    return NextResponse.json({ error: `Recipient address is not compatible with ${chain}` }, { status: 400 });
+  }
+  const from = treasuryAddress(treasury, chain);
+  const nonce = await getNextNonce(prisma, from, body.data.asset);
   const payload: SignedPayload = {
     network: NETWORK,
     chain: chain as SignedPayload["chain"],
-    from: "ADMIN_TREASURY",
+    from,
     to: recipient.address,
     asset: body.data.asset,
     amountBase: body.data.amountBase,
@@ -38,13 +43,19 @@ export async function POST(request: NextRequest) {
     nonce,
     ts: new Date().toISOString(),
   };
-  const signer = new EthersWallet(treasury.eth.privateKey);
-  const signature = await signer.signMessage(canonicalPayload(payload));
+  const signature = await signTreasuryPayload(treasury, payload);
   try {
     const result = await submitLedgerTransaction(prisma, {
       payload,
       signature,
-      idempotencyKey: `admin:${walletId}:${payload.nonce}:${recipient.address}:${body.data.amountBase}`,
+      idempotencyKey: adminSendIdempotencyKey({
+        actorWalletId: walletId!,
+        chain,
+        asset: body.data.asset,
+        nonce,
+        to: recipient.address,
+        amountBase: body.data.amountBase,
+      }),
       type: "ADMIN_SEND",
     });
     await prisma.auditLog.create({

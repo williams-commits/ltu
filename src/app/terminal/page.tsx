@@ -1,21 +1,259 @@
-import Link from "next/link";
-export const instant = false;
+"use client";
 
-async function getBlocks() {
-  const response = await fetch(`${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/explorer/blocks`, { cache: "no-store" });
-  return response.ok ? response.json() : { blocks: [] };
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, Blocks, ExternalLink, RefreshCw, Search, Activity } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ASSET_DECIMALS } from "@/lib/constants";
+
+type ExplorerTransaction = {
+  simHash: string;
+  type: string;
+  from: string;
+  to: string;
+  asset: string;
+  amountBase: string;
+  feeBase: string;
+  status: "PENDING" | "CONFIRMED" | "FAILED";
+  confirmations: number;
+  blockHeight: number | null;
+  createdAt: string;
+};
+type ExplorerBlock = {
+  id: string;
+  chain: string;
+  height: number;
+  hash: string;
+  ts: string;
+  transactionCount: number;
+};
+type ExplorerData = {
+  transactions: ExplorerTransaction[];
+  blocks: ExplorerBlock[];
+  stats: {
+    totalTransactions: number;
+    matchingTransactions: number;
+    totalBlocks: number;
+    pending: number;
+    confirmed: number;
+    failed: number;
+    chainHeights: { chain: string; height: number }[];
+  };
+  page: number;
+  pageSize: number;
+  totalPages: number;
+};
+
+function short(value: string) {
+  if (value === "ADMIN_TREASURY") return "Admin treasury";
+  if (value === "FAUCET_TREASURY") return "Faucet treasury";
+  if (value === "GENESIS") return "Genesis";
+  if (value === "TREASURY") return "Treasury";
+  return value.length > 22 ? `${value.slice(0, 10)}…${value.slice(-8)}` : value;
 }
 
-export default async function TerminalPage() {
-  const { blocks } = await getBlocks();
+function formatAmount(value: string, asset: string) {
+  if (!/^-?\d+$/.test(value) || !(asset in ASSET_DECIMALS)) return `${value} base units`;
+  const decimals = ASSET_DECIMALS[asset as keyof typeof ASSET_DECIMALS];
+  const amount = BigInt(value);
+  const scale = 10n ** BigInt(decimals);
+  const absolute = amount < 0n ? -amount : amount;
+  const whole = (absolute / scale).toLocaleString("en-US");
+  const fraction = (absolute % scale).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return `${amount < 0n ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""} ${asset}`;
+}
+
+function formatTimestamp(value: string) {
+  return new Date(value).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function statusVariant(status: ExplorerTransaction["status"]) {
+  return status === "CONFIRMED" ? "success" : status === "FAILED" ? "danger" : "default";
+}
+
+export default function TerminalPage() {
+  const [data, setData] = useState<ExplorerData | null>(null);
+  const [query, setQuery] = useState("");
+  const [chain, setChain] = useState("all");
+  const [status, setStatus] = useState("all");
+  const [page, setPage] = useState(1);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    const params = new URLSearchParams({ page: String(page) });
+    if (query) params.set("q", query);
+    if (chain !== "all") params.set("chain", chain);
+    if (status !== "all") params.set("status", status);
+    try {
+      const response = await fetch(`/api/explorer/overview?${params}`, { cache: "no-store", signal });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Explorer data could not be loaded.");
+      setData(result as ExplorerData);
+      setError("");
+      setLastUpdated(new Date());
+    } catch (reason) {
+      if (reason instanceof DOMException && reason.name === "AbortError") return;
+      setError(reason instanceof Error ? reason.message : "Explorer data could not be loaded.");
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, [chain, page, query, status]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const initialRequest = window.setTimeout(() => void refresh(controller.signal), 0);
+    const timer = window.setInterval(() => void refresh(controller.signal), 5_000);
+    return () => {
+      window.clearTimeout(initialRequest);
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [refresh]);
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPage(1);
+    const formData = new FormData(event.currentTarget);
+    setQuery(String(formData.get("q") ?? "").trim());
+  }
+
   return (
-    <main style={{ minHeight:"100vh", background:"#090B0F", padding:28 }}>
-      <div style={{ display:"flex", justifyContent:"space-between" }}><h1>Demo Terminal</h1><Link href="/" style={{ color:"#86A9FF" }}>← Wallet</Link></div>
-      <div style={{ display:"grid", gridTemplateColumns:"260px 1fr", gap:16 }}>
-        <section className="card" style={{ padding:16 }}><h3>Latest SimBlocks</h3>{blocks.map((block: { id:string; chain:string; height:number; hash:string }) => <div key={block.id} style={{ borderTop:"1px solid rgba(255,255,255,.06)", padding:"10px 0" }}><strong>{block.chain} #{block.height}</strong><div style={{ fontSize:11, color:"#8C94A3", wordBreak:"break-all" }}>{block.hash}</div></div>)}</section>
-        <section className="card" style={{ padding:16 }}><h3>Ledger</h3><p style={{ color:"#AEB5C2" }}>Open a transaction from Wallet activity to inspect payload, signature, journal entries, and confirmations.</p></section>
+    <main className="wallet-main subpage-main explorer-page">
+      <header className="screen-header">
+        <Link className="icon-button" href="/" aria-label="Back to wallet"><ArrowLeft size={19} /></Link>
+        <h1>Ult Explorer</h1>
+        <Button variant="ghost" size="icon" aria-label="Refresh explorer" onClick={() => void refresh()}><RefreshCw size={17} /></Button>
+      </header>
+
+      <section className="explorer-intro">
+        <div>
+          <span className="section-eyebrow"><Blocks size={16} /> ULT DEMO NETWORK</span>
+          <h2>Ledger explorer</h2>
+          <p>Track simulated blocks and wallet transactions as the internal ledger updates.</p>
+        </div>
+        <Badge className="explorer-live-badge" variant="muted"><span className="network-dot" /> Live · 5 sec</Badge>
+      </section>
+
+      {data && (
+        <section className="explorer-stats" aria-label="Explorer statistics">
+          {[
+            ["Transactions", data.stats.totalTransactions.toLocaleString()],
+            ["Blocks", data.stats.totalBlocks.toLocaleString()],
+            ["Confirmed", data.stats.confirmed.toLocaleString()],
+            ["Pending", data.stats.pending.toLocaleString()],
+          ].map(([label, value]) => (
+            <Card className="explorer-stat" key={label}>
+              <CardContent><small>{label}</small><strong>{value}</strong></CardContent>
+            </Card>
+          ))}
+        </section>
+      )}
+
+      <section className="explorer-chain-heights" aria-label="Latest chain heights">
+        <div className="explorer-height-list">
+          {data?.stats.chainHeights.map(({ chain: name, height }) => (
+            <span key={name}><i />{name}<b>#{height.toLocaleString()}</b></span>
+          ))}
+        </div>
+        <span className="explorer-updated"><Activity size={13} />{lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : "Connecting…"}</span>
+      </section>
+
+      <div className="explorer-columns">
+        <Card className="explorer-block-card">
+          <CardHeader className="explorer-block-header">
+            <CardTitle>Latest blocks</CardTitle>
+            <CardDescription>Recent simulated blocks across supported chains</CardDescription>
+          </CardHeader>
+          <CardContent className="explorer-block-list" aria-label="Latest simulated blocks, scroll horizontally for more" tabIndex={0}>
+            {data?.blocks.map((block) => (
+              <article className="explorer-block-row" key={block.id}>
+                <span className={`explorer-chain-mark chain-${block.chain.toLowerCase()}`}>{block.chain.slice(0, 1)}</span>
+                <div className="explorer-block-copy">
+                  <strong>{block.chain} <span>#{block.height.toLocaleString()}</span></strong>
+                  <code title={block.hash}>{block.hash}</code>
+                  <small>{formatTimestamp(block.ts)} · {block.transactionCount} tx</small>
+                </div>
+              </article>
+            ))}
+            {loading && !data && <p className="explorer-empty">Loading block data…</p>}
+            {!loading && data?.blocks.length === 0 && <p className="explorer-empty">No blocks have been produced yet.</p>}
+          </CardContent>
+        </Card>
+
+        <Card className="explorer-transactions-card">
+          <CardHeader className="explorer-tx-header">
+            <div className="explorer-card-heading">
+              <div><CardTitle>Transactions</CardTitle><CardDescription>Search hashes or wallet addresses · {data?.stats.matchingTransactions ?? 0} matching</CardDescription></div>
+              <Badge variant="muted">Simulated ledger</Badge>
+            </div>
+            <form className="explorer-search" onSubmit={submitSearch}>
+              <label className="explorer-search-input"><Search size={16} /><Input name="q" defaultValue={query} placeholder="Transaction hash or address" aria-label="Search transaction hashes or addresses" /></label>
+              <Select value={chain} onValueChange={(value) => { setChain(value); setPage(1); }}>
+                <SelectTrigger aria-label="Filter by chain"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All chains</SelectItem>
+                  <SelectItem value="ETH">Ethereum</SelectItem>
+                  <SelectItem value="BTC">Bitcoin</SelectItem>
+                  <SelectItem value="SOL">Solana</SelectItem>
+                  <SelectItem value="CRO">Cronos</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
+                <SelectTrigger aria-label="Filter by status"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  <SelectItem value="PENDING">Pending</SelectItem>
+                  <SelectItem value="CONFIRMED">Confirmed</SelectItem>
+                  <SelectItem value="FAILED">Failed</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button type="submit" size="sm"><Search size={14} />Search</Button>
+            </form>
+          </CardHeader>
+          <CardContent className="explorer-tx-list">
+            {error && <p className="explorer-error" role="alert">{error}</p>}
+            {data?.transactions.map((transaction) => (
+              <Link className="explorer-tx-row" href={`/terminal/tx/${encodeURIComponent(transaction.simHash)}`} key={transaction.simHash}>
+                <span className={`explorer-chain-mark chain-${(transaction.asset === "USDC" ? "eth" : transaction.asset.toLowerCase())}`}>{transaction.asset.slice(0, 1)}</span>
+                <div className="explorer-tx-main">
+                  <div className="explorer-tx-topline">
+                    <strong>{transaction.type.replace("_", " ")}</strong>
+                    <Badge variant={statusVariant(transaction.status)}>{transaction.status}</Badge>
+                  </div>
+                  <code title={transaction.simHash}>{transaction.simHash}</code>
+                  <span>{short(transaction.from)} <ArrowRight size={12} /> {short(transaction.to)}</span>
+                  <small>{formatTimestamp(transaction.createdAt)} · {transaction.blockHeight ? `#${transaction.blockHeight}` : "Awaiting block"} · {transaction.confirmations} conf.</small>
+                </div>
+                <div className="explorer-tx-amount"><strong>{formatAmount(transaction.amountBase, transaction.asset)}</strong></div>
+                <ExternalLink className="explorer-open-icon" size={15} />
+              </Link>
+            ))}
+            {loading && !data && <p className="explorer-empty">Loading transactions…</p>}
+            {data && data.transactions.length === 0 && <p className="explorer-empty">No transactions match these filters.</p>}
+          </CardContent>
+          {data && (
+            <div className="explorer-pagination">
+              <span>Page {data.page} of {data.totalPages}</span>
+              <div>
+                <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}><ArrowLeft size={14} />Previous</Button>
+                <Button variant="secondary" size="sm" disabled={page >= data.totalPages} onClick={() => setPage((value) => Math.min(data.totalPages, value + 1))}>Next<ArrowRight size={14} /></Button>
+              </div>
+            </div>
+          )}
+        </Card>
       </div>
-      <div className="simulation">SIMULATION · NO REAL FUNDS</div>
+      <p className="explorer-disclaimer">SIMULATION · NO REAL FUNDS · Identifiers are formatted for chain compatibility but are not on-chain transaction or block hashes.</p>
     </main>
   );
 }

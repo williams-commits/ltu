@@ -3,6 +3,7 @@ import { PrismaClient, Asset, Chain } from "@prisma/client";
 import { deriveWallet } from "../src/lib/crypto/derivation";
 import { DRIPS, ASSET_DECIMALS } from "../src/lib/constants";
 import { getAdminMnemonic } from "../src/lib/platform";
+import { simulatedTransactionHash } from "../src/lib/ledger";
 
 const prisma = new PrismaClient();
 
@@ -63,8 +64,10 @@ async function main() {
 
     const faucetSupply = units(asset, SUPPLY_UNITS[asset] * BigInt(80) / BigInt(100));
     const adminSupply = units(asset, SUPPLY_UNITS[asset] * BigInt(20) / BigInt(100));
-    const genesisHash = `sim_genesis_${asset.toLowerCase()}`;
-    const existing = await prisma.transaction.findUnique({ where: { simHash: genesisHash } });
+    const genesisPayload = JSON.stringify({ network: "ult-demo-1", genesis: true, asset });
+    const genesisSignature = "sim_genesis";
+    const genesisHash = simulatedTransactionHash(asset, genesisPayload, genesisSignature);
+    const existing = await prisma.transaction.findUnique({ where: { idempotencyKey: `genesis-${asset}` } });
     if (!existing) {
       const tx = await prisma.transaction.create({
         data: {
@@ -77,8 +80,8 @@ async function main() {
           feeBase: "0",
           nonce: 0,
           status: "CONFIRMED",
-          signedPayload: JSON.stringify({ network: "ult-demo-1", genesis: true, asset }),
-          signature: "sim_genesis",
+          signedPayload: genesisPayload,
+          signature: genesisSignature,
           idempotencyKey: `genesis-${asset}`,
           confirmations: 1,
           ts: new Date(),

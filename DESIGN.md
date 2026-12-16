@@ -47,6 +47,7 @@ The screenshots are the primary design reference. The app preserves the visual l
 - Compose new pages from the shared Button, Card, Input, Textarea, Select, Switch, Badge, and Tabs components rather than introducing page-specific replacements.
 - Keep shared components aligned to the palette and type/spacing rules above; use `src/lib/utils.ts` `cn()` for class composition.
 - The admin workspace is the first consumer of this foundation; use the same primitives for subsequent screenshot-led page polish.
+- Explorer pages use compact dark cards, chain-mark initials, monospace hashes, status badges, and cyan-focused search/filters; on mobile, use a swipeable recent-block strip and compact transaction rows to surface activity sooner. Keep the simulated-data disclosure prominent and never imply RPC-backed on-chain activity.
 
 ## Motion
 Use restrained 160–220 ms opacity/transform transitions; no spring-heavy or decorative animation.

@@ -94,15 +94,31 @@
   - [x] Verify select choices, accessible labels, keyboard open/close, and mobile overflow.
   - Acceptance: app forms use the shared controls consistently; selects have a styled, keyboard-accessible option menu and existing field behavior is preserved.
   - Final result: admin asset/action and wallet receive selects use Radix; all wallet inputs, textareas, and asset toggles use shared primitives; tests, lint, typecheck, and production build pass.
+- [x] Phase 16: Treasury correctness and Ult Explorer
+  - [x] Inspect persisted account journal balances and transaction records; identify why admin sends are not distinguishable in payloads or overview balances.
+  - [x] Scope admin sends and visible balances by asset/chain and treasury account; add regression tests for cross-asset idempotency.
+  - [x] Sign admin/airdrop operations with the derived address and correct chain-specific key; replace legacy admin/faucet sender labels.
+  - [x] Generate chain-format simulated transaction and block identifiers, keeping simulation disclosures and legacy genesis reconciliation intact.
+  - [x] Upgrade `/terminal` to a searchable, paginated, auto-refreshing block/transaction explorer and readable transaction detail.
+  - Acceptance: admin sends persist once per intended asset and appear in the correct treasury/user history; admin sees distinct spendable, faucet, and fee balances; transaction/block IDs match their chain's display format while remaining clearly simulated; explorer lists and refreshes real ledger records with working detail links.
+  - Investigation: the initial 35-row ledger included 23 persistent concurrency-test fixtures and four ETH admin sends with sentinel sources. Test fixtures are now isolated/cleaned; 16 demo ledger transactions remain.
+  - Final result: 36 tests, lint, typecheck, production build, and `git diff --check` pass. Database normalization is idempotent; all transaction/block IDs are chain-formatted; treasury signatures and journal totals validate; no legacy hashes or test fixtures remain. Browser checks verified admin balances, reconciliation PASS for all assets, explorer search/live refresh, transaction detail, and mobile layouts without horizontal overflow.
+- [x] Phase 17: Explorer mobile refinement
+  - [x] Replace the long mobile block list with an accessible horizontal recent-block strip.
+  - [x] Compact the mobile header, chain-height summary, search controls, and transaction rows.
+  - [x] Verify responsive layouts at 320, 390, 700, 768, and 1280 px; ensure the page itself does not overflow horizontally.
+  - Acceptance: mobile visitors can reach transaction search sooner, browse recent blocks by touch or keyboard, and read transaction details without horizontal page overflow.
+  - Final result: browser-verified compact mobile layout and horizontally browsable block strip; lint and typecheck pass.
 
 ## Baseline Decisions
 
 - Platform: Next.js 14+ App Router, TypeScript, Tailwind, Prisma/PostgreSQL.
 - Money: canonical signed/unsigned base-unit strings and BigInt; no floats for ledger values.
 - Security: mnemonic and keystore remain client-side; server secrets are limited to session and platform treasury configuration.
-- Simulation: no blockchain RPC; all transactions use `sim_` hashes and an internal confirmation worker.
+- Simulation: no blockchain RPC; transaction and block identifiers use chain-compatible formats but remain simulated, with an internal confirmation worker.
 
 ## NEXT STEPS
 
 - Continue screenshot-by-screenshot UI refinement outside the admin workspace, using shared form controls.
+- Start `npm run worker` in a separate terminal when you want new simulated blocks to appear in the explorer.
 - Support is an internal admin-operated chat; no external support provider or email delivery is configured.

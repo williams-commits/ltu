@@ -37,6 +37,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { decryptKeystore, loadLocalKeystore } from "@/lib/client/keystore";
+import { ASSET_DECIMALS } from "@/lib/constants";
 
 const ADMIN_TAB_VALUES = ["overview", "support", "treasury", "access"] as const;
 type AdminTab = (typeof ADMIN_TAB_VALUES)[number];
@@ -49,7 +50,8 @@ type AdminOverview = {
   users: number;
   wallets: number;
   transactions: number;
-  treasury: Record<string, string>;
+  treasury: Record<"ADMIN_TREASURY" | "FAUCET_TREASURY" | "FEE_COLLECTOR", Record<string, string>>;
+  treasuryAddresses: Record<"ETH" | "CRO" | "BTC" | "SOL", string>;
 };
 type ReconcileResult = { asset: string; ok: boolean };
 type AuditEntry = {
@@ -107,6 +109,17 @@ function parseAirdropCsv(value: string): AirdropRow[] {
 
 function formatBaseUnits(value: string): string {
   return /^-?\d+$/.test(value) ? BigInt(value).toLocaleString("en-US") : value;
+}
+
+function formatAssetBalance(value: string, asset: string): string {
+  if (!/^-?\d+$/.test(value) || !(asset in ASSET_DECIMALS)) return value;
+  const amount = BigInt(value);
+  const decimals = ASSET_DECIMALS[asset as keyof typeof ASSET_DECIMALS];
+  const scale = 10n ** BigInt(decimals);
+  const absolute = amount < 0n ? -amount : amount;
+  const whole = (absolute / scale).toLocaleString("en-US");
+  const fraction = (absolute % scale).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return `${amount < 0n ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
 }
 
 function formatWalletLabel(walletId: string): string {
@@ -521,22 +534,40 @@ function AdminConsole() {
           <div className="admin-overview-grid">
             <Card>
               <CardHeader className="admin-card-header-row">
-                <div><CardTitle>Treasury balances</CardTitle><CardDescription>Available demo funds by asset, shown in base units.</CardDescription></div>
-                <Badge variant="muted">{Object.keys(overview?.treasury ?? {}).length} assets</Badge>
+                <div><CardTitle>Treasury balances</CardTitle><CardDescription>Spendable admin funds are separate from faucet reserves and collected fees.</CardDescription></div>
+                <Badge variant="muted">3 accounts · 5 assets</Badge>
               </CardHeader>
               <CardContent>
-                <div className="admin-treasury-grid">
-                  {Object.entries(overview?.treasury ?? {}).map(([symbol, balance]) => (
-                    <div className="admin-treasury-item" key={symbol}>
-                      <span className="admin-asset-symbol">{symbol}</span>
-                      <strong title={`${balance} base units`}>{formatBaseUnits(balance)}</strong>
-                      <small>Base units</small>
-                    </div>
+                <div className="admin-treasury-accounts">
+                  {([
+                    ["ADMIN_TREASURY", "Admin spendable"],
+                    ["FAUCET_TREASURY", "Faucet reserve"],
+                    ["FEE_COLLECTOR", "Collected fees"],
+                  ] as const).map(([kind, label]) => (
+                    <section className="admin-treasury-account" key={kind}>
+                      <div className="admin-treasury-account-heading">
+                        <strong>{label}</strong>
+                        <span>{kind === "ADMIN_TREASURY" ? "Funds available for admin sends" : kind === "FAUCET_TREASURY" ? "Reserved for system distribution" : "Accumulated ledger fees"}</span>
+                      </div>
+                      <div className="admin-treasury-grid">
+                        {Object.entries(overview?.treasury[kind] ?? {}).map(([symbol, balance]) => (
+                          <div className="admin-treasury-item" key={symbol}>
+                            <span className="admin-asset-symbol">{symbol}</span>
+                            <strong title={`${balance} base units`}>{formatAssetBalance(balance, symbol)}</strong>
+                            <small>{formatBaseUnits(balance)} base units</small>
+                          </div>
+                        ))}
+                        {!overview && <p className="admin-empty-note">Treasury data is available to the seeded admin wallet.</p>}
+                      </div>
+                      {kind === "ADMIN_TREASURY" && overview && (
+                        <div className="admin-treasury-addresses">
+                          {Object.entries(overview.treasuryAddresses).map(([chain, address]) => (
+                            <div key={chain}><span>{chain} source</span><code title={address}>{address}</code></div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
                   ))}
-                  {overview && Object.keys(overview.treasury ?? {}).length === 0 && (
-                    <p className="admin-empty-note">No treasury balances found.</p>
-                  )}
-                  {!overview && <p className="admin-empty-note">Treasury data is available to the seeded admin wallet.</p>}
                 </div>
               </CardContent>
             </Card>

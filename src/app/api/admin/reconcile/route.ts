@@ -13,7 +13,7 @@ export async function GET() {
   let pass = true;
   for (const asset of assets) {
     const genesis = await prisma.transaction.findMany({
-      where: { simHash: `sim_genesis_${asset.toLowerCase()}` },
+      where: { idempotencyKey: `genesis-${asset}` },
       include: { entries: true },
     });
     const minted = genesis.flatMap((tx) => tx.entries)

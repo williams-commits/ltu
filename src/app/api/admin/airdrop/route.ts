@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Wallet as EthersWallet } from "ethers";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSessionWallet } from "@/lib/session";
 import { getAdminMnemonic } from "@/lib/platform";
 import { deriveWallet } from "@/lib/crypto/derivation";
-import { canonicalPayload, SignedPayload } from "@/lib/ledger";
+import { SignedPayload } from "@/lib/ledger";
 import { submitLedgerTransaction, getNextNonce } from "@/lib/ledger-engine";
 import { FEES, NETWORK } from "@/lib/constants";
+import { signTreasuryPayload, treasuryAddress } from "@/lib/treasury";
+import { isChainCompatible, validateAddress } from "@/lib/address";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -16,21 +17,24 @@ export async function POST(request: NextRequest) {
   const body = z.object({ rows: z.array(z.object({ address:z.string(), asset:z.enum(["ETH","BTC","SOL","CRO","USDC"]), amountBase:z.string() })) }).safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error:"Invalid CSV rows" }, { status:400 });
   const treasury = await deriveWallet(getAdminMnemonic());
-  const signer = new EthersWallet(treasury.eth.privateKey);
   const report = [];
   for (const row of body.data.rows) {
     try {
       const recipient = await prisma.wallet.findUnique({ where:{ address:row.address } });
       if (!recipient || recipient.frozen) throw new Error(recipient ? "Wallet frozen" : "Address not on demo network");
       const chain = row.asset === "USDC" ? "ETH" : row.asset;
-      const nonce = await getNextNonce(prisma, "ADMIN_TREASURY", row.asset);
+      if (!isChainCompatible(chain, recipient.chain) || !validateAddress(chain, recipient.address)) {
+        throw new Error(`Recipient address is not compatible with ${chain}`);
+      }
+      const from = treasuryAddress(treasury, chain);
+      const nonce = await getNextNonce(prisma, from, row.asset);
       const payload: SignedPayload = {
-        network:NETWORK, chain:chain as SignedPayload["chain"], from:"ADMIN_TREASURY", to:row.address,
+        network:NETWORK, chain:chain as SignedPayload["chain"], from, to:row.address,
         asset:row.asset, amountBase:row.amountBase, feeBase:FEES[row.asset], nonce, ts:new Date().toISOString(),
       };
-      const signature = await signer.signMessage(canonicalPayload(payload));
+      const signature = await signTreasuryPayload(treasury, payload);
       const result = await submitLedgerTransaction(prisma, {
-        payload, signature, idempotencyKey:`airdrop:${walletId}:${nonce}:${row.address}:${row.asset}:${row.amountBase}`, type:"ADMIN_SEND",
+        payload, signature, idempotencyKey:`airdrop:${walletId}:${chain}:${row.asset}:${nonce}:${row.address}:${row.amountBase}`, type:"ADMIN_SEND",
       });
       report.push({ address:row.address, ok:true, simHash:result.simHash });
     } catch (error) {

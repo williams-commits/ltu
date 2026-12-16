@@ -9,6 +9,7 @@
     "lint": "eslint",
     "worker": "tsx workers/confirmation.ts",
     "seed": "prisma migrate dev && prisma db seed",
+    "normalize:ledger": "tsx scripts/normalize-simulated-ledger.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"

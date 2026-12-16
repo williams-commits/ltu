@@ -1,8 +1,9 @@
 import "dotenv/config";
-import { createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { PrismaClient, Chain } from "@prisma/client";
 import { BLOCK_SECONDS, CONFIRMATIONS } from "../src/lib/constants";
 import { advanceConfirmation } from "../src/lib/confirmation";
+import { simulatedBlockHash } from "../src/lib/ledger";
 
 const prisma = new PrismaClient();
 
@@ -19,8 +20,9 @@ async function tick(chain: Chain) {
     orderBy: { height: "desc" },
   });
   const height = (latest?.height ?? 0) + 1;
-  const hash = `sim_${createHash("sha256").update(`${chain}:${height}:${Date.now()}`).digest("hex")}`;
-  await prisma.simBlock.create({ data: { chain, height, hash } });
+  const ts = new Date();
+  const hash = simulatedBlockHash(chain, `${height}:${ts.toISOString()}:${randomUUID()}`);
+  await prisma.simBlock.create({ data: { chain, height, hash, ts } });
 
   const assetMap: Record<Chain, string[]> = {
     ETH: ["ETH", "USDC"],
