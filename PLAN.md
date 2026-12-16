@@ -219,6 +219,12 @@
   - [x] Verify lint, typecheck, tests, production build, and diff checks.
   - Acceptance: balance visibility works, category/search UI remains clear, pool data is not fabricated, and no deposit or staking action is enabled.
   - Final result: implemented the screenshot-led full-screen Earn preview with balance masking, a branded demo banner, supported-asset recommendation cards, working search/category selection, and an explicit no-pools state. Removed the unsupported 0.00% APY display from the home-page preview. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Visual validation requires an authenticated wallet and was not performed; no wallet was created.
+- [x] Phase 35: Compare and refine Earn screenshot
+  - [x] Tune Earn content density and featured/recommended hierarchy against the latest screenshot.
+  - [x] Replace the generic empty card with a search-aware USDC preview row that explicitly states no pool/APY is configured; retain empty states for unsupported categories.
+  - [x] Verify lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: Earn visually follows the screenshot's hierarchy while showing only supported assets and never implying an active pool, deposit, or APY.
+  - Final result: refined the category list to show the supported USDC wallet asset with an explicit unavailable-pool state for Stablecoins and empty states for other categories; the recommended cards remain preview-only. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Visual validation requires an authenticated wallet and was not performed; no wallet was created.
 
 ## Baseline Decisions
 

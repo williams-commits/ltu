@@ -1315,6 +1315,11 @@ export default function WalletApp() {
     .filter((asset) =>
       `${asset.symbol} ${asset.name}`.toLowerCase().includes(tokenSearch.trim().toLowerCase()),
     );
+  const earnPoolCandidates: Asset[] = earnCategory === "Stablecoins" ? ["USDC"] : [];
+  const earnPoolAssets = earnPoolCandidates
+    .filter((asset) =>
+      `${asset} ${ASSET_NAMES[asset]}`.toLowerCase().includes(earnSearch.trim().toLowerCase()),
+    );
 
   function openMarketAsset(asset: MarketAssetQuote) {
     const supportedAsset = asset.walletSupported
@@ -2361,11 +2366,26 @@ export default function WalletApp() {
               </button>
             ))}
           </div>
-          <div className="earn-pools-empty" role="status">
-            <span className="earn-empty-icon"><ShieldCheck size={21} /></span>
-            <h2>{earnSearch.trim() ? "No pools found" : `No pools available in ${earnCategory}`}</h2>
-            <p>Earn products are not configured for this demo. No deposits or rewards can be made.</p>
-          </div>
+          {earnPoolAssets.length ? (
+            <div className="earn-pool-list">
+              {earnPoolAssets.map((asset) => (
+                <div className="earn-pool-row" key={asset}>
+                  <AssetMark asset={asset} />
+                  <span className="asset-row-copy">
+                    <b>{asset}</b>
+                    <small>Wallet asset · no pool configured</small>
+                  </span>
+                  <span className="earn-pool-unavailable">APY unavailable</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="earn-pools-empty" role="status">
+              <span className="earn-empty-icon"><ShieldCheck size={21} /></span>
+              <h2>{earnSearch.trim() ? "No pools found" : `No pools available in ${earnCategory}`}</h2>
+              <p>Earn products are not configured for this demo. No deposits or rewards can be made.</p>
+            </div>
+          )}
         </main>
       )}
 
