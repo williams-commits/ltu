@@ -109,6 +109,17 @@
   - [x] Verify responsive layouts at 320, 390, 700, 768, and 1280 px; ensure the page itself does not overflow horizontally.
   - Acceptance: mobile visitors can reach transaction search sooner, browse recent blocks by touch or keyboard, and read transaction details without horizontal page overflow.
   - Final result: browser-verified compact mobile layout and horizontally browsable block strip; lint and typecheck pass.
+- [x] Phase 18: Screenshot-led design anchor
+  - [x] Record the user-provided Explore screenshot as the authoritative app color and surface reference.
+  - [x] Confirm the existing palette tokens and shared Radix-backed shadcn components are the implementation baseline.
+  - Acceptance: subsequent page refinements use the supplied screenshot for each page's layout while preserving the shared color theme and component system.
+  - Final result: documented the screenshot reference; the existing CSS palette already matches its dark, cyan, green, and rose theme.
+- [x] Phase 19: Screenshot-matched Explore screen
+  - [x] Rebuild the Explore page hierarchy and navigation to match the supplied screenshot while retaining the existing wallet flows.
+  - [x] Power market cards from existing supported-asset prices and real 24-hour provider changes; do not fabricate movement or trading data.
+  - [x] Correct the total-value conversion so localized amount formatting cannot produce `$NaN`.
+  - Acceptance: the Explore screen follows the screenshot's layout, all displayed balances/prices come from the existing wallet and price APIs, unavailable market changes remain clearly unavailable, and mobile/desktop layouts preserve navigation and wallet actions.
+  - Final result: confirmed screenshot-led 768px layout and 320/390px no-overflow behavior; verified live/cached CoinGecko changes, provider-sourced USDC pricing, numeric balance totals, complete mover cards, market/assets navigation, and top-up-to-support flow. Lint, typecheck, 37 tests, production build, and `git diff --check` pass.
 
 ## Baseline Decisions
 
@@ -119,6 +130,7 @@
 
 ## NEXT STEPS
 
-- Continue screenshot-by-screenshot UI refinement outside the admin workspace, using shared form controls.
+- Continue screenshot-by-screenshot UI refinement outside the admin workspace when the next reference is supplied, using shared form controls.
+- For each page, implement its supplied screenshot using the shared shadcn/Radix component foundation and the Explore screenshot's color theme.
 - Start `npm run worker` in a separate terminal when you want new simulated blocks to appear in the explorer.
 - Support is an internal admin-operated chat; no external support provider or email delivery is configured.

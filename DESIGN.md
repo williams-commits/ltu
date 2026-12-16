@@ -1,9 +1,9 @@
 # DESIGN.md — Ult Wallet Demo
 
 ## Identity
-Extracted from the user-provided Ult Wallet screenshots on 2026-12-16. Confident, tactile, high-contrast — a mobile-first crypto wallet with luminous cyan actions, clear asset identity, and little visual clutter.
+Extracted from the user-provided Ult Wallet screenshots, including the Explore color reference dated 2026-11-19. Confident, tactile, high-contrast — a mobile-first crypto wallet with luminous cyan actions, clear asset identity, and little visual clutter.
 
-The screenshots are the primary design reference. The app preserves the visual language while adapting actions and asset names to the closed-loop simulation.
+The supplied Explore screenshot is the authoritative color and surface reference; use each subsequent page screenshot as that page's layout reference. The app preserves the visual language while adapting actions and asset names to the closed-loop simulation.
 
 ## Palette
 | Role | Hex | Usage |
@@ -38,6 +38,7 @@ The screenshots are the primary design reference. The app preserves the visual l
 - Inputs: charcoal surface, 1 px border, cyan focus border; large, readable labels.
 - Asset row: circular token color mark, name/symbol left, amount and USD value right.
 - App shell: mobile-first top header, bottom floating navigation; desktop centered content with wider row layout and top navigation.
+- Explore follows the supplied hierarchy: For you and total value, horizontally browsable top movers, Hot & new asset pills, paired gainers/least-movers cards, and a floating search above four primary tabs with a separate Assets action. Market figures come from the supported-asset APIs; unavailable changes are never invented.
 - Send flow: title header, balance, large amount field, numeric keypad, fees and clear/max utilities.
 - Navigation tabs follow the screenshot's floating capsule treatment; only demo-safe routes are exposed.
 
@@ -46,6 +47,7 @@ The screenshots are the primary design reference. The app preserves the visual l
 - Use shared `Input` and `Textarea` fields, and Radix-backed `Select` and `Switch` controls for every app form; do not add page-level native form controls.
 - Compose new pages from the shared Button, Card, Input, Textarea, Select, Switch, Badge, and Tabs components rather than introducing page-specific replacements.
 - Keep shared components aligned to the palette and type/spacing rules above; use `src/lib/utils.ts` `cn()` for class composition.
+- Preserve the screenshot palette in the existing CSS tokens; keep interactive primitives Radix-backed and source-owned under `src/components/ui`.
 - The admin workspace is the first consumer of this foundation; use the same primitives for subsequent screenshot-led page polish.
 - Explorer pages use compact dark cards, chain-mark initials, monospace hashes, status badges, and cyan-focused search/filters; on mobile, use a swipeable recent-block strip and compact transaction rows to surface activity sooner. Keep the simulated-data disclosure prominent and never imply RPC-backed on-chain activity.
 
