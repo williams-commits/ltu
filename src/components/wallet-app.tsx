@@ -2227,6 +2227,7 @@ export default function WalletApp() {
                   {SEND_NETWORKS[selectedAsset].label}
                 </span>
               </div>
+              <p className="send-network-note">Transfers use the Ult demo ledger only.</p>
             </div>
             <label className="field-label" htmlFor="recipient-address">Recipient address</label>
             <div className={`recipient-input-wrap${recipient.trim() && !isRecipientAddressValid ? " recipient-input-invalid" : ""}`}>
@@ -2241,7 +2242,7 @@ export default function WalletApp() {
                 onChange={(event) => setRecipient(event.target.value.trim())}
                 placeholder="Paste demo wallet address"
               />
-              <button className="recipient-qr-button" aria-label="Scan code is unavailable in this demo" title="Camera scanning is not enabled in the demo"><QrCode size={20} /></button>
+              <button type="button" className="recipient-qr-button" disabled aria-label="Scan code is unavailable in this demo" title="Camera scanning is not enabled in the demo"><QrCode size={20} /></button>
             </div>
             <p className={`send-recipient-help${recipient.trim() && !isRecipientAddressValid ? " send-recipient-help-error" : ""}`} id="send-recipient-help">
               {recipient.trim() && !isRecipientAddressValid
@@ -2267,13 +2268,15 @@ export default function WalletApp() {
             )}
           </section>
           {message && <div className="inline-message error-message">{message}</div>}
-          <button
-            className="primary-button flow-bottom-button"
-            disabled={!isRecipientAddressValid}
-            onClick={() => { setMessage(""); setView("send-amount"); }}
-          >
-            Next
-          </button>
+          <div className="send-action-dock">
+            <button
+              className="primary-button flow-bottom-button"
+              disabled={!isRecipientAddressValid}
+              onClick={() => { setMessage(""); setView("send-amount"); }}
+            >
+              Next
+            </button>
+          </div>
         </main>
       )}
 

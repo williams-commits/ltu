@@ -267,6 +267,12 @@
   - [x] Run lint, typecheck, tests, production build, and diff checks.
   - Acceptance: blank input leaves Next disabled; invalid chain addresses are identified; the help text accurately limits receiving to registered demo wallets.
   - Final result: updated the recipient field border/focus states, inline invalid-address feedback, and expandable recipient-support guidance. The network remains asset-mapped to configured demo chains only. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The browser could not be used for a live screenshot because its current tab reports a Chrome error.
+- [x] Phase 43: Polish Send recipient screen
+  - [x] Clarify the selected demo network and make the recipient screen hierarchy more intentional.
+  - [x] Add a safe-area-aware bottom action dock and a designed disabled Next state.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: the Send screen has a clear selected-network context and anchored action; Next remains unavailable until address validation succeeds; unsupported networks and recipient capabilities are not implied.
+  - Final result: added concise demo-ledger context below the selected network, clarified the disabled QR affordance, and refined the bottom action dock and disabled Next styling. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The available browser is at wallet onboarding, so no authenticated Send screenshot could be captured; no wallet was created.
 
 ## Baseline Decisions
 
