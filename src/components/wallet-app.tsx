@@ -293,6 +293,8 @@ export default function WalletApp() {
   const [role, setRole] = useState("USER");
   const [view, setView] = useState<View>("home");
   const [activityFilter, setActivityFilter] = useState<"All" | Asset>("All");
+  const [earnCategory, setEarnCategory] = useState("Stablecoins");
+  const [earnSearch, setEarnSearch] = useState("");
   const [onboarding, setOnboarding] = useState<"none" | "create" | "restore" | "unlock">("none");
   const [onboardingStep, setOnboardingStep] = useState(1);
   const [mnemonic, setMnemonic] = useState("");
@@ -1303,9 +1305,16 @@ export default function WalletApp() {
       }}>×</button>
     </label>
   ) : null;
-  const manageableAssets = ASSETS.filter((asset) =>
-    `${asset} ${ASSET_NAMES[asset]}`.toLowerCase().includes(tokenSearch.toLowerCase()),
-  );
+  const manageableAssets = marketAssets
+    .filter((asset) => asset.category === "crypto" || asset.category === "rwa")
+    .sort((left, right) => {
+      const leftIndex = ASSETS.findIndex((asset) => asset === left.symbol);
+      const rightIndex = ASSETS.findIndex((asset) => asset === right.symbol);
+      return (leftIndex < 0 ? ASSETS.length : leftIndex) - (rightIndex < 0 ? ASSETS.length : rightIndex);
+    })
+    .filter((asset) =>
+      `${asset.symbol} ${asset.name}`.toLowerCase().includes(tokenSearch.trim().toLowerCase()),
+    );
 
   function openMarketAsset(asset: MarketAssetQuote) {
     const supportedAsset = asset.walletSupported
@@ -1719,8 +1728,8 @@ export default function WalletApp() {
 
   return (
     <AssetLogoProvider assets={marketAssets}>
-      <div className={`wallet-shell ${view === "swap" ? "wallet-shell-swap" : ""} ${view === "asset" || view === "market-asset" ? "wallet-shell-token-detail" : ""} ${view === "receive" ? "wallet-shell-receive" : ""}`}>
-      {view !== "perps" && view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && (
+      <div className={`wallet-shell ${view === "swap" ? "wallet-shell-swap" : ""} ${view === "asset" || view === "market-asset" ? "wallet-shell-token-detail" : ""} ${view === "receive" ? "wallet-shell-receive" : ""} ${view === "token-management" ? "wallet-shell-token-management" : ""} ${view === "activity" ? "wallet-shell-activity" : ""} ${view === "earn" ? "wallet-shell-earn" : ""}`}>
+      {view !== "perps" && view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && (
       <header className={`app-header ${view === "home" ? "app-header-explore" : ""} ${view === "markets" ? "app-header-markets" : ""}`}>
         <button className="brand-button" onClick={() => setView("home")} aria-label="Ult Wallet home">
           <span className="brand-wordmark">ult<span className="brand-comet">✦</span></span>
@@ -1837,8 +1846,8 @@ export default function WalletApp() {
             </div>
             <button className="earn-card" onClick={() => setView("earn")}>
               <span className="earn-card-icon">₿</span>
-              <span><b>BTC demo yield</b><small>Simulation only · no real investment</small></span>
-              <b className="earn-apy">0.00%</b>
+              <span><b>Earn preview</b><small>Earn pools are not configured</small></span>
+              <b className="earn-apy">Unavailable</b>
             </button>
           </section>
         </main>
@@ -1982,44 +1991,64 @@ export default function WalletApp() {
       )}
 
       {view === "token-management" && (
-        <main className="wallet-main subpage-main">
+        <main className="wallet-main token-management-main">
           <ScreenHeader title="Token management" onBack={() => setView("wallet")} />
           <label className="market-search token-search">
             <Search size={18} />
             <Input className="wallet-search-input" aria-label="Search tokens" value={tokenSearch} onChange={(event) => setTokenSearch(event.target.value)} placeholder="Search token" />
           </label>
-          <p className="settings-intro">Choose which supported demo assets to show in your wallet.</p>
+          <p className="settings-intro">Focus on the assets that matter. Choose supported demo assets for your Assets screen; market-only tokens stay read-only.</p>
           <div className="asset-list token-management-list">
-            {manageableAssets.map((asset) => (
-              <label className="token-toggle-row" key={asset}>
-                <AssetMark asset={asset} />
-                <span className="asset-row-copy"><b>{ASSET_NAMES[asset]}</b><small>{formatBase(balances[asset], asset)} {asset}</small></span>
-                <Switch
-                  className="token-visibility-switch"
-                  checked={visibleAssets.includes(asset)}
-                  onCheckedChange={(checked) => setVisibleAssets((current) =>
-                    checked ? [...current, asset] : current.filter((value) => value !== asset),
-                  )}
-                  aria-label={`Show ${ASSET_NAMES[asset]} on wallet`}
-                />
-              </label>
-            ))}
+            {manageableAssets.map((asset) => {
+              const walletAsset = ASSETS.find((candidate) => candidate === asset.symbol);
+              return (
+                <label className={`token-toggle-row ${walletAsset ? "" : "token-toggle-row-unavailable"}`} key={asset.symbol}>
+                  <AssetLogo symbol={asset.symbol} />
+                  <span className="asset-row-copy">
+                    <b>{asset.name}</b>
+                    <small>
+                      {walletAsset
+                        ? `${formatBase(balances[walletAsset], walletAsset)} ${walletAsset}`
+                        : "Market only · unavailable in wallet"}
+                    </small>
+                  </span>
+                  <Switch
+                    className="token-visibility-switch"
+                    checked={walletAsset ? visibleAssets.includes(walletAsset) : false}
+                    disabled={!walletAsset}
+                    onCheckedChange={(checked) => {
+                      if (!walletAsset) return;
+                      setVisibleAssets((current) =>
+                        checked ? [...current, walletAsset] : current.filter((value) => value !== walletAsset),
+                      );
+                    }}
+                    aria-label={walletAsset
+                      ? `Show ${asset.name} on wallet`
+                      : `${asset.name} is market-only and unavailable in wallet`}
+                  />
+                </label>
+              );
+            })}
+            {manageableAssets.length === 0 && (
+              <p className="token-management-empty">No tokens match “{tokenSearch}”. Try another name or symbol.</p>
+            )}
           </div>
-          <p className="disclaimer"><ShieldCheck size={15} /> Only ETH, BTC, SOL, CRO, and USDC are supported in this demo.</p>
+          <p className="disclaimer"><ShieldCheck size={15} /> Only BTC, ETH, SOL, CRO, and USDC have demo wallet balances.</p>
         </main>
       )}
 
       {view === "activity" && (
-        <main className="wallet-main subpage-main">
-          <ScreenHeader title="Past activity" onBack={navigateBack} />
+        <main className="wallet-main activity-main">
+          <ScreenHeader title="Past Activity" onBack={navigateBack} />
           <div className="activity-filter-row">
             {(["All", ...ASSETS] as Array<"All" | Asset>).map((filter) => (
               <button
                 className={`filter-pill ${filter === activityFilter ? "filter-selected" : ""}`}
                 key={filter}
                 onClick={() => setActivityFilter(filter)}
+                aria-pressed={filter === activityFilter}
               >
-                {filter}
+                {filter === "All" ? "Spot" : filter}
               </button>
             ))}
           </div>
@@ -2031,7 +2060,7 @@ export default function WalletApp() {
             </div>
           ) : (
             <div className="empty-state activity-empty">
-              <h2>No past activity</h2>
+              <h2>No Past Activity</h2>
               <p>Your move will appear here.</p>
             </div>
           )}
@@ -2269,35 +2298,73 @@ export default function WalletApp() {
       )}
 
       {view === "earn" && (
-        <main className="wallet-main subpage-main earn-page">
+        <main className="wallet-main earn-page">
           <ScreenHeader title="Earn" onBack={navigateBack} />
           <section className="earn-hero">
-            <span>Earn balance</span>
-            <b>$0.00</b>
-            <small><span className="network-dot" /> Closed-loop demo</small>
+            <div className="earn-balance-label">
+              <span>Earn balance</span>
+              <button
+                type="button"
+                aria-label={showBalance ? "Hide earn balance" : "Show earn balance"}
+                onClick={() => setShowBalance((visible) => !visible)}
+              >
+                {showBalance ? <Eye size={18} /> : <EyeOff size={18} />}
+              </button>
+            </div>
+            <b>{showBalance ? "$0.00" : "••••"}</b>
+            <small>No active positions · demo only</small>
           </section>
           <div className="earn-feature-card">
-            <span className="earn-feature-mark">C</span>
-            <div><b>Ult Demo Earn</b><p>Explore fixed balances and cooldowns.</p></div>
+            <div className="earn-feature-copy">
+              <span>ULT EARN · PREVIEW</span>
+              <b>Earn is in preview</b>
+              <p>Deposits, APY rates, and rewards are not enabled in this demo.</p>
+            </div>
+            <div className="earn-feature-coin" aria-hidden="true"><span>U</span></div>
           </div>
-          <div className="earn-search">
+
+          <section className="earn-recommended">
+            <div className="section-heading">
+              <h2>Recommended pools</h2>
+              <span className="earn-preview-badge">Preview</span>
+            </div>
+            <div className="earn-recommended-grid">
+              {(["BTC", "USDC", "ETH", "CRO", "SOL"] as Asset[]).map((asset) => (
+                <div className="earn-recommended-card" key={asset}>
+                  <AssetMark asset={asset} />
+                  <span><b>{asset}</b><small>Pool unavailable</small></span>
+                  <b className="earn-unavailable" aria-label="APY unavailable">—</b>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <label className="earn-search">
             <Search size={18} />
-            <Input className="wallet-search-input" aria-label="Search earn products" placeholder="Search asset or product" />
-          </div>
+            <Input
+              className="wallet-search-input"
+              aria-label="Search earn pools"
+              value={earnSearch}
+              onChange={(event) => setEarnSearch(event.target.value)}
+              placeholder="Token name, protocol name"
+            />
+          </label>
           <div className="earn-filter-row">
-            {["Stablecoins", "Vaults", "Staking", "DeFi"].map((filter, index) => (
-              <button className={index === 0 ? "filter-selected" : ""} key={filter}>{filter}</button>
-            ))}
-          </div>
-          <div className="asset-list earn-list">
-            {(["USDC", "ETH", "CRO", "SOL", "BTC"] as Asset[]).map((asset) => (
-              <button className="asset-row" key={asset} onClick={() => openAsset(asset)}>
-                <AssetMark asset={asset} />
-                <span className="asset-row-copy"><b>{ASSET_NAMES[asset]}</b><small>{asset} demo earn</small></span>
-                <span className="asset-row-value"><b className="positive-value">0.00% APY</b><small>Simulation only</small></span>
-                <ChevronRight className="asset-chevron" size={18} />
+            {["Stablecoins", "Vaults", "Staking", "DeFi"].map((filter) => (
+              <button
+                className={earnCategory === filter ? "filter-selected" : ""}
+                key={filter}
+                onClick={() => setEarnCategory(filter)}
+                aria-pressed={earnCategory === filter}
+              >
+                {filter}
               </button>
             ))}
+          </div>
+          <div className="earn-pools-empty" role="status">
+            <span className="earn-empty-icon"><ShieldCheck size={21} /></span>
+            <h2>{earnSearch.trim() ? "No pools found" : `No pools available in ${earnCategory}`}</h2>
+            <p>Earn products are not configured for this demo. No deposits or rewards can be made.</p>
           </div>
         </main>
       )}
@@ -2822,7 +2889,7 @@ export default function WalletApp() {
         })
       )}
 
-      {view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && (
+      {view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && (
       <footer className="bottom-dock">
         {view !== "perps" && (
           <div className="floating-search" onClick={() => setView("markets")} role="button" tabIndex={0} onKeyDown={(event) => event.key === "Enter" && setView("markets")}>

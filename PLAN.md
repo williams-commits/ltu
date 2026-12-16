@@ -201,6 +201,24 @@
   - [x] Verify lint, typecheck, all tests, production build, and diff checks.
   - Acceptance: Receive matches the screenshot, QR/address/logo stay synchronized to the selected token, Share shares or copies the demo address safely, and Receive/Swap/detail share one catalog and picker with market-only options disabled for wallet actions.
   - Final result: Receive now uses the screenshot-led full-screen QR/address/share layout, real provider-backed token logos, and a tappable QR logo to open the shared picker. Receive, Swap, and token details use the same searchable market catalog and slide-up UI; market-only items are visible but disabled for wallet actions. Share uses the native share sheet when available and copies the address as a fallback; the share text preserves the demo-address warning. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Visual validation was blocked by the browser's unauthenticated wallet setup screen; no wallet was created.
+- [x] Phase 32: Screenshot-led asset management page
+  - [x] Use a focused full-screen layout with centered title/back control, prominent search, rounded token list, clear typography, and larger visibility switches.
+  - [x] Populate the manager from the shared crypto/RWA catalog with real provider-backed logos; keep market-only rows read-only and wallet balances limited to the five supported assets.
+  - [x] Verify lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: search matches asset names/symbols; the five supported assets retain working visibility toggles and ledger quantities; market-only assets are discoverable but cannot be enabled or presented as wallet holdings.
+  - Final result: implemented the full-screen screenshot-led manager, live catalog search, provider-backed logos, supported-asset visibility toggles, and disabled market-only rows. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Visual validation requires an authenticated wallet and was not performed; no wallet was created.
+- [x] Phase 33: Screenshot-led Past Activity polish
+  - [x] Match the focused full-screen title/back header, rounded category pills, spacing, and reference empty-state hierarchy.
+  - [x] Preserve the existing ledger history and asset filters; label the all-ledger filter Spot without inventing Perps/account events.
+  - [x] Verify lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: navigation returns to Assets, Spot and asset filters continue to filter actual ledger transactions, and empty states remain accurate.
+  - Final result: implemented the focused activity layout and reference-matched empty state while retaining real ledger transaction rows and asset filters. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The first typecheck overlapped the build and hit an incomplete generated Next.js route-types file; rerunning after the build completed passed.
+- [x] Phase 34: Screenshot-led Earn preview
+  - [x] Match the focused full-screen header, earn balance hierarchy, featured banner, recommended cards, search, and category controls.
+  - [x] Replace unsupported APY/pool claims with explicit unavailable states; keep deposits and rewards disabled.
+  - [x] Verify lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: balance visibility works, category/search UI remains clear, pool data is not fabricated, and no deposit or staking action is enabled.
+  - Final result: implemented the screenshot-led full-screen Earn preview with balance masking, a branded demo banner, supported-asset recommendation cards, working search/category selection, and an explicit no-pools state. Removed the unsupported 0.00% APY display from the home-page preview. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. Visual validation requires an authenticated wallet and was not performed; no wallet was created.
 
 ## Baseline Decisions
 
@@ -216,6 +234,9 @@
 - If an authenticated wallet is already available, visually verify the Perps screen and pair sheet without creating persistent wallet state.
 - If an authenticated wallet is available, visually verify the token detail page, token selector sheet, and Explore leaderboard against the supplied screenshots.
 - If an authenticated wallet is available, visually verify Receive and the shared picker from Receive, Swap, and token details against the supplied screenshot.
+- If an authenticated wallet is available, visually verify Token management against the supplied screenshot; do not create a wallet solely for verification.
+- If an authenticated wallet is available, visually verify Past Activity against the supplied screenshot; do not create a wallet solely for verification.
+- If an authenticated wallet is available, visually verify Earn against the supplied screenshot; do not create a wallet solely for verification.
 - Revisit the unapproved Explore refinement against its screenshot.
 - Keep all six requested market categories, including Stocks, Hot & new, and Perps, aligned to the latest screenshot set.
 - Keep the Markets header free of continuous price tickers; use screenshot-style quote cards within each category.
