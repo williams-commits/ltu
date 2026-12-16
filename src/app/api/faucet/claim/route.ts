@@ -8,10 +8,14 @@ import { submitLedgerTransaction, getNextNonce } from "@/lib/ledger-engine";
 import { canonicalPayload, SignedPayload } from "@/lib/ledger";
 import { NETWORK } from "@/lib/constants";
 import { getAdminMnemonic } from "@/lib/platform";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
   if (!walletId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!consumeRateLimit(`faucet:${walletId}`, 5, 60_000)) {
+    return NextResponse.json({ error: "Too many faucet requests" }, { status: 429 });
+  }
   const body = z.object({ asset: z.enum(["ETH", "BTC", "SOL", "CRO", "USDC"]) }).safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Invalid asset" }, { status: 400 });
 

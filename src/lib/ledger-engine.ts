@@ -42,6 +42,9 @@ export async function submitLedgerTransaction(
   const amount = parseBigInt(input.payload.amountBase);
   const fee = parseBigInt(input.payload.feeBase);
   if (amount <= BigInt(0)) throw new Error("Amount must be positive");
+  if (input.payload.network !== "ult-demo-1") throw new Error("Invalid network");
+  if (input.payload.asset === "USDC" && input.payload.chain !== "ETH") throw new Error("USDC must use ETH chain");
+  if (input.payload.asset !== "USDC" && input.payload.asset !== input.payload.chain) throw new Error("Chain and asset mismatch");
   if (fee !== BigInt(0) && fee !== BigInt(FEES[input.payload.asset])) {
     throw new Error("Fee does not match the fixed in-asset fee");
   }
@@ -57,6 +60,13 @@ export async function submitLedgerTransaction(
       where: { from_asset_nonce: { from: input.payload.from, asset: input.payload.asset, nonce } },
     });
     if (nonceUsed) throw new Error("Nonce replay rejected");
+    const previous = await tx.transaction.findFirst({
+      where: { from: input.payload.from, asset: input.payload.asset },
+      orderBy: { nonce: "desc" },
+      select: { nonce: true },
+    });
+    const expectedNonce = (previous?.nonce ?? 0) + 1;
+    if (nonce !== expectedNonce) throw new Error(`Nonce mismatch: expected ${expectedNonce}`);
 
     let senderWalletId = input.payload.from;
     let recipientWalletId = input.payload.to;
@@ -145,6 +155,13 @@ export async function submitLedgerTransaction(
         { txId: transaction.id, accountId: feeCollector.id, amountBase: fee.toString(), asset: input.payload.asset },
       ],
     });
+
+    const journalRows = await tx.journalEntry.findMany({
+      where: { txId: transaction.id, asset: input.payload.asset },
+      select: { amountBase: true },
+    });
+    const journalSum = journalRows.reduce((sum, entry) => sum + BigInt(entry.amountBase), BigInt(0));
+    if (journalSum !== BigInt(0)) throw new Error("Journal is not balanced");
 
     return { simHash: hash, nonce };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

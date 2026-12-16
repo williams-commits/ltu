@@ -18,9 +18,14 @@ export async function GET() {
     });
     const minted = genesis.flatMap((tx) => tx.entries)
       .filter((entry) => entry.asset === asset)
-      .reduce((sum, entry) => sum + BigInt(entry.amountBase), BigInt(0));
+      .reduce((sum, entry) => {
+        const amount = BigInt(entry.amountBase);
+        return amount > BigInt(0) ? sum + amount : sum;
+      }, BigInt(0));
     const supply = BigInt("1000000") * BigInt(10) ** BigInt(ASSET_DECIMALS[asset]);
-    const ok = minted === supply;
+    const allEntries = await prisma.journalEntry.findMany({ where: { asset }, select: { amountBase: true } });
+    const journalSum = allEntries.reduce((sum, entry) => sum + BigInt(entry.amountBase), BigInt(0));
+    const ok = minted === supply && journalSum === BigInt(0);
     if (!ok) pass = false;
     results.push({ asset, minted: minted.toString(), supply: supply.toString(), ok });
   }

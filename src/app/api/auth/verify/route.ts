@@ -43,8 +43,13 @@ export async function POST(request: NextRequest) {
   if (recovered.toLowerCase() !== challenge.address.toLowerCase()) {
     return NextResponse.json({ error: "Signer mismatch" }, { status: 401 });
   }
-
-  await prisma.challenge.update({ where: { nonce: challenge.nonce }, data: { used: true } });
+  const consumed = await prisma.challenge.updateMany({
+    where: { nonce: challenge.nonce, used: false, expiresAt: { gt: new Date() } },
+    data: { used: true },
+  });
+  if (consumed.count !== 1) {
+    return NextResponse.json({ error: "Challenge expired or replayed" }, { status: 401 });
+  }
   const ethAddress = body.data.wallets?.ETH ?? challenge.address;
   const walletId = createHash("sha256").update(`ult-demo-1:${ethAddress.toLowerCase()}`).digest("hex");
 

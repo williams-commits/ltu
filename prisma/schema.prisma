@@ -28,6 +28,7 @@ enum Asset {
 }
 
 enum AccountKind {
+  GENESIS_SUPPLY
   USER
   FAUCET_TREASURY
   ADMIN_TREASURY

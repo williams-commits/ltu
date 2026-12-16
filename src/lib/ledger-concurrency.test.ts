@@ -14,10 +14,11 @@ describe("ledger concurrency", () => {
       update:{ walletId },
       create:{ walletId, chain:"ETH", address:"test-concurrency-address", derivationPath:"m/44'/60'/0'/0/0" },
     });
-    const nonce = (await prisma.transaction.findFirst({ where:{ from:"FAUCET_TREASURY", asset:"ETH" }, orderBy:{ nonce:"desc" } }))?.nonce ?? 0;
+    const previous = await prisma.transaction.findFirst({ where:{ from:"FAUCET_TREASURY", asset:"ETH" }, orderBy:{ nonce:"desc" } });
+    const nonce = (previous?.nonce ?? 0) + 1;
     const payload: SignedPayload = {
       network:"ult-demo-1", chain:"ETH", from:"FAUCET_TREASURY", to:"test-concurrency-address",
-      asset:"ETH", amountBase:"12345", feeBase:"0", nonce:nonce + 100000, ts:new Date().toISOString(),
+      asset:"ETH", amountBase:"12345", feeBase:"0", nonce, ts:new Date().toISOString(),
     };
     const sends = Array.from({ length:20 }, () => submitLedgerTransaction(prisma, {
       payload,

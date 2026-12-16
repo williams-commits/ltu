@@ -56,6 +56,8 @@ async function main() {
       await prisma.account.create({ data: { kind: "FAUCET_TREASURY", asset } });
     const adminTreasury = await prisma.account.findFirst({ where: { kind: "ADMIN_TREASURY", asset } }) ??
       await prisma.account.create({ data: { kind: "ADMIN_TREASURY", asset } });
+    const genesis = await prisma.account.findFirst({ where: { kind: "GENESIS_SUPPLY", asset } }) ??
+      await prisma.account.create({ data: { kind: "GENESIS_SUPPLY", asset } });
     const feeCollector = await prisma.account.findFirst({ where: { kind: "FEE_COLLECTOR", asset } });
     if (!feeCollector) await prisma.account.create({ data: { kind: "FEE_COLLECTOR", asset } });
 
@@ -84,10 +86,21 @@ async function main() {
       });
       await prisma.journalEntry.createMany({
         data: [
+          { txId: tx.id, accountId: genesis.id, amountBase: `-${(BigInt(faucetSupply) + BigInt(adminSupply)).toString()}`, asset },
           { txId: tx.id, accountId: faucet.id, amountBase: faucetSupply, asset },
           { txId: tx.id, accountId: adminTreasury.id, amountBase: adminSupply, asset },
         ],
       });
+    } else {
+      const genesisEntry = await prisma.journalEntry.findFirst({
+        where: { txId: existing.id, accountId: genesis.id, asset },
+      });
+      if (!genesisEntry) {
+        const total = (BigInt(faucetSupply) + BigInt(adminSupply)).toString();
+        await prisma.journalEntry.create({
+          data: { txId: existing.id, accountId: genesis.id, amountBase: `-${total}`, asset },
+        });
+      }
     }
   }
 }

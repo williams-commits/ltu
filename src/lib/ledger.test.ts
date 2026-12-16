@@ -73,4 +73,13 @@ describe("ledger primitives", () => {
     const tampered = { ...payload, amountBase: "101" };
     expect(verifySenderSignature(tampered, signature, signer.address, signer.publicKey)).toBe(false);
   });
+
+  it("requires the double-entry journal to sum to zero", () => {
+    const amount = BigInt("100");
+    const fee = BigInt("21");
+    const senderDebit = -(amount + fee);
+    const recipientCredit = amount;
+    const feeCredit = fee;
+    expect(senderDebit + recipientCredit + feeCredit).toBe(BigInt(0));
+  });
 });

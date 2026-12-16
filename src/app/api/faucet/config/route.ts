@@ -3,6 +3,13 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSessionWallet } from "@/lib/session";
 
+export async function GET() {
+  const walletId = await getSessionWallet();
+  const actor = walletId ? await prisma.user.findUnique({ where: { walletId } }) : null;
+  if (actor?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  return NextResponse.json({ config: await prisma.faucetConfig.findMany({ orderBy: { asset: "asc" } }) });
+}
+
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
   const actor = walletId ? await prisma.user.findUnique({ where: { walletId } }) : null;

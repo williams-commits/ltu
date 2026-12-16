@@ -47,6 +47,7 @@ export function verifySenderSignature(
   publicKey?: string | null,
 ): boolean {
   const message = canonicalPayload(payload);
+  if (payload.network !== NETWORK) return false;
   try {
     if (payload.chain === "ETH" || payload.chain === "CRO") {
       return verifyMessage(message, signature).toLowerCase() === senderAddress.toLowerCase();
