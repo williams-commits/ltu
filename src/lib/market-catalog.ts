@@ -1,4 +1,5 @@
-export type MarketCategory = "crypto" | "rwa";
+export type MarketCategory = "crypto" | "rwa" | "stocks" | "commodities";
+export type MarketProvider = "coingecko" | "yahoo-finance";
 
 export type MarketAssetDefinition = {
   id: string;
@@ -6,23 +7,72 @@ export type MarketAssetDefinition = {
   name: string;
   category: MarketCategory;
   walletSupported: boolean;
+  provider: MarketProvider;
+  providerSymbol?: string;
+  quoteCurrency?: string;
+  filters?: readonly string[];
 };
 
 export const MARKET_ASSET_CATALOG: readonly MarketAssetDefinition[] = [
-  { id: "bitcoin", symbol: "BTC", name: "Bitcoin", category: "crypto", walletSupported: true },
-  { id: "ethereum", symbol: "ETH", name: "Ethereum", category: "crypto", walletSupported: true },
-  { id: "usd-coin", symbol: "USDC", name: "USD Coin", category: "crypto", walletSupported: true },
-  { id: "crypto-com-chain", symbol: "CRO", name: "Cronos", category: "crypto", walletSupported: true },
-  { id: "solana", symbol: "SOL", name: "Solana", category: "crypto", walletSupported: true },
-  { id: "cardano", symbol: "ADA", name: "Cardano", category: "crypto", walletSupported: false },
-  { id: "chainlink", symbol: "LINK", name: "Chainlink", category: "crypto", walletSupported: false },
-  { id: "litecoin", symbol: "LTC", name: "Litecoin", category: "crypto", walletSupported: false },
-  { id: "ripple", symbol: "XRP", name: "XRP", category: "crypto", walletSupported: false },
-  { id: "dogecoin", symbol: "DOGE", name: "Dogecoin", category: "crypto", walletSupported: false },
-  { id: "pax-gold", symbol: "PAXG", name: "PAX Gold", category: "rwa", walletSupported: false },
-  { id: "tether-gold", symbol: "XAUT", name: "Tether Gold", category: "rwa", walletSupported: false },
-  { id: "ondo-finance", symbol: "ONDO", name: "Ondo", category: "rwa", walletSupported: false },
+  { id: "bitcoin", symbol: "BTC", name: "Bitcoin", category: "crypto", walletSupported: true, provider: "coingecko", filters: ["hot"] },
+  { id: "ethereum", symbol: "ETH", name: "Ethereum", category: "crypto", walletSupported: true, provider: "coingecko" },
+  { id: "usd-coin", symbol: "USDC", name: "USD Coin", category: "crypto", walletSupported: true, provider: "coingecko" },
+  { id: "crypto-com-chain", symbol: "CRO", name: "Cronos", category: "crypto", walletSupported: true, provider: "coingecko", filters: ["cronos"] },
+  { id: "solana", symbol: "SOL", name: "Solana", category: "crypto", walletSupported: true, provider: "coingecko" },
+  { id: "cardano", symbol: "ADA", name: "Cardano", category: "crypto", walletSupported: false, provider: "coingecko" },
+  { id: "chainlink", symbol: "LINK", name: "Chainlink", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi"] },
+  { id: "uniswap", symbol: "UNI", name: "Uniswap", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi"] },
+  { id: "litecoin", symbol: "LTC", name: "Litecoin", category: "crypto", walletSupported: false, provider: "coingecko" },
+  { id: "ripple", symbol: "XRP", name: "XRP", category: "crypto", walletSupported: false, provider: "coingecko" },
+  { id: "dogecoin", symbol: "DOGE", name: "Dogecoin", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["memecoins", "hot"] },
+  { id: "pump-fun", symbol: "PUMP", name: "Pump.fun", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["memecoins", "hot"] },
+  { id: "sui", symbol: "SUI", name: "Sui", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi", "hot"] },
+  { id: "world-liberty-financial", symbol: "WLFI", name: "World Liberty Financial", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi", "hot"] },
+  { id: "zcash", symbol: "ZEC", name: "Zcash", category: "crypto", walletSupported: false, provider: "coingecko" },
+  { id: "fulcrom-finance", symbol: "FUL", name: "Fulcrom", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi"] },
+  { id: "pax-gold", symbol: "PAXG", name: "PAX Gold", category: "rwa", walletSupported: false, provider: "coingecko", filters: ["gold-silver", "precious-metals"] },
+  { id: "tether-gold", symbol: "XAUT", name: "Tether Gold", category: "rwa", walletSupported: false, provider: "coingecko", filters: ["gold-silver", "precious-metals"] },
+  { id: "ondo-finance", symbol: "ONDO", name: "Ondo", category: "rwa", walletSupported: false, provider: "coingecko", filters: ["defi", "hot"] },
 ];
+
+export const STOCK_ASSET_CATALOG: readonly MarketAssetDefinition[] = [
+  { id: "stock-sndk", symbol: "SNDK", name: "Sandisk", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "SNDK", filters: ["ai-tech", "stock-economy", "hot"] },
+  { id: "stock-nvda", symbol: "NVDA", name: "NVIDIA", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "NVDA", filters: ["ai-tech", "big-brands", "hot"] },
+  { id: "stock-dram", symbol: "DRAM", name: "Roundhill Memory ETF", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "DRAM", filters: ["ai-tech", "stock-economy"] },
+  { id: "stock-sk-hynix", symbol: "SKHX", name: "SK Hynix", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "000660.KS", quoteCurrency: "KRW", filters: ["ai-tech", "stock-economy", "hot"] },
+  { id: "stock-samsung", symbol: "SMSN", name: "Samsung Electronics", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "005930.KS", quoteCurrency: "KRW", filters: ["ai-tech", "big-brands"] },
+  { id: "stock-mstr", symbol: "MSTR", name: "Strategy (MicroStrategy)", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "MSTR", filters: ["ai-tech", "stock-economy", "hot"] },
+  { id: "stock-amzn", symbol: "AMZN", name: "Amazon", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "AMZN", filters: ["big-brands", "stock-economy", "hot"] },
+  { id: "stock-msft", symbol: "MSFT", name: "Microsoft", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "MSFT", filters: ["ai-tech", "big-brands"] },
+  { id: "stock-intc", symbol: "INTC", name: "Intel", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "INTC", filters: ["ai-tech", "stock-economy"] },
+  { id: "stock-amd", symbol: "AMD", name: "AMD", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "AMD", filters: ["ai-tech", "gaming"] },
+  { id: "stock-coin", symbol: "COIN", name: "Coinbase", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "COIN", filters: ["big-brands", "stock-economy", "hot"] },
+  { id: "stock-aapl", symbol: "AAPL", name: "Apple", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "AAPL", filters: ["big-brands"] },
+  { id: "stock-googl", symbol: "GOOGL", name: "Alphabet", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "GOOGL", filters: ["ai-tech", "big-brands"] },
+  { id: "stock-tsla", symbol: "TSLA", name: "Tesla", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "TSLA", filters: ["ai-tech", "big-brands", "gaming"] },
+  { id: "stock-sp500", symbol: "SP500", name: "S&P 500 Index", category: "stocks", walletSupported: false, provider: "yahoo-finance", providerSymbol: "^GSPC", filters: ["stock-economy"] },
+] as const;
+
+export const COMMODITY_ASSET_CATALOG: readonly MarketAssetDefinition[] = [
+  { id: "commodity-platinum", symbol: "PLATINUM", name: "Platinum", category: "commodities", walletSupported: false, provider: "yahoo-finance", providerSymbol: "PL=F", filters: ["precious-metals"] },
+  { id: "commodity-natural-gas", symbol: "NATGAS", name: "Natural Gas", category: "commodities", walletSupported: false, provider: "yahoo-finance", providerSymbol: "NG=F", filters: ["energy"] },
+  { id: "commodity-brent", symbol: "BRENTOIL", name: "Brent Crude Oil", category: "commodities", walletSupported: false, provider: "yahoo-finance", providerSymbol: "BZ=F", filters: ["oil", "energy"] },
+  { id: "commodity-wti", symbol: "WTIOIL", name: "WTI Crude Oil", category: "commodities", walletSupported: false, provider: "yahoo-finance", providerSymbol: "CL=F", filters: ["oil", "energy"] },
+  { id: "commodity-copper", symbol: "COPPER", name: "Copper", category: "commodities", walletSupported: false, provider: "yahoo-finance", providerSymbol: "HG=F", filters: ["precious-metals"] },
+  { id: "commodity-gold", symbol: "GOLD", name: "Gold", category: "commodities", walletSupported: false, provider: "yahoo-finance", providerSymbol: "GC=F", filters: ["gold-silver", "precious-metals"] },
+  { id: "commodity-palladium", symbol: "PALLADIUM", name: "Palladium", category: "commodities", walletSupported: false, provider: "yahoo-finance", providerSymbol: "PA=F", filters: ["precious-metals"] },
+  { id: "commodity-silver", symbol: "SILVER", name: "Silver", category: "commodities", walletSupported: false, provider: "yahoo-finance", providerSymbol: "SI=F", filters: ["gold-silver", "precious-metals"] },
+] as const;
+
+export const EXTERNAL_MARKET_ASSET_CATALOG = [
+  ...STOCK_ASSET_CATALOG,
+  ...COMMODITY_ASSET_CATALOG,
+] as const;
+
+export const ALL_MARKET_ASSET_CATALOG = [
+  ...MARKET_ASSET_CATALOG,
+  ...EXTERNAL_MARKET_ASSET_CATALOG,
+] as const;
 
 export type MarketAssetQuote = MarketAssetDefinition & {
   priceUsd: number | null;
@@ -60,11 +110,21 @@ export const CURRENCY_PAIR_CATALOG = [
 
 export type CurrencyPairQuote = (typeof CURRENCY_PAIR_CATALOG)[number] & {
   rate: number | null;
+  changePct: number | null;
   date: string | null;
 };
 
 export function emptyMarketAssets(): MarketAssetQuote[] {
-  return MARKET_ASSET_CATALOG.map((asset) => ({
+  return ALL_MARKET_ASSET_CATALOG.map((asset) => ({
+    ...asset,
+    priceUsd: null,
+    change24h: null,
+    logoUrl: null,
+  }));
+}
+
+export function emptyExternalMarketAssets(): MarketAssetQuote[] {
+  return EXTERNAL_MARKET_ASSET_CATALOG.map((asset) => ({
     ...asset,
     priceUsd: null,
     change24h: null,
@@ -73,5 +133,5 @@ export function emptyMarketAssets(): MarketAssetQuote[] {
 }
 
 export function emptyCurrencyPairs(): CurrencyPairQuote[] {
-  return CURRENCY_PAIR_CATALOG.map((pair) => ({ ...pair, rate: null, date: null }));
+  return CURRENCY_PAIR_CATALOG.map((pair) => ({ ...pair, rate: null, changePct: null, date: null }));
 }

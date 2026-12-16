@@ -151,6 +151,21 @@
   - [x] Style the complete FX pair list as a structured, enterprise-oriented rate table.
   - Acceptance: no price ticker is visible; FX presents featured pair cards and an accurate, searchable 25-pair reference list with flags, without inventing daily percentage changes.
   - Final result: removed the continuous ticker; FX now has screenshot-inspired featured pair cards and an enterprise-style reference-rate list. Lint, typecheck, all 38 tests, production build, and `git diff --check` pass. The shared browser session had expired to the wallet unlock screen, so no fresh authenticated visual check was possible.
+- [x] Phase 25: Screenshot-led full Markets categories
+  - [x] Restore Stocks and add Hot & new and Perps market categories shown in the latest references.
+  - [x] Add real USD quotes and provider-derived daily changes for the stock and commodity references.
+  - [x] Add the screenshot's category-specific filter chips, trending cards, and compact rows.
+  - [x] Add prior-business-day percentage changes for FX reference pairs and show them in cards and rows.
+  - Acceptance: all six screenshot categories are present; stock/commodity values come from Yahoo Finance and FX data from Frankfurter; rows/cards render without horizontal page overflow; unsupported assets remain read-only and Perps execution stays disabled.
+  - Final result: all six categories, filters, trending cards, and compact asset rows are implemented. The live provider route returned 23/23 stock and commodity quotes, including KRW-to-USD conversion for SK Hynix and Samsung; crypto API returned 41 catalog entries with live CoinGecko logo/quote data where available; FX returned 25/25 dated rates and daily changes. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The wallet page was locked in the available browser, so no new authenticated pixel-level browser check was made.
+- [x] Phase 26: Screenshot-led Perps screen and pair selector
+  - [x] Separate Perps from BTC wallet asset details and route the Perps tab to its own screen.
+  - [x] Add quote-backed selected pair data and an illustrative chart disclosure.
+  - [x] Add responsive trading-preview controls without enabling orders or positions.
+  - [x] Add an accessible native slide-up pair picker with search and current quote rows.
+  - [x] Verify lint, typecheck, all tests, production build, and diff checks.
+  - Acceptance: the dedicated Perps screen and picker follow the supplied screenshots; pair selection and presentation controls work; no order can execute or alter balances; every displayed quote is provider-backed and the chart is explicitly labeled illustrative.
+  - Final result: implemented the isolated Perps screen, quote-backed pair rows, searchable native slide-up picker, presentation controls, disabled order actions, and explicit illustrative-chart disclosure. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The source screenshots were reviewed, but browser visual verification is deferred because the available browser is at the wallet creation screen and no persistent wallet was created.
 
 ## Baseline Decisions
 
@@ -161,8 +176,9 @@
 
 ## NEXT STEPS
 
+- If an authenticated wallet is already available, visually verify the Perps screen and pair sheet without creating persistent wallet state.
 - Revisit the unapproved Explore refinement against its screenshot.
-- Keep Stocks out of Markets per the latest request; do not add stock listings.
-- Keep the Markets header free of continuous price tickers; use the featured FX carousel for the requested horizontal cards.
+- Keep all six requested market categories, including Stocks, Hot & new, and Perps, aligned to the latest screenshot set.
+- Keep the Markets header free of continuous price tickers; use screenshot-style quote cards within each category.
 - Start `npm run worker` in a separate terminal when you want new simulated blocks to appear in the explorer.
 - Support is an internal admin-operated chat; no external support provider or email delivery is configured.

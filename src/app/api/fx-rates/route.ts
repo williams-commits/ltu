@@ -5,36 +5,47 @@ import {
   type CurrencyPairQuote,
 } from "@/lib/market-catalog";
 
-type ProviderRate = { rate: number; date: string | null };
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function readProviderRates(value: unknown): CurrencyPairQuote[] | null {
   if (!Array.isArray(value)) return null;
-  const rates = new Map<string, ProviderRate>();
+  const ratesByDate = new Map<string, Map<string, number>>();
   for (const item of value) {
-    if (!isRecord(item) || typeof item.quote !== "string") continue;
+    if (!isRecord(item) || typeof item.quote !== "string" || typeof item.date !== "string") continue;
     const rate = item.rate;
     if (item.base?.toString().toUpperCase() !== "USD" || typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) {
       continue;
     }
-    rates.set(item.quote.toUpperCase(), {
-      rate,
-      date: typeof item.date === "string" ? item.date : null,
-    });
+    const dailyRates = ratesByDate.get(item.date) ?? new Map<string, number>();
+    dailyRates.set(item.quote.toUpperCase(), rate);
+    ratesByDate.set(item.date, dailyRates);
   }
-  rates.set("USD", { rate: 1, date: null });
+  const dates = [...ratesByDate.keys()].sort();
+  const currentDate = dates.at(-1);
+  const previousDate = dates.at(-2);
+  const currentRates = currentDate ? ratesByDate.get(currentDate) : undefined;
+  const previousRates = previousDate ? ratesByDate.get(previousDate) : undefined;
+  if (!currentDate || !currentRates) return null;
 
   const pairs = CURRENCY_PAIR_CATALOG.map((pair) => {
-    const baseRate = rates.get(pair.base);
-    const quoteRate = rates.get(pair.quote);
-    if (!baseRate || !quoteRate) return { ...pair, rate: null, date: null };
+    const currentBaseRate = pair.base === "USD" ? 1 : currentRates.get(pair.base);
+    const currentQuoteRate = pair.quote === "USD" ? 1 : currentRates.get(pair.quote);
+    if (!currentBaseRate || !currentQuoteRate) {
+      return { ...pair, rate: null, changePct: null, date: currentDate };
+    }
+    const rate = currentQuoteRate / currentBaseRate;
+    const previousBaseRate = pair.base === "USD" ? 1 : previousRates?.get(pair.base);
+    const previousQuoteRate = pair.quote === "USD" ? 1 : previousRates?.get(pair.quote);
+    const previousRate = previousBaseRate && previousQuoteRate
+      ? previousQuoteRate / previousBaseRate
+      : null;
     return {
       ...pair,
-      rate: quoteRate.rate / baseRate.rate,
-      date: quoteRate.date ?? baseRate.date,
+      rate,
+      changePct: previousRate ? ((rate - previousRate) / previousRate) * 100 : null,
+      date: currentDate,
     };
   });
   return pairs.some((pair) => pair.rate !== null) ? pairs : null;
@@ -43,6 +54,9 @@ function readProviderRates(value: unknown): CurrencyPairQuote[] | null {
 export async function GET() {
   const url = new URL("https://api.frankfurter.dev/v2/rates");
   url.searchParams.set("base", "USD");
+  const today = new Date();
+  url.searchParams.set("to", today.toISOString().slice(0, 10));
+  url.searchParams.set("from", new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
   const quoteCurrencies = [...new Set(
     CURRENCY_PAIR_CATALOG.flatMap(({ base, quote }) => [base, quote]).filter((currency) => currency !== "USD"),
   )];

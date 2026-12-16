@@ -30,17 +30,37 @@ export function AssetLogo({
   const logos = useContext(AssetLogoUrls);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const logoUrl = logos.get(symbol);
-  const fallback = symbol === "BTC"
-    ? "₿"
-    : symbol === "ETH"
-      ? "◆"
-      : symbol === "USDC"
-        ? "$"
-        : symbol === "SOL"
-          ? "S"
-          : symbol === "CRO"
-            ? "C"
-            : symbol.slice(0, 1);
+  const fallbacks: Record<string, string> = {
+    BTC: "₿",
+    ETH: "◆",
+    USDC: "$",
+    SOL: "S",
+    CRO: "C",
+    SNDK: "S",
+    NVDA: "N",
+    DRAM: "R",
+    SKHX: "SK",
+    SMSN: "S",
+    MSTR: "₿",
+    AMZN: "a",
+    MSFT: "⊞",
+    INTC: "i",
+    AMD: "A",
+    COIN: "C",
+    AAPL: "●",
+    GOOGL: "G",
+    TSLA: "T",
+    SP500: "S&P",
+    PLATINUM: "Pt",
+    NATGAS: "N",
+    BRENTOIL: "●",
+    WTIOIL: "●",
+    COPPER: "Cu",
+    GOLD: "Au",
+    SILVER: "Ag",
+    PALLADIUM: "Pd",
+  };
+  const fallback = fallbacks[symbol] ?? symbol.slice(0, 1);
 
   return (
     <span className={`asset-mark asset-mark-${symbol.toLowerCase()} asset-mark-${size}`} aria-hidden="true">

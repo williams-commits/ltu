@@ -39,7 +39,8 @@ The supplied Explore screenshot is the authoritative color and surface reference
 - Asset row: circular token color mark, name/symbol left, amount and USD value right.
 - App shell: mobile-first wallet in a 430 px phone-width frame, centered on desktop, with its bottom navigation centered to the same frame.
 - Explore follows the supplied hierarchy: For you and total value, horizontally browsable top movers, Hot & new asset pills, paired gainers/least-movers cards, and a floating search above four primary tabs with a separate Assets action. Market figures come from the supported-asset APIs; unavailable changes are never invented.
-- Crypto/RWA rows and trending cards open provider-backed detail views; only the five ledger assets expose wallet actions. Foreign Exchange leads with a swipeable carousel of featured pair cards, followed by a structured reference-rate list with overlapping country/region flags. Do not add a continuously scrolling price ticker.
+- Markets follows the supplied category order: Stocks, Crypto, Commodities, Foreign Exchange, Hot & new, and Perps. Each category uses a Trending heading, horizontally browsable blue/magenta quote cards, text filter chips, and compact asset rows. Foreign Exchange features EUR/USD and other major pairs in the same quote-card treatment, with country flags, daily provider-derived change, and a searchable rate list. Never add a continuous ticker.
+- Stock and commodity quotes use the market-instruments provider route and display only when a valid USD quote is available; crypto/RWA quotes use CoinGecko and FX reference rates use Frankfurter. All market-only details remain read-only; only the five ledger assets have wallet balances and transfer actions. Perps has a dedicated BTC-USD trading-preview layout and searchable slide-up pair picker; the chart path is explicitly illustrative while displayed marks and pair quotes use current provider data. Direction, timeframe, order type, and amount controls are presentation-only; execution and positions stay disabled, and Top up routes to Support without changing balances.
 - Send flow: title header, balance, large amount field, numeric keypad, fees and clear/max utilities.
 - Navigation tabs follow the screenshot's floating capsule treatment; only demo-safe routes are exposed.
 
@@ -56,15 +57,14 @@ The supplied Explore screenshot is the authoritative color and surface reference
 Use restrained 160–220 ms opacity/transform transitions; no spring-heavy or decorative animation.
 
 ## Imagery
-Token marks use validated CoinGecko logo URLs with CSS symbol fallbacks. Currency pairs use overlapping emoji country/region flags, provider-backed rates, and calm institutional card/table styling; avoid product photography and logos copied from screenshots.
+Token marks use validated CoinGecko logo URLs with styled symbol fallbacks. Currency pairs use overlapping emoji country/region flags and provider-backed rates; follow the supplied bright blue/magenta quote-card treatment and compact dark asset rows.
 
 ## Do / Don't
 - Do preserve the near-black monochrome canvas and cyan primary actions.
 - Do make balances, asset names, and action hierarchies prominent.
 - Do keep mobile layouts close to the provided 768 px-wide screenshots while centering the same phone-width frame on desktop.
 - Do label the app as a simulation and explain no real funds are used.
-- Don't include Google login, external bank links, trading, perps, swaps, staking, or RPC/network selectors.
-- Don't show stock listings in Markets.
+- Don't include Google login, external bank links, enabled trading/perps execution, swaps, staking, or RPC/network selectors.
 - Don't imply market-only listings are wallet-supported; only ETH, BTC, SOL, CRO, and USDC have ledger balances and transfer flows.
 - Don't use blue accent from the provisional prototype.
 - Don't make secondary content brighter than primary balance/action content.

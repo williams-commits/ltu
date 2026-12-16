@@ -10,6 +10,7 @@ import {
   ChartCandlestick,
   ChartNoAxesCombined,
   Check,
+  ChevronDown,
   ChevronRight,
   CircleHelp,
   Clock3,
@@ -19,6 +20,7 @@ import {
   Fingerprint,
   Headphones,
   LockKeyhole,
+  Plus,
   QrCode,
   ScanLine,
   Search,
@@ -73,12 +75,30 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type Asset = keyof typeof ASSET_DECIMALS;
-type MarketTab = "crypto" | "commodities" | "fx";
-type MarketFilter = "all" | "wallet" | "market-only" | "rwa" | "paxg" | "xaut" | "usd-base" | "usd-quote";
+type MarketTab = "stocks" | "crypto" | "commodities" | "fx" | "hot" | "perps";
+type MarketFilter =
+  | "all"
+  | "ai-tech"
+  | "big-brands"
+  | "stock-economy"
+  | "gaming"
+  | "cronos"
+  | "memecoins"
+  | "defi"
+  | "gold-silver"
+  | "oil"
+  | "energy"
+  | "precious-metals"
+  | "majors"
+  | "crosses"
+  | "stocks"
+  | "crypto"
+  | "commodities";
 type View =
   | "home"
   | "markets"
   | "market-asset"
+  | "perps"
   | "wallet"
   | "token-management"
   | "activity"
@@ -128,6 +148,17 @@ type SupportConversationRow = {
   _count?: { messages: number };
 };
 const ASSETS: Asset[] = ["BTC", "ETH", "USDC", "CRO", "SOL"];
+const PERPS_PAIR_OPTIONS = [
+  { symbol: "BTC", leverage: "100x" },
+  { symbol: "ETH", leverage: "50x" },
+  { symbol: "SOL", leverage: "20x" },
+  { symbol: "XRP", leverage: "10x" },
+  { symbol: "LINK", leverage: "10x" },
+  { symbol: "DOGE", leverage: "10x" },
+  { symbol: "SUI", leverage: "10x" },
+  { symbol: "UNI", leverage: "10x" },
+] as const;
+const MAJOR_FX_PAIRS = new Set(["EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD"]);
 const ASSET_NAMES: Record<Asset, string> = {
   BTC: "Bitcoin",
   ETH: "Ethereum",
@@ -188,6 +219,22 @@ function formatUsd(value: number): string {
     currency: "USD",
     minimumFractionDigits: 2,
     maximumFractionDigits: Math.abs(value) < 1 ? 6 : 2,
+  }).format(value);
+}
+
+function formatPerpsChange(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "Change unavailable";
+  const roundedValue = Number(value.toFixed(2));
+  return `${roundedValue > 0 ? "+" : ""}${roundedValue.toFixed(2)}%`;
+}
+
+function formatPerpsPrice(value: number): string {
+  if (!Number.isFinite(value)) return "—";
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: value >= 10 ? 2 : 4,
   }).format(value);
 }
 
@@ -279,6 +326,16 @@ export default function WalletApp() {
   const [marketFilter, setMarketFilter] = useState<MarketFilter>("all");
   const [selectedMarketSymbol, setSelectedMarketSymbol] = useState<string | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<Asset>("ETH");
+  const [perpsPairSymbol, setPerpsPairSymbol] = useState("BTC");
+  const [perpsPairPickerOpen, setPerpsPairPickerOpen] = useState(false);
+  const [perpsPairSearch, setPerpsPairSearch] = useState("");
+  const [perpsTimeframe, setPerpsTimeframe] = useState("5M");
+  const [perpsChartFilled, setPerpsChartFilled] = useState(true);
+  const [perpsSide, setPerpsSide] = useState<"long" | "short">("long");
+  const [perpsOrderType, setPerpsOrderType] = useState<"market" | "limit">("market");
+  const [perpsAmount, setPerpsAmount] = useState("");
+  const [perpsPreviewExpanded, setPerpsPreviewExpanded] = useState(false);
+  const perpsPairDialogRef = useRef<HTMLDialogElement>(null);
   const [selectedAssetSearch, setSelectedAssetSearch] = useState("");
   const [marketSearchOpen, setMarketSearchOpen] = useState(false);
   const [tokenSearch, setTokenSearch] = useState("");
@@ -318,9 +375,7 @@ export default function WalletApp() {
         ? "24h · CoinGecko cache"
         : "24h · stale cache"
     : "24h change unavailable";
-  const currencySourceLabel = currencyPairSource === "frankfurter"
-    ? "Frankfurter · reference rates"
-    : "Reference rates unavailable";
+  const currencyRateDate = currencyPairs.find((pair) => pair.date)?.date;
   const marketOrder = useMemo(
     () => [...ASSETS].sort((left, right) => {
       const leftChange = priceChanges[left];
@@ -356,9 +411,10 @@ export default function WalletApp() {
   );
 
   const refreshWallet = useCallback(async () => {
-    const [walletResponse, priceResponse] = await Promise.all([
+    const [walletResponse, priceResponse, instrumentResponse] = await Promise.all([
       fetch("/api/wallet/balances", { cache: "no-store" }),
       fetch("/api/prices", { cache: "no-store" }),
+      fetch("/api/market-instruments", { cache: "no-store" }),
     ]);
     if (walletResponse.ok) {
       const data = await walletResponse.json();
@@ -366,13 +422,24 @@ export default function WalletApp() {
       setWallets(data.wallets);
       setTransactions(data.transactions);
     }
+    let updatedMarketAssets = emptyMarketAssets();
     if (priceResponse.ok) {
       const data = await priceResponse.json();
       setPrices(data.prices);
       setPriceChanges(data.changes24h ?? NO_PRICE_CHANGES);
       setPriceSource(data.source);
-      setMarketAssets(data.marketAssets ?? emptyMarketAssets());
+      updatedMarketAssets = data.marketAssets ?? emptyMarketAssets();
     }
+    if (instrumentResponse.ok) {
+      const data = await instrumentResponse.json();
+      const instrumentsBySymbol = new Map<string, MarketAssetQuote>(
+        data.assets.map((asset: MarketAssetQuote) => [asset.symbol, asset]),
+      );
+      updatedMarketAssets = updatedMarketAssets.map((asset) =>
+        instrumentsBySymbol.get(asset.symbol) ?? asset,
+      );
+    }
+    setMarketAssets(updatedMarketAssets);
   }, []);
 
   useEffect(() => {
@@ -394,6 +461,13 @@ export default function WalletApp() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    const dialog = perpsPairDialogRef.current;
+    if (!dialog) return;
+    if (perpsPairPickerOpen && !dialog.open) dialog.showModal();
+    else if (!perpsPairPickerOpen && dialog.open) dialog.close();
+  }, [perpsPairPickerOpen]);
 
   const lockWallet = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -915,6 +989,7 @@ export default function WalletApp() {
     setMessage("");
     if (view === "send-review") setView("send-amount");
     else if (view === "send-amount") setView("send-address");
+    else if (view === "perps") setView("home");
     else if (view === "send-address" || view === "receive" || view === "asset") setView("home");
     else if (view === "activity") setView("wallet");
     else if (view === "earn" || view === "support") setView("home");
@@ -925,8 +1000,7 @@ export default function WalletApp() {
   function navigateTab(id: NavigationTab["id"]) {
     setMessage("");
     if (id === "asset") {
-      setSelectedAsset("BTC");
-      setView("asset");
+      setView("perps");
     } else if (id === "send-address") {
       beginSend("ETH");
     } else {
@@ -935,60 +1009,89 @@ export default function WalletApp() {
   }
 
   const marketSearch = selectedAssetSearch.trim().toLowerCase();
-  const marketAssetsForCategory = marketCategory === "commodities"
-    ? marketAssets.filter((asset) => asset.symbol === "PAXG" || asset.symbol === "XAUT")
-    : marketCategory === "crypto"
-      ? marketAssets.filter((asset) => asset.category === "crypto" || asset.category === "rwa")
-      : [];
+  const marketAssetsForCategory = marketAssets.filter((asset) => {
+    if (marketCategory === "stocks") return asset.category === "stocks";
+    if (marketCategory === "crypto") return asset.category === "crypto" || asset.symbol === "ONDO";
+    if (marketCategory === "commodities") return asset.category === "commodities" || asset.category === "rwa";
+    if (marketCategory === "hot") return asset.filters?.includes("hot") ?? false;
+    if (marketCategory === "perps") return true;
+    return false;
+  });
   const displayedMarketAssets = marketAssetsForCategory.filter((asset) => {
     const matchesSearch = `${asset.symbol} ${asset.name}`.toLowerCase().includes(marketSearch);
     if (!matchesSearch) return false;
-    if (marketCategory === "crypto") {
-      if (marketFilter === "wallet") return asset.walletSupported;
-      if (marketFilter === "market-only") return !asset.walletSupported;
-      if (marketFilter === "rwa") return asset.category === "rwa";
+    if (marketFilter === "all") return true;
+    if (marketCategory === "hot" || marketCategory === "perps") {
+      if (marketFilter === "stocks") return asset.category === "stocks";
+      if (marketFilter === "crypto") return asset.category === "crypto" || asset.category === "rwa";
+      if (marketFilter === "commodities") return asset.category === "commodities";
     }
-    if (marketCategory === "commodities") {
-      if (marketFilter === "paxg") return asset.symbol === "PAXG";
-      if (marketFilter === "xaut") return asset.symbol === "XAUT";
-    }
-    return true;
+    return asset.filters?.includes(marketFilter) ?? false;
   });
   const displayedCurrencyPairs = currencyPairs.filter((pair) => {
     const matchesSearch = `${pair.symbol} ${pair.name}`.toLowerCase().includes(marketSearch);
     if (!matchesSearch) return false;
-    if (marketFilter === "usd-base") return pair.base === "USD";
-    if (marketFilter === "usd-quote") return pair.quote === "USD";
+    if (marketFilter === "majors") return MAJOR_FX_PAIRS.has(pair.symbol);
+    if (marketFilter === "crosses") return !MAJOR_FX_PAIRS.has(pair.symbol);
     return true;
   });
-  const trendingAssets = [...marketAssetsForCategory]
-    .filter((asset) => asset.priceUsd !== null)
-    .sort((left, right) => Math.abs(right.change24h ?? 0) - Math.abs(left.change24h ?? 0))
-    .slice(0, 5);
+  const trendingAssets = marketCategory === "perps"
+    ? marketAssetsForCategory.filter((asset) => asset.symbol === "BTC" || asset.symbol === "ETH")
+    : [...marketAssetsForCategory]
+      .filter((asset) => asset.priceUsd !== null)
+      .sort((left, right) => Math.abs(right.change24h ?? 0) - Math.abs(left.change24h ?? 0))
+      .slice(0, 5);
   const selectedMarketAsset = marketAssets.find((asset) => asset.symbol === selectedMarketSymbol) ?? null;
-  const marketFilterOptions: Array<{ value: MarketFilter; label: string }> = marketCategory === "crypto"
-    ? [
+  const perpsPairs = PERPS_PAIR_OPTIONS.flatMap((option) => {
+    const asset = marketAssets.find((marketAsset) => marketAsset.symbol === option.symbol);
+    return asset ? [{ ...option, asset }] : [];
+  });
+  const selectedPerpsPairOption = PERPS_PAIR_OPTIONS.find((option) => option.symbol === perpsPairSymbol) ?? PERPS_PAIR_OPTIONS[0];
+  const selectedPerpsPair = perpsPairs.find((pair) => pair.symbol === perpsPairSymbol);
+  const filteredPerpsPairs = perpsPairs.filter((pair) =>
+    `${pair.symbol}-USD ${pair.asset.name}`.toLowerCase().includes(perpsPairSearch.trim().toLowerCase()),
+  );
+  const marketFilterOptions: Record<MarketTab, Array<{ value: MarketFilter; label: string }>> = {
+    stocks: [
       { value: "all", label: "All" },
-      { value: "wallet", label: "Wallet assets" },
-      { value: "market-only", label: "Market only" },
-      { value: "rwa", label: "RWA" },
-    ]
-    : marketCategory === "commodities"
-      ? [
-        { value: "all", label: "All" },
-        { value: "paxg", label: "PAXG" },
-        { value: "xaut", label: "XAUT" },
-      ]
-      : marketCategory === "fx"
-        ? [
-          { value: "all", label: "All" },
-          { value: "usd-base", label: "USD base" },
-          { value: "usd-quote", label: "USD quote" },
-        ]
-        : [{ value: "all", label: "All" }];
+      { value: "ai-tech", label: "AI & Tech" },
+      { value: "big-brands", label: "Big Brands" },
+      { value: "stock-economy", label: "Stock Market & Economy" },
+      { value: "gaming", label: "Gaming" },
+    ],
+    crypto: [
+      { value: "all", label: "All" },
+      { value: "cronos", label: "Cronos Ecosystem" },
+      { value: "memecoins", label: "Memecoins" },
+      { value: "defi", label: "DeFi" },
+    ],
+    commodities: [
+      { value: "all", label: "All" },
+      { value: "gold-silver", label: "Gold & Silver" },
+      { value: "oil", label: "Oil" },
+      { value: "energy", label: "Energy" },
+      { value: "precious-metals", label: "Precious Metal" },
+    ],
+    fx: [
+      { value: "all", label: "All" },
+      { value: "majors", label: "Majors" },
+      { value: "crosses", label: "Crosses" },
+    ],
+    hot: [
+      { value: "all", label: "All" },
+      { value: "stocks", label: "Stocks" },
+      { value: "crypto", label: "Crypto" },
+    ],
+    perps: [
+      { value: "all", label: "All" },
+      { value: "crypto", label: "Crypto" },
+      { value: "stocks", label: "Stocks" },
+      { value: "commodities", label: "Commodities" },
+    ],
+  };
   const marketFilterBar = (
     <MarketFilterBar
-      options={marketFilterOptions}
+      options={marketFilterOptions[marketCategory]}
       value={marketFilter}
       onChange={setMarketFilter}
       searchOpen={marketSearchOpen}
@@ -1253,6 +1356,7 @@ export default function WalletApp() {
   return (
     <AssetLogoProvider assets={marketAssets}>
       <div className="wallet-shell">
+      {view !== "perps" && (
       <header className={`app-header ${view === "home" ? "app-header-explore" : ""} ${view === "markets" ? "app-header-markets" : ""}`}>
         <button className="brand-button" onClick={() => setView("home")} aria-label="Ult Wallet home">
           <span className="brand-wordmark">ult<span className="brand-comet">✦</span></span>
@@ -1277,6 +1381,7 @@ export default function WalletApp() {
           )}
         </div>
       </header>
+      )}
       {view === "home" && (
         <main className="wallet-main explore-main">
           <div className="home-tabs">
@@ -1373,7 +1478,7 @@ export default function WalletApp() {
             className="market-tabs"
             value={marketCategory}
             onValueChange={(value) => {
-              if (value === "crypto" || value === "commodities" || value === "fx") {
+              if (value === "stocks" || value === "crypto" || value === "commodities" || value === "fx" || value === "hot" || value === "perps") {
                 setMarketCategory(value);
                 setMarketFilter("all");
                 setSelectedAssetSearch("");
@@ -1382,32 +1487,37 @@ export default function WalletApp() {
             }}
           >
             <TabsList aria-label="Market categories" className="market-category-tabs">
+              <TabsTrigger className="market-category-trigger" value="stocks">Stocks</TabsTrigger>
               <TabsTrigger className="market-category-trigger" value="crypto">Crypto</TabsTrigger>
               <TabsTrigger className="market-category-trigger" value="commodities">Commodities</TabsTrigger>
               <TabsTrigger className="market-category-trigger" value="fx">Foreign Exchange</TabsTrigger>
+              <TabsTrigger className="market-category-trigger" value="hot">Hot &amp; new</TabsTrigger>
+              <TabsTrigger className="market-category-trigger" value="perps">Perps</TabsTrigger>
             </TabsList>
+            <TabsContent value="stocks" className="market-category-content">
+              <div className="market-trending-heading"><h1>Trending</h1></div>
+              <MarketTrendingCarousel assets={trendingAssets} onSelect={openMarketAsset} />
+              {marketFilterBar}
+              {marketSearchField}
+              <AssetList assets={displayedMarketAssets} onSelect={openMarketAsset} />
+            </TabsContent>
             <TabsContent value="crypto" className="market-category-content">
-              <div className="market-trending-heading">
-                <h1>Trending</h1><span className="market-source">{marketSourceLabel}</span>
-              </div>
+              <div className="market-trending-heading"><h1>Trending</h1></div>
               <MarketTrendingCarousel assets={trendingAssets} onSelect={openMarketAsset} />
               {marketFilterBar}
               {marketSearchField}
               <AssetList assets={displayedMarketAssets} onSelect={openMarketAsset} />
             </TabsContent>
             <TabsContent value="commodities" className="market-category-content">
-              <div className="market-trending-heading">
-                <h1>Trending</h1><span className="market-source">{marketSourceLabel}</span>
-              </div>
+              <div className="market-trending-heading"><h1>Trending</h1></div>
               <MarketTrendingCarousel assets={trendingAssets} onSelect={openMarketAsset} />
               {marketFilterBar}
               {marketSearchField}
               <AssetList assets={displayedMarketAssets} onSelect={openMarketAsset} />
-              {/* <p className="market-screen-disclaimer"><ShieldCheck size={13} /> Gold-token prices are read-only and do not represent ownership of the underlying metal.</p> */}
             </TabsContent>
             <TabsContent value="fx" className="market-category-content">
               <div className="market-trending-heading">
-                <h1>Foreign Exchange</h1><span className="market-source">{currencySourceLabel}</span>
+                <h1>Trending</h1>
               </div>
               <CurrencyPairTrendingCarousel pairs={currencyPairs} />
               {marketFilterBar}
@@ -1416,12 +1526,36 @@ export default function WalletApp() {
                 <span>Currency pair</span><span>Reference rate</span>
               </div>
               <CurrencyPairList pairs={displayedCurrencyPairs} />
-              {/* <p className="market-screen-disclaimer"><ShieldCheck size={13} /> Reference rates are not executable quotes or transfer instructions.</p> */}
+            </TabsContent>
+            <TabsContent value="hot" className="market-category-content">
+              <div className="market-trending-heading"><h1>Trending</h1></div>
+              <MarketTrendingCarousel assets={trendingAssets} onSelect={openMarketAsset} />
+              {marketFilterBar}
+              {marketSearchField}
+              <AssetList assets={displayedMarketAssets} onSelect={openMarketAsset} />
+            </TabsContent>
+            <TabsContent value="perps" className="market-category-content">
+              <div className="market-trending-heading"><h1>Trending</h1></div>
+              <MarketTrendingCarousel assets={trendingAssets} onSelect={openMarketAsset} />
+              {marketFilterBar}
+              {marketSearchField}
+              <AssetList assets={displayedMarketAssets} onSelect={openMarketAsset} />
             </TabsContent>
           </Tabs>
-          {/* {marketCategory !== "fx" && (
-            <p className="market-screen-disclaimer"><ShieldCheck size={13} /> Market listings are read-only; unsupported assets cannot be transferred.</p>
-          )} */}
+          <p className="market-screen-disclaimer">
+            <ShieldCheck size={13} />
+            {marketCategory === "fx"
+              ? currencyPairSource === "frankfurter"
+                ? `Frankfurter daily reference rates${currencyRateDate ? ` · ${currencyRateDate}` : ""}; not executable quotes.`
+                : "FX reference rates are unavailable; displayed values are not executable quotes."
+              : marketCategory === "stocks" || marketCategory === "commodities"
+                ? "Yahoo Finance quotes may be delayed. Market listings are read-only."
+              : marketCategory === "perps"
+                ? "Perpetual trading is disabled; these listings are read-only market references."
+                : marketCategory === "crypto"
+                  ? "CoinGecko market data. Only the five supported wallet assets can be transferred."
+                  : "CoinGecko and Yahoo Finance market references; unsupported assets are read-only."}
+          </p>
         </main>
       )}
 
@@ -1435,7 +1569,7 @@ export default function WalletApp() {
             </div>
             <div className="asset-detail-price">
               {selectedMarketAsset.priceUsd === null ? "Price unavailable" : formatUsd(selectedMarketAsset.priceUsd)}
-              <small>CoinGecko market quote</small>
+              <small>{selectedMarketAsset.provider === "yahoo-finance" ? "Yahoo Finance · delayed quote" : "CoinGecko market quote"}</small>
             </div>
           </div>
           <section className="market-only-summary">
@@ -1866,6 +2000,197 @@ export default function WalletApp() {
         </main>
       )}
 
+      {view === "perps" && (
+        <main className="wallet-main subpage-main perps-page">
+          <div className="perps-toolbar">
+            <button
+              className="perps-pair-trigger"
+              type="button"
+              aria-label={`Select trading pair, ${perpsPairSymbol}-USD`}
+              onClick={() => {
+                setPerpsPairSearch("");
+                setPerpsPairPickerOpen(true);
+              }}
+            >
+              <AssetLogo symbol={perpsPairSymbol} size="sm" />
+              <span>{perpsPairSymbol}-USD</span>
+              <ChevronDown size={18} />
+            </button>
+            <button className="topup-button perps-topup-button" type="button" onClick={openTopUpSupport}>
+              <Plus size={18} /> Top up
+            </button>
+          </div>
+          <div className="perps-price-row">
+            <strong>{selectedPerpsPair?.asset.priceUsd == null ? "—" : formatPerpsPrice(selectedPerpsPair.asset.priceUsd)}</strong>
+            <span
+              aria-label={selectedPerpsPair?.asset.change24h == null ? "24-hour change unavailable" : formatPerpsChange(selectedPerpsPair.asset.change24h)}
+              className={`perps-change ${selectedPerpsPair?.asset.change24h == null ? "perps-change-neutral" : selectedPerpsPair.asset.change24h >= 0 ? "perps-change-positive" : "perps-change-negative"}`}
+            >
+              {selectedPerpsPair?.asset.change24h == null ? "—" : formatPerpsChange(selectedPerpsPair.asset.change24h)}
+            </span>
+          </div>
+          <div className="perps-chart-tools">
+            <div className="perps-timeframes" role="group" aria-label="Chart timeframe">
+              {["1M", "5M", "15M", "1H", "4H", "1D"].map((timeframe) => (
+                <button
+                  type="button"
+                  aria-pressed={perpsTimeframe === timeframe}
+                  className={perpsTimeframe === timeframe ? "perps-timeframe-active" : ""}
+                  key={timeframe}
+                  onClick={() => setPerpsTimeframe(timeframe)}
+                >
+                  {timeframe}
+                </button>
+              ))}
+            </div>
+            <button
+              className="perps-chart-mode"
+              type="button"
+              aria-label={perpsChartFilled ? "Show line chart" : "Show area chart"}
+              onClick={() => setPerpsChartFilled((filled) => !filled)}
+            >
+              <ChartNoAxesCombined size={21} />
+            </button>
+          </div>
+          <div className="perps-chart" aria-label={`Illustrative ${perpsTimeframe} chart for ${perpsPairSymbol}-USD`}>
+            <svg viewBox="0 0 520 220" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="perpsChartFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor="#42d5eb" stopOpacity=".3" />
+                  <stop offset="1" stopColor="#42d5eb" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              {perpsChartFilled && (
+                <path d="M0 125 L18 150 L35 142 L54 170 L73 163 L91 146 L109 158 L128 146 L146 175 L164 184 L183 189 L202 190 L221 187 L239 140 L258 115 L277 86 L295 95 L313 62 L331 57 L349 35 L367 38 L385 75 L403 47 L421 105 L439 139 L457 88 L475 142 L493 157 L510 120 L520 132 L520 220 L0 220 Z" fill="url(#perpsChartFill)" />
+              )}
+              <path d="M0 125 L18 150 L35 142 L54 170 L73 163 L91 146 L109 158 L128 146 L146 175 L164 184 L183 189 L202 190 L221 187 L239 140 L258 115 L277 86 L295 95 L313 62 L331 57 L349 35 L367 38 L385 75 L403 47 L421 105 L439 139 L457 88 L475 142 L493 157 L510 120 L520 132" fill="none" stroke="#42d5eb" strokeWidth="4" />
+            </svg>
+            <span className="perps-mark">Mark <b>{selectedPerpsPair?.asset.priceUsd == null ? "—" : formatPerpsPrice(selectedPerpsPair.asset.priceUsd)}</b></span>
+          </div>
+          <div className="perps-order-panel">
+            <div className="perps-side-switch" role="group" aria-label="Position direction">
+              <button
+                type="button"
+                aria-pressed={perpsSide === "long"}
+                className={perpsSide === "long" ? "perps-side-active perps-side-long" : ""}
+                onClick={() => setPerpsSide("long")}
+              >
+                <ArrowUpRight size={19} /> Long
+              </button>
+              <button
+                type="button"
+                aria-pressed={perpsSide === "short"}
+                className={perpsSide === "short" ? "perps-side-active perps-side-short" : ""}
+                onClick={() => setPerpsSide("short")}
+              >
+                <ArrowDownLeft size={19} /> Short
+              </button>
+            </div>
+            <div className="perps-order-type">
+              <span>Order type <CircleHelp size={13} /></span>
+              <div role="group" aria-label="Order type">
+                <button type="button" aria-pressed={perpsOrderType === "market"} onClick={() => setPerpsOrderType("market")}>Market</button>
+                <button type="button" aria-pressed={perpsOrderType === "limit"} onClick={() => setPerpsOrderType("limit")}>Limit</button>
+              </div>
+            </div>
+            <div className="perps-amount-row">
+              <span className="perps-leverage">{selectedPerpsPairOption.leverage}</span>
+              <Input
+                className="perps-amount-input"
+                aria-label="Order amount in USD"
+                inputMode="decimal"
+                value={perpsAmount}
+                onChange={(event) => setPerpsAmount(event.target.value.replace(/[^\d.]/g, ""))}
+                placeholder="Amount (USD)"
+              />
+            </div>
+            <div className="perps-leverage-scale" role="img" aria-label="Leverage slider preview unavailable">
+              <span />
+              <i /><i /><i /><i />
+            </div>
+            <div className="perps-available-row">
+              <span>Available</span>
+              <button type="button" onClick={openTopUpSupport}>$0.00 <Plus size={16} /></button>
+            </div>
+            <button className="perps-tpsl-row" type="button" disabled>
+              <span>TP/SL <CircleHelp size={13} /></span><span>— / —</span>
+            </button>
+            <button
+              className="perps-preview-toggle"
+              type="button"
+              aria-expanded={perpsPreviewExpanded}
+              onClick={() => setPerpsPreviewExpanded((expanded) => !expanded)}
+            >
+              <span>Order preview</span><ChevronDown size={19} />
+            </button>
+            {perpsPreviewExpanded && (
+              <p className="perps-preview-note">Order previews and position execution are not available in this wallet demo.</p>
+            )}
+            <div className="perps-actions">
+              <button type="button" disabled>My trades (0)</button>
+              <button className="perps-open-position" type="button" disabled>Open position</button>
+            </div>
+          </div>
+          <p className="perps-disclaimer"><ShieldCheck size={14} /> Illustrative chart and non-executable order preview. Perps trading is disabled.</p>
+        </main>
+      )}
+
+      <dialog
+        ref={perpsPairDialogRef}
+        className="perps-pair-dialog"
+        aria-labelledby="perps-pair-dialog-title"
+        onClose={() => setPerpsPairPickerOpen(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setPerpsPairPickerOpen(false);
+        }}
+      >
+        <div className="perps-pair-dialog-header">
+          <h2 id="perps-pair-dialog-title">Select trading pair</h2>
+          <button type="button" aria-label="Close pair selector" onClick={() => setPerpsPairPickerOpen(false)}><X size={21} /></button>
+        </div>
+        <label className="perps-pair-search">
+          <Search size={20} />
+          <Input
+            autoFocus
+            className="wallet-search-input"
+            aria-label="Search pairs"
+            value={perpsPairSearch}
+            onChange={(event) => setPerpsPairSearch(event.target.value)}
+            placeholder="Search pairs"
+          />
+        </label>
+        <h3 className="perps-pair-section-title">Available pairs</h3>
+        <ul className="perps-pair-list">
+          {filteredPerpsPairs.length ? filteredPerpsPairs.map((pair) => (
+            <li key={pair.symbol}>
+              <button
+                className="perps-pair-option"
+                type="button"
+                aria-pressed={perpsPairSymbol === pair.symbol}
+                onClick={() => {
+                  setPerpsPairSymbol(pair.symbol);
+                  setPerpsPairPickerOpen(false);
+                }}
+              >
+                <AssetLogo symbol={pair.symbol} size="sm" />
+                <span className="perps-pair-option-name">
+                  <b>{pair.symbol}-USD</b><small>{pair.leverage}</small>
+                </span>
+                <span className="perps-pair-option-value">
+                  <b>{pair.asset.priceUsd === null ? "—" : formatPerpsPrice(pair.asset.priceUsd)}</b>
+                  <small
+                    aria-label={pair.asset.change24h == null ? "24-hour change unavailable" : formatPerpsChange(pair.asset.change24h)}
+                    className={pair.asset.change24h == null ? "perps-change-neutral" : pair.asset.change24h >= 0 ? "perps-change-positive" : "perps-change-negative"}
+                  >
+                    {pair.asset.change24h == null ? "—" : formatPerpsChange(pair.asset.change24h)}
+                  </small>
+                </span>
+              </button>
+            </li>
+          )) : <li className="perps-pair-empty">No matching pairs.</li>}
+        </ul>
+      </dialog>
+
       {view === "asset" && (
         <main className="wallet-main subpage-main asset-detail-main">
           <ScreenHeader title="" onBack={() => setView("home")} />
@@ -1873,35 +2198,6 @@ export default function WalletApp() {
             <div className="asset-detail-name"><AssetMark asset={selectedAsset} size="lg" /><span><b>{ASSET_NAMES[selectedAsset]}</b><small>{selectedAsset}</small></span></div>
             <div className="asset-detail-price">{formatUsd(prices[selectedAsset])}<small>Market data · demo</small></div>
           </div>
-          {selectedAsset === "BTC" && (
-            <section className="perps-chart-card">
-              <div className="chart-header">
-                <b>BTC-USD</b>
-                <strong>{formatUsd(prices.BTC)}</strong>
-              </div>
-              <div className="chart-range-row">
-                {["1M", "5M", "15M", "1H", "4H", "1D"].map((range, index) => <button className={index === 5 ? "range-active" : ""} key={range}>{range}</button>)}
-              </div>
-              <div className="market-chart" aria-label="Illustrative demo market chart">
-                <svg viewBox="0 0 520 220" preserveAspectRatio="none">
-                  <defs><linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#42d5eb" stopOpacity=".34" /><stop offset="1" stopColor="#42d5eb" stopOpacity="0" /></linearGradient></defs>
-                  <path d="M0 170 C35 210,55 155,85 185 S125 145,155 172 S195 95,225 125 S270 55,305 84 S350 120,380 72 S430 110,520 34 L520 220 L0 220 Z" fill="url(#chartFill)" />
-                  <path d="M0 170 C35 210,55 155,85 185 S125 145,155 172 S195 95,225 125 S270 55,305 84 S350 120,380 72 S430 110,520 34" fill="none" stroke="#42d5eb" strokeWidth="4" />
-                </svg>
-                <span className="chart-mark">$63,132.32</span>
-              </div>
-              <div className="direction-row">
-                <button className="long-button">▲ Long</button>
-                <button className="short-button">▽ Short</button>
-              </div>
-              <div className="order-card">
-                <div><span>Order type</span><b>Market limit</b></div>
-                <div className="leverage-row"><b>10.0×</b><span>Amount (USD)</span></div>
-                <div className="available-row"><span><i /> Available</span><b>$0.00</b></div>
-              </div>
-              <div className="perps-actions"><button disabled>My trades (0)</button><button disabled>Trading disabled</button></div>
-            </section>
-          )}
           <div className="asset-balance-card">
             <span className="section-eyebrow">Your balance</span>
             <b>{formatBase(balances[selectedAsset], selectedAsset)} <span>{selectedAsset}</span></b>
@@ -1923,14 +2219,16 @@ export default function WalletApp() {
       )}
 
       <footer className="bottom-dock">
-        <div className="floating-search" onClick={() => setView("markets")} role="button" tabIndex={0} onKeyDown={(event) => event.key === "Enter" && setView("markets")}>
-          <Search size={19} /><span>Search for anything…</span><kbd>⌘ K</kbd>
-        </div>
+        {view !== "perps" && (
+          <div className="floating-search" onClick={() => setView("markets")} role="button" tabIndex={0} onKeyDown={(event) => event.key === "Enter" && setView("markets")}>
+            <Search size={19} /><span>Search for anything…</span><kbd>⌘ K</kbd>
+          </div>
+        )}
         <nav className="main-navigation" aria-label="Main navigation">
           <div className="bottom-nav">
             {TABS.map(({ id, label, Icon }) => (
               <button
-                className={`bottom-nav-item ${view === id || id === "markets" && view === "market-asset" || id === "send-address" && (view === "send-address" || view === "send-amount" || view === "send-review") ? "nav-active" : ""}`}
+                className={`bottom-nav-item ${view === id || id === "asset" && view === "perps" || id === "markets" && view === "market-asset" || id === "send-address" && (view === "send-address" || view === "send-amount" || view === "send-review") ? "nav-active" : ""}`}
                 key={id}
                 onClick={() => navigateTab(id)}
               >

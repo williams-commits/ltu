@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ASSET_DECIMALS, type Asset } from "@/lib/constants";
 import {
+  ALL_MARKET_ASSET_CATALOG,
   emptyMarketAssets,
   MARKET_ASSET_CATALOG,
   type MarketAssetQuote,
@@ -66,7 +67,7 @@ function normalizeMarketAssets(value: unknown): MarketAssetQuote[] | null {
     if (isRecord(item) && typeof item.id === "string") byId.set(item.id, item);
   }
 
-  return MARKET_ASSET_CATALOG.map((definition) => {
+  return ALL_MARKET_ASSET_CATALOG.map((definition) => {
     const item = byId.get(definition.id);
     const price = item?.priceUsd;
     const change = item?.change24h;
@@ -119,7 +120,7 @@ function readProviderMarketAssets(value: unknown): MarketAssetQuote[] | null {
   }
   if (byId.size === 0) return null;
 
-  return MARKET_ASSET_CATALOG.map((definition) => {
+  return ALL_MARKET_ASSET_CATALOG.map((definition) => {
     const item = byId.get(definition.id);
     return {
       ...definition,

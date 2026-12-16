@@ -172,9 +172,14 @@ export function MarketFilterBar<Value extends string>({
 function formatRate(pair: CurrencyPairQuote): string {
   if (pair.rate === null || !Number.isFinite(pair.rate)) return "—";
   return new Intl.NumberFormat("en-US", {
-    minimumFractionDigits: 2,
+    minimumFractionDigits: pair.quote === "JPY" ? 2 : 4,
     maximumFractionDigits: pair.quote === "JPY" ? 2 : 4,
   }).format(pair.rate);
+}
+
+function formatPairPrice(pair: CurrencyPairQuote): string {
+  const rate = formatRate(pair);
+  return rate === "—" ? rate : `$${rate}`;
 }
 
 function CurrencyPairFlags({
@@ -207,8 +212,8 @@ export function CurrencyPairTrendingCarousel({ pairs }: { pairs: readonly Curren
               <CurrencyPairFlags base={pair.base} quote={pair.quote} />
               <b>{pair.symbol}</b>
             </span>
-            <span className="currency-trending-rate">{formatRate(pair)}</span>
-            <span className="currency-trending-reference">{pair.date ? `Reference · ${pair.date}` : "Reference rate unavailable"}</span>
+            <span className="currency-trending-rate">{formatPairPrice(pair)}</span>
+            {renderChange(pair.changePct)}
           </div>
         </li>
       ))}
@@ -227,8 +232,8 @@ export function CurrencyPairList({ pairs }: { pairs: readonly CurrencyPairQuote[
             <small>{pair.name}</small>
           </span>
           <span className="market-screen-row-value">
-            <b>{formatRate(pair)}</b>
-            <small>{pair.date ? `Reference · ${pair.date}` : "Reference rate unavailable"}</small>
+            <b>{formatPairPrice(pair)}</b>
+            {renderChange(pair.changePct)}
           </span>
         </li>
       )) : <li className="market-list-empty">No matching currency pairs.</li>}
