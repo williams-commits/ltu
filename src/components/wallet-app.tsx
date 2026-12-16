@@ -38,7 +38,13 @@ import {
   validateMnemonic,
 } from "@/lib/crypto/derivation";
 import { AssetLogo, AssetLogoProvider } from "@/components/asset-logo";
-import { AssetList, CurrencyPairList } from "@/components/market-lists";
+import {
+  AssetList,
+  CurrencyPairList,
+  MarketFilterBar,
+  MarketTickerBanner,
+  MarketTrendingCarousel,
+} from "@/components/market-lists";
 import {
   decryptKeystore,
   encryptKeystore,
@@ -51,7 +57,6 @@ import {
   emptyMarketAssets,
   type CurrencyPairQuote,
   type MarketAssetQuote,
-  type MarketCategory,
 } from "@/lib/market-catalog";
 import { canonicalPayload, SignedPayload } from "@/lib/ledger";
 import { Input } from "@/components/ui/input";
@@ -68,10 +73,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type Asset = keyof typeof ASSET_DECIMALS;
-type MarketTab = MarketCategory | "fx";
+type MarketTab = "crypto" | "commodities" | "fx";
+type MarketFilter = "all" | "wallet" | "market-only" | "rwa" | "paxg" | "xaut" | "usd-base" | "usd-quote";
 type View =
   | "home"
   | "markets"
+  | "market-asset"
   | "wallet"
   | "token-management"
   | "activity"
@@ -269,8 +276,11 @@ export default function WalletApp() {
   const [currencyPairs, setCurrencyPairs] = useState<CurrencyPairQuote[]>(emptyCurrencyPairs);
   const [currencyPairSource, setCurrencyPairSource] = useState("unavailable");
   const [marketCategory, setMarketCategory] = useState<MarketTab>("crypto");
+  const [marketFilter, setMarketFilter] = useState<MarketFilter>("all");
+  const [selectedMarketSymbol, setSelectedMarketSymbol] = useState<string | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<Asset>("ETH");
   const [selectedAssetSearch, setSelectedAssetSearch] = useState("");
+  const [marketSearchOpen, setMarketSearchOpen] = useState(false);
   const [tokenSearch, setTokenSearch] = useState("");
   const [visibleAssets, setVisibleAssets] = useState<Asset[]>(ASSETS);
   const [recipient, setRecipient] = useState("");
@@ -925,22 +935,96 @@ export default function WalletApp() {
   }
 
   const marketSearch = selectedAssetSearch.trim().toLowerCase();
-  const displayedCryptoAssets = marketAssets.filter((asset) =>
-    asset.category === "crypto" && `${asset.symbol} ${asset.name}`.toLowerCase().includes(marketSearch),
+  const marketAssetsForCategory = marketCategory === "commodities"
+    ? marketAssets.filter((asset) => asset.symbol === "PAXG" || asset.symbol === "XAUT")
+    : marketCategory === "crypto"
+      ? marketAssets.filter((asset) => asset.category === "crypto" || asset.category === "rwa")
+      : [];
+  const displayedMarketAssets = marketAssetsForCategory.filter((asset) => {
+    const matchesSearch = `${asset.symbol} ${asset.name}`.toLowerCase().includes(marketSearch);
+    if (!matchesSearch) return false;
+    if (marketCategory === "crypto") {
+      if (marketFilter === "wallet") return asset.walletSupported;
+      if (marketFilter === "market-only") return !asset.walletSupported;
+      if (marketFilter === "rwa") return asset.category === "rwa";
+    }
+    if (marketCategory === "commodities") {
+      if (marketFilter === "paxg") return asset.symbol === "PAXG";
+      if (marketFilter === "xaut") return asset.symbol === "XAUT";
+    }
+    return true;
+  });
+  const displayedCurrencyPairs = currencyPairs.filter((pair) => {
+    const matchesSearch = `${pair.symbol} ${pair.name}`.toLowerCase().includes(marketSearch);
+    if (!matchesSearch) return false;
+    if (marketFilter === "usd-base") return pair.base === "USD";
+    if (marketFilter === "usd-quote") return pair.quote === "USD";
+    return true;
+  });
+  const trendingAssets = [...marketAssetsForCategory]
+    .filter((asset) => asset.priceUsd !== null)
+    .sort((left, right) => Math.abs(right.change24h ?? 0) - Math.abs(left.change24h ?? 0))
+    .slice(0, 5);
+  const selectedMarketAsset = marketAssets.find((asset) => asset.symbol === selectedMarketSymbol) ?? null;
+  const marketFilterOptions: Array<{ value: MarketFilter; label: string }> = marketCategory === "crypto"
+    ? [
+      { value: "all", label: "All" },
+      { value: "wallet", label: "Wallet assets" },
+      { value: "market-only", label: "Market only" },
+      { value: "rwa", label: "RWA" },
+    ]
+    : marketCategory === "commodities"
+      ? [
+        { value: "all", label: "All" },
+        { value: "paxg", label: "PAXG" },
+        { value: "xaut", label: "XAUT" },
+      ]
+      : marketCategory === "fx"
+        ? [
+          { value: "all", label: "All" },
+          { value: "usd-base", label: "USD base" },
+          { value: "usd-quote", label: "USD quote" },
+        ]
+        : [{ value: "all", label: "All" }];
+  const marketFilterBar = (
+    <MarketFilterBar
+      options={marketFilterOptions}
+      value={marketFilter}
+      onChange={setMarketFilter}
+      searchOpen={marketSearchOpen}
+      onSearchClick={() => setMarketSearchOpen((open) => !open)}
+    />
   );
-  const displayedRwaAssets = marketAssets.filter((asset) =>
-    asset.category === "rwa" && `${asset.symbol} ${asset.name}`.toLowerCase().includes(marketSearch),
-  );
-  const displayedCurrencyPairs = currencyPairs.filter((pair) =>
-    `${pair.symbol} ${pair.name}`.toLowerCase().includes(marketSearch),
-  );
+  const marketSearchField = marketSearchOpen ? (
+    <label className="market-search market-search-inline">
+      <Search size={16} />
+      <Input
+        className="wallet-search-input"
+        aria-label="Search markets"
+        value={selectedAssetSearch}
+        onChange={(event) => setSelectedAssetSearch(event.target.value)}
+        placeholder="Search markets"
+      />
+      <button type="button" className="market-search-close" aria-label="Close market search" onClick={() => {
+        setSelectedAssetSearch("");
+        setMarketSearchOpen(false);
+      }}>×</button>
+    </label>
+  ) : null;
   const manageableAssets = ASSETS.filter((asset) =>
     `${asset} ${ASSET_NAMES[asset]}`.toLowerCase().includes(tokenSearch.toLowerCase()),
   );
 
-  function openSupportedMarketAsset(symbol: string) {
-    const asset = ASSETS.find((candidate) => candidate === symbol);
-    if (asset) openAsset(asset);
+  function openMarketAsset(asset: MarketAssetQuote) {
+    const supportedAsset = asset.walletSupported
+      ? ASSETS.find((candidate) => candidate === asset.symbol)
+      : undefined;
+    if (supportedAsset) {
+      openAsset(supportedAsset);
+      return;
+    }
+    setSelectedMarketSymbol(asset.symbol);
+    setView("market-asset");
   }
 
   if (booting) {
@@ -1169,10 +1253,10 @@ export default function WalletApp() {
   return (
     <AssetLogoProvider assets={marketAssets}>
       <div className="wallet-shell">
-      <header className={`app-header ${view === "home" ? "app-header-explore" : ""}`}>
+      <header className={`app-header ${view === "home" ? "app-header-explore" : ""} ${view === "markets" ? "app-header-markets" : ""}`}>
         <button className="brand-button" onClick={() => setView("home")} aria-label="Ult Wallet home">
           <span className="brand-wordmark">ult<span className="brand-comet">✦</span></span>
-          {view !== "home" && <span className="wallet-label">Wallet 1 <span className="network-dot" /></span>}
+          {view !== "home" && view !== "markets" && <span className="wallet-label">Wallet 1 <span className="network-dot" /></span>}
         </button>
         <div className="header-actions">
           {view === "home" ? (
@@ -1180,6 +1264,8 @@ export default function WalletApp() {
               <button className="topup-button" onClick={openTopUpSupport}><span>＋ Top up</span></button>
               <button className="icon-button" aria-label="Support" onClick={openGeneralSupport}><Headphones size={22} /></button>
             </>
+          ) : view === "markets" ? (
+            <button className="topup-button" onClick={openTopUpSupport}><span>＋ Top up</span></button>
           ) : (
             <>
               <button className="icon-button header-only-desktop" aria-label="Scan receive address" onClick={() => setView("receive")}><ScanLine size={22} /></button>
@@ -1282,50 +1368,85 @@ export default function WalletApp() {
       )}
 
       {view === "markets" && (
-        <main className="wallet-main subpage-main">
-          <div className="page-title-block"><h1>Markets</h1><p>Crypto, real-world assets, and currency references</p></div>
-          <label className="market-search">
-            <Search size={18} />
-            <Input className="wallet-search-input" aria-label="Search markets" value={selectedAssetSearch} onChange={(event) => setSelectedAssetSearch(event.target.value)} placeholder="Search coins, RWA, or pairs" />
-          </label>
-          <div className="market-banner">
-            <span className="market-banner-icon"><ArrowLeftRight size={20} /></span>
-            <div><b>Market data · read only</b><p>New listings are market-only and cannot be funded or transferred.</p></div>
-          </div>
+        <main className="wallet-main market-screen">
           <Tabs
             className="market-tabs"
             value={marketCategory}
             onValueChange={(value) => {
-              if (value === "crypto" || value === "rwa" || value === "fx") setMarketCategory(value);
+              if (value === "crypto" || value === "commodities" || value === "fx") {
+                setMarketCategory(value);
+                setMarketFilter("all");
+                setSelectedAssetSearch("");
+                setMarketSearchOpen(false);
+              }
             }}
           >
             <TabsList aria-label="Market categories" className="market-category-tabs">
-              <TabsTrigger value="crypto">Crypto</TabsTrigger>
-              <TabsTrigger value="rwa">RWA</TabsTrigger>
-              <TabsTrigger value="fx">FX pairs</TabsTrigger>
+              <TabsTrigger className="market-category-trigger" value="crypto">Crypto</TabsTrigger>
+              <TabsTrigger className="market-category-trigger" value="commodities">Commodities</TabsTrigger>
+              <TabsTrigger className="market-category-trigger" value="fx">Foreign Exchange</TabsTrigger>
             </TabsList>
+            <MarketTickerBanner
+              assets={marketCategory === "fx" ? [] : marketAssetsForCategory}
+              pairs={marketCategory === "fx" ? currencyPairs : []}
+            />
             <TabsContent value="crypto" className="market-category-content">
-              <div className="section-heading market-list-heading">
-                <h2>Crypto assets</h2><span className="market-source">{marketSourceLabel}</span>
+              <div className="market-trending-heading">
+                <h1>Trending</h1><span className="market-source">{marketSourceLabel}</span>
               </div>
-              <AssetList assets={displayedCryptoAssets} onSelect={openSupportedMarketAsset} />
+              <MarketTrendingCarousel assets={trendingAssets} onSelect={openMarketAsset} />
+              {marketFilterBar}
+              {marketSearchField}
+              <AssetList assets={displayedMarketAssets} onSelect={openMarketAsset} />
             </TabsContent>
-            <TabsContent value="rwa" className="market-category-content">
-              <div className="section-heading market-list-heading">
-                <h2>Real-world assets</h2><span className="market-source">{marketSourceLabel}</span>
+            <TabsContent value="commodities" className="market-category-content">
+              <div className="market-trending-heading">
+                <h1>Trending</h1><span className="market-source">{marketSourceLabel}</span>
               </div>
-              <AssetList assets={displayedRwaAssets} />
-              <p className="disclaimer"><ShieldCheck size={15} /> RWA tokens are market listings only; this demo does not represent ownership of the underlying assets.</p>
+              <MarketTrendingCarousel assets={trendingAssets} onSelect={openMarketAsset} />
+              {marketFilterBar}
+              {marketSearchField}
+              <AssetList assets={displayedMarketAssets} onSelect={openMarketAsset} />
+              <p className="market-screen-disclaimer"><ShieldCheck size={13} /> Gold-token prices are read-only and do not represent ownership of the underlying metal.</p>
             </TabsContent>
             <TabsContent value="fx" className="market-category-content">
-              <div className="section-heading market-list-heading">
-                <h2>Currency pairs</h2><span className="market-source">{currencySourceLabel}</span>
+              <div className="market-trending-heading">
+                <h1>Foreign Exchange</h1><span className="market-source">{currencySourceLabel}</span>
               </div>
+              {marketFilterBar}
+              {marketSearchField}
               <CurrencyPairList pairs={displayedCurrencyPairs} />
-              <p className="disclaimer"><ShieldCheck size={15} /> Reference rates are not executable quotes or transfer instructions.</p>
+              <p className="market-screen-disclaimer"><ShieldCheck size={13} /> Reference rates are not executable quotes or transfer instructions.</p>
             </TabsContent>
           </Tabs>
-          <p className="disclaimer"><ShieldCheck size={15} /> No trades, swaps, external transfers, or blockchain activity occur in this demo.</p>
+          {marketCategory !== "fx" && (
+            <p className="market-screen-disclaimer"><ShieldCheck size={13} /> Market listings are read-only; unsupported assets cannot be transferred.</p>
+          )}
+        </main>
+      )}
+
+      {view === "market-asset" && selectedMarketAsset && (
+        <main className="wallet-main subpage-main asset-detail-main market-asset-detail">
+          <ScreenHeader title="Market asset" onBack={() => setView("markets")} />
+          <div className="asset-detail-heading">
+            <div className="asset-detail-name">
+              <AssetLogo symbol={selectedMarketAsset.symbol} size="lg" />
+              <span><b>{selectedMarketAsset.name}</b><small>{selectedMarketAsset.symbol}</small></span>
+            </div>
+            <div className="asset-detail-price">
+              {selectedMarketAsset.priceUsd === null ? "Price unavailable" : formatUsd(selectedMarketAsset.priceUsd)}
+              <small>CoinGecko market quote</small>
+            </div>
+          </div>
+          <section className="market-only-summary">
+            <span className="section-eyebrow">Market only · read-only</span>
+            <b>{selectedMarketAsset.change24h === null
+              ? "24h change unavailable"
+              : `${selectedMarketAsset.change24h > 0 ? "+" : ""}${selectedMarketAsset.change24h.toFixed(2)}%`}
+            </b>
+            <small>Market-only assets are not available as wallet balances or transfers.</small>
+          </section>
+          <p className="disclaimer"><ShieldCheck size={15} /> Prices are market references only. This asset cannot be sent or received in this demo.</p>
         </main>
       )}
 
@@ -1809,7 +1930,7 @@ export default function WalletApp() {
           <div className="bottom-nav">
             {TABS.map(({ id, label, Icon }) => (
               <button
-                className={`bottom-nav-item ${view === id || id === "send-address" && (view === "send-address" || view === "send-amount" || view === "send-review") ? "nav-active" : ""}`}
+                className={`bottom-nav-item ${view === id || id === "markets" && view === "market-asset" || id === "send-address" && (view === "send-address" || view === "send-amount" || view === "send-review") ? "nav-active" : ""}`}
                 key={id}
                 onClick={() => navigateTab(id)}
               >

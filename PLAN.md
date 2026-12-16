@@ -127,6 +127,24 @@
   - Acceptance: the wallet remains phone-width on desktop and responsive on mobile; market-only additions have real prices/logos or clear unavailable states and never imply ledger balances or transfer support.
   - Decision: keep new listings market-only; the current ledger and key derivation support only the existing five assets and four chains, so do not imply that added listings can be funded or transferred.
   - Final result: desktop shell and dock verified at 430px and mobile at 390px with no horizontal overflow; all 10 crypto logos loaded, all five wallet-supported assets alone remain selectable, and search/category filtering, RWA disclaimers, and Frankfurter reference rates passed browser checks. All 38 tests, lint, typecheck, production build, and `git diff --check` pass.
+- [ ] Phase 21: Screenshot-scale Explore refinement
+  - [x] Reduce Explore typography, card dimensions, and section spacing to the screenshot's compact mobile scale.
+  - [x] Preserve the existing palette, live market data, and responsive phone frame.
+  - Acceptance: the 390px Explore view uses a denser type/spacing scale, remains readable, and has no horizontal overflow; desktop stays centered in the phone-width frame.
+  - Current state: implementation and responsive checks are complete, but the user is not satisfied with the visual result. Do not treat this phase as accepted; revisit sizing and spacing against the screenshot before moving on.
+- [ ] Phase 22: Screenshot-led Markets redesign
+  - [x] Rebuild Markets with the screenshot's category pills, trending carousel, filter chips, and compact asset rows.
+  - [x] Keep quotes and asset actions grounded in CoinGecko/Frankfurter data and existing wallet support.
+  - Acceptance: the market screen follows the supplied hierarchy at phone width, remains responsive, and never invents stock quotes or implies unsupported assets can transfer.
+  - Decision at Phase 22 (superseded by Phase 23): show Stocks as unavailable because no equity quote provider is configured; use existing CoinGecko crypto/commodity-token data and Frankfurter FX reference rates.
+  - Final result: visually checked at 384px with screenshot-aligned layout measurements and no horizontal overflow. Verified Crypto wallet/market-only/RWA filters, commodity filters, FX filters, search/no-match behavior, read-only unsupported listings, and the explicit Stocks unavailable state. Lint, typecheck, all 38 tests, production build, and `git diff --check` pass.
+- [x] Phase 23: Markets ticker, FX expansion, and asset clickability
+  - [x] Remove Stocks from the market categories.
+  - [x] Add an animated, reduced-motion-aware ticker using provider quotes.
+  - [x] Expand Frankfurter-backed FX major/cross pairs and show real currency flags.
+  - [x] Make every crypto and commodity listing open an asset detail while keeping unsupported assets read-only.
+  - Acceptance: no Stocks category or stock listings; ticker reflects provider data; FX cross rates are correctly derived; all crypto rows/cards are actionable without enabling unsupported transfers.
+  - Final result: Stocks removed; 25 provider-backed FX pairs display with real flags; major/cross-rate calculations pass; ticker motion and reduced-motion behavior verified; all crypto/commodity listings open details while unsupported assets stay read-only. Lint, typecheck, all 38 tests, production build, browser checks at 384px, and `git diff --check` pass.
 
 ## Baseline Decisions
 
@@ -137,6 +155,7 @@
 
 ## NEXT STEPS
 
-- Phase 20 is complete; continue with the next screenshot-led page using the shared shadcn/Radix component foundation and the Explore screenshot's color theme.
+- Revisit the unapproved Explore refinement against its screenshot.
+- Keep Stocks out of Markets per the latest request; do not add stock listings.
 - Start `npm run worker` in a separate terminal when you want new simulated blocks to appear in the explorer.
 - Support is an internal admin-operated chat; no external support provider or email delivery is configured.

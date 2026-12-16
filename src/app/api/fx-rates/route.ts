@@ -25,14 +25,16 @@ function readProviderRates(value: unknown): CurrencyPairQuote[] | null {
       date: typeof item.date === "string" ? item.date : null,
     });
   }
+  rates.set("USD", { rate: 1, date: null });
 
   const pairs = CURRENCY_PAIR_CATALOG.map((pair) => {
-    const providerRate = rates.get(pair.base === "USD" ? pair.quote : pair.base);
-    if (!providerRate) return { ...pair, rate: null, date: null };
+    const baseRate = rates.get(pair.base);
+    const quoteRate = rates.get(pair.quote);
+    if (!baseRate || !quoteRate) return { ...pair, rate: null, date: null };
     return {
       ...pair,
-      rate: pair.base === "USD" ? providerRate.rate : 1 / providerRate.rate,
-      date: providerRate.date,
+      rate: quoteRate.rate / baseRate.rate,
+      date: quoteRate.date ?? baseRate.date,
     };
   });
   return pairs.some((pair) => pair.rate !== null) ? pairs : null;
@@ -41,7 +43,10 @@ function readProviderRates(value: unknown): CurrencyPairQuote[] | null {
 export async function GET() {
   const url = new URL("https://api.frankfurter.dev/v2/rates");
   url.searchParams.set("base", "USD");
-  url.searchParams.set("quotes", "EUR,GBP,JPY");
+  const quoteCurrencies = [...new Set(
+    CURRENCY_PAIR_CATALOG.flatMap(({ base, quote }) => [base, quote]).filter((currency) => currency !== "USD"),
+  )];
+  url.searchParams.set("quotes", quoteCurrencies.join(","));
 
   try {
     const response = await fetch(url, { next: { revalidate: 3600 } });
