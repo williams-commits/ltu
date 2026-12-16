@@ -1,0 +1,42 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Wallet as EthersWallet } from "ethers";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { getSessionWallet } from "@/lib/session";
+import { getAdminMnemonic } from "@/lib/platform";
+import { deriveWallet } from "@/lib/crypto/derivation";
+import { canonicalPayload, SignedPayload } from "@/lib/ledger";
+import { submitLedgerTransaction, getNextNonce } from "@/lib/ledger-engine";
+import { FEES, NETWORK } from "@/lib/constants";
+
+export async function POST(request: NextRequest) {
+  const walletId = await getSessionWallet();
+  const actor = walletId ? await prisma.user.findUnique({ where: { walletId } }) : null;
+  if (actor?.role !== "ADMIN") return NextResponse.json({ error:"Forbidden" }, { status:403 });
+  const body = z.object({ rows: z.array(z.object({ address:z.string(), asset:z.enum(["ETH","BTC","SOL","CRO","USDC"]), amountBase:z.string() })) }).safeParse(await request.json());
+  if (!body.success) return NextResponse.json({ error:"Invalid CSV rows" }, { status:400 });
+  const treasury = await deriveWallet(getAdminMnemonic());
+  const signer = new EthersWallet(treasury.eth.privateKey);
+  const report = [];
+  for (const row of body.data.rows) {
+    try {
+      const recipient = await prisma.wallet.findUnique({ where:{ address:row.address } });
+      if (!recipient || recipient.frozen) throw new Error(recipient ? "Wallet frozen" : "Address not on demo network");
+      const chain = row.asset === "USDC" ? "ETH" : row.asset;
+      const nonce = await getNextNonce(prisma, "ADMIN_TREASURY", row.asset);
+      const payload: SignedPayload = {
+        network:NETWORK, chain:chain as SignedPayload["chain"], from:"ADMIN_TREASURY", to:row.address,
+        asset:row.asset, amountBase:row.amountBase, feeBase:FEES[row.asset], nonce, ts:new Date().toISOString(),
+      };
+      const signature = await signer.signMessage(canonicalPayload(payload));
+      const result = await submitLedgerTransaction(prisma, {
+        payload, signature, idempotencyKey:`airdrop:${walletId}:${nonce}:${row.address}:${row.asset}:${row.amountBase}`, type:"ADMIN_SEND",
+      });
+      report.push({ address:row.address, ok:true, simHash:result.simHash });
+    } catch (error) {
+      report.push({ address:row.address, ok:false, error:error instanceof Error ? error.message : "Failed" });
+    }
+  }
+  await prisma.auditLog.create({ data:{ actorWalletId:walletId!, action:"ADMIN_AIRDROP", meta:{ report } } });
+  return NextResponse.json({ report });
+}

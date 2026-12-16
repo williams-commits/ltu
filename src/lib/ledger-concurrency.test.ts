@@ -1,0 +1,36 @@
+import { afterAll, describe, expect, it } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { submitLedgerTransaction } from "./ledger-engine";
+import { SignedPayload } from "./ledger";
+
+const prisma = new PrismaClient();
+
+describe("ledger concurrency", () => {
+  it("allows 20 identical idempotent sends to spend exactly once", async () => {
+    const walletId = "test-concurrency-wallet";
+    await prisma.user.upsert({ where:{ walletId }, update:{}, create:{ walletId } });
+    await prisma.wallet.upsert({
+      where:{ address:"test-concurrency-address" },
+      update:{ walletId },
+      create:{ walletId, chain:"ETH", address:"test-concurrency-address", derivationPath:"m/44'/60'/0'/0/0" },
+    });
+    const nonce = (await prisma.transaction.findFirst({ where:{ from:"FAUCET_TREASURY", asset:"ETH" }, orderBy:{ nonce:"desc" } }))?.nonce ?? 0;
+    const payload: SignedPayload = {
+      network:"ult-demo-1", chain:"ETH", from:"FAUCET_TREASURY", to:"test-concurrency-address",
+      asset:"ETH", amountBase:"12345", feeBase:"0", nonce:nonce + 100000, ts:new Date().toISOString(),
+    };
+    const sends = Array.from({ length:20 }, () => submitLedgerTransaction(prisma, {
+      payload,
+      signature:"sim_test_signature",
+      idempotencyKey:`concurrency:${payload.nonce}`,
+      type:"FAUCET",
+    }));
+    const results = await Promise.allSettled(sends);
+    const fulfilled = results.filter((result) => result.status === "fulfilled");
+    expect(fulfilled.length).toBeGreaterThan(0);
+    const hashes = new Set(fulfilled.map((result) => (result as PromiseFulfilledResult<{simHash:string}>).value.simHash));
+    expect(hashes.size).toBe(1);
+  });
+
+  afterAll(async () => prisma.$disconnect());
+});

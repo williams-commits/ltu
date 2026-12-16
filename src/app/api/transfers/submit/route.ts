@@ -1,0 +1,55 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { getSessionWallet } from "@/lib/session";
+import { submitLedgerTransaction } from "@/lib/ledger-engine";
+import { verifySenderSignature, SignedPayload } from "@/lib/ledger";
+import { FEES } from "@/lib/constants";
+
+export async function POST(request: NextRequest) {
+  const walletId = await getSessionWallet();
+  if (!walletId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const body = z.object({
+    payload: z.object({
+      network: z.literal("ult-demo-1"),
+      chain: z.enum(["ETH", "CRO", "BTC", "SOL"]),
+      from: z.string(),
+      to: z.string(),
+      asset: z.enum(["ETH", "BTC", "SOL", "CRO", "USDC"]),
+      amountBase: z.string(),
+      feeBase: z.string(),
+      nonce: z.number().int().positive(),
+      ts: z.string(),
+    }),
+    signature: z.string(),
+    idempotencyKey: z.string().min(1),
+  }).safeParse(await request.json());
+  if (!body.success) return NextResponse.json({ error: "Invalid transfer" }, { status: 400 });
+  const payload = body.data.payload as SignedPayload;
+
+  const senderWallet = await prisma.wallet.findUnique({ where: { address: payload.from } });
+  if (!senderWallet || senderWallet.walletId !== walletId) return NextResponse.json({ error: "Sender address is not yours" }, { status: 403 });
+  const recipientWallet = await prisma.wallet.findUnique({ where: { address: payload.to } });
+  if (!recipientWallet) return NextResponse.json({ error: "Address not on demo network — external sends disabled in simulation." }, { status: 404 });
+  if (senderWallet.address === recipientWallet.address) return NextResponse.json({ error: "Self-send is disabled" }, { status: 400 });
+  if (senderWallet.frozen || recipientWallet.frozen) return NextResponse.json({ error: "Wallet is frozen" }, { status: 403 });
+  if (payload.feeBase !== FEES[payload.asset]) return NextResponse.json({ error: "Invalid fee" }, { status: 400 });
+  if (!verifySenderSignature(payload, body.data.signature, payload.from, senderWallet.publicKey)) {
+    return NextResponse.json({ error: "Tampered payload or wrong signer" }, { status: 401 });
+  }
+
+  try {
+    const result = await submitLedgerTransaction(prisma, {
+      payload,
+      signature: body.data.signature,
+      idempotencyKey: body.data.idempotencyKey,
+      type: "TRANSFER",
+    });
+    await prisma.auditLog.create({
+      data: { actorWalletId: walletId, action: "TRANSFER_SUBMIT", meta: { simHash: result.simHash } },
+    });
+    return NextResponse.json(result);
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Transfer failed" }, { status: 400 });
+  }
+}

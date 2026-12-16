@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getSessionWallet } from "@/lib/session";
+import { ASSET_DECIMALS } from "@/lib/constants";
+
+export async function GET() {
+  const walletId = await getSessionWallet();
+  const actor = walletId ? await prisma.user.findUnique({ where: { walletId } }) : null;
+  if (actor?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const assets = ["ETH", "BTC", "SOL", "CRO", "USDC"] as const;
+  const results = [];
+  let pass = true;
+  for (const asset of assets) {
+    const genesis = await prisma.transaction.findMany({
+      where: { simHash: `sim_genesis_${asset.toLowerCase()}` },
+      include: { entries: true },
+    });
+    const minted = genesis.flatMap((tx) => tx.entries)
+      .filter((entry) => entry.asset === asset)
+      .reduce((sum, entry) => sum + BigInt(entry.amountBase), BigInt(0));
+    const supply = BigInt("1000000") * BigInt(10) ** BigInt(ASSET_DECIMALS[asset]);
+    const ok = minted === supply;
+    if (!ok) pass = false;
+    results.push({ asset, minted: minted.toString(), supply: supply.toString(), ok });
+  }
+  await prisma.auditLog.create({
+    data: { actorWalletId: walletId!, action: "ADMIN_RECONCILE", meta: { pass, results } },
+  });
+  return NextResponse.json({ pass, results });
+}

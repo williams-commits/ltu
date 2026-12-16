@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Chain {
+  ETH
+  CRO
+  BTC
+  SOL
+}
+
+enum Asset {
+  ETH
+  BTC
+  SOL
+  CRO
+  USDC
+}
+
+enum AccountKind {
+  USER
+  FAUCET_TREASURY
+  ADMIN_TREASURY
+  FEE_COLLECTOR
+}
+
+enum TransactionType {
+  FAUCET
+  TRANSFER
+  ADMIN_SEND
+  FEE
+}
+
+enum TransactionStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+}
+
+model User {
+  walletId  String   @id
+  handle    String?  @unique
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  wallets   Wallet[]
+  accounts  Account[]
+  sessions  Session[]
+  claims    FaucetClaim[]
+  audits    AuditLog[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  walletId  String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [walletId], references: [walletId], onDelete: Cascade)
+
+  @@index([walletId])
+}
+
+model Challenge {
+  nonce     String   @id
+  address   String
+  message   String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([address])
+}
+
+model Wallet {
+  walletId       String
+  chain          Chain
+  address        String  @unique
+  publicKey      String?
+  derivationPath String
+  frozen         Boolean @default(false)
+  user           User    @relation(fields: [walletId], references: [walletId], onDelete: Cascade)
+
+  @@id([walletId, chain])
+  @@index([address])
+}
+
+model Account {
+  id        String      @id @default(cuid())
+  walletId  String?
+  kind      AccountKind
+  asset     Asset
+  user      User?       @relation(fields: [walletId], references: [walletId])
+  entries   JournalEntry[]
+
+  @@unique([walletId, kind, asset])
+  @@index([kind, asset])
+}
+
+model JournalEntry {
+  id        String   @id @default(cuid())
+  txId      String
+  accountId String
+  amountBase String
+  asset     Asset
+  account   Account  @relation(fields: [accountId], references: [id])
+  transaction Transaction @relation(fields: [txId], references: [id])
+
+  @@index([txId])
+  @@index([accountId, asset])
+}
+
+model Transaction {
+  id             String            @id @default(cuid())
+  simHash        String            @unique
+  type           TransactionType
+  from           String
+  to             String
+  asset          Asset
+  amountBase     String
+  feeBase        String
+  nonce          Int
+  status         TransactionStatus @default(PENDING)
+  signedPayload  String
+  signature      String
+  idempotencyKey String            @unique
+  blockHeight    Int?
+  confirmations  Int               @default(0)
+  ts             DateTime
+  createdAt      DateTime          @default(now())
+  entries        JournalEntry[]
+
+  @@index([status, createdAt])
+  @@index([from, asset])
+  @@index([to, asset])
+  @@unique([from, asset, nonce])
+}
+
+model SimBlock {
+  id     String   @id @default(cuid())
+  chain  Chain
+  height Int
+  hash   String
+  ts     DateTime @default(now())
+
+  @@unique([chain, height])
+}
+
+model FaucetClaim {
+  id        String   @id @default(cuid())
+  walletId  String
+  asset     Asset
+  claimedAt DateTime @default(now())
+  user      User     @relation(fields: [walletId], references: [walletId])
+
+  @@index([walletId, asset, claimedAt])
+}
+
+model FaucetConfig {
+  asset      Asset  @id
+  dripBase   String
+  cooldownSec Int
+  updatedAt  DateTime @updatedAt
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  actorWalletId  String
+  action         String
+  meta           Json
+  createdAt      DateTime @default(now())
+  actor          User     @relation(fields: [actorWalletId], references: [walletId])
+
+  @@index([createdAt])
+}
+
+model PriceCache {
+  id        String   @id
+  prices    Json
+  updatedAt DateTime @updatedAt
+}

@@ -1,0 +1,101 @@
+import "dotenv/config";
+import { PrismaClient, Asset, Chain } from "@prisma/client";
+import { deriveWallet } from "../src/lib/crypto/derivation";
+import { DRIPS, ASSET_DECIMALS } from "../src/lib/constants";
+import { getAdminMnemonic } from "../src/lib/platform";
+
+const prisma = new PrismaClient();
+
+const SUPPLY_UNITS: Record<Asset, bigint> = {
+  ETH: BigInt("1000000"),
+  BTC: BigInt("1000000"),
+  SOL: BigInt("1000000"),
+  CRO: BigInt("1000000"),
+  USDC: BigInt("1000000"),
+};
+
+function units(asset: Asset, amount: bigint): string {
+  return (amount * BigInt(10) ** BigInt(ASSET_DECIMALS[asset])).toString();
+}
+
+async function main() {
+  const adminMnemonic = getAdminMnemonic();
+  if (!process.env.ADMIN_MNEMONIC) {
+    console.warn("\n[ULT DEMO] Generated ADMIN_MNEMONIC (save it for demo admin login):");
+    console.warn(adminMnemonic);
+  }
+  const admin = await deriveWallet(adminMnemonic);
+
+  await prisma.user.upsert({
+    where: { walletId: admin.walletId },
+    update: { role: "ADMIN" },
+    create: { walletId: admin.walletId, role: "ADMIN" },
+  });
+
+  for (const wallet of [
+    { chain: "ETH" as Chain, address: admin.eth.address, path: admin.eth.path, publicKey: admin.eth.publicKey },
+    { chain: "CRO" as Chain, address: admin.cro.address, path: admin.cro.path, publicKey: admin.cro.publicKey },
+    { chain: "BTC" as Chain, address: admin.btc.address, path: admin.btc.path, publicKey: admin.btc.publicKey },
+    { chain: "SOL" as Chain, address: admin.sol.address, path: admin.sol.path, publicKey: admin.sol.publicKey },
+  ]) {
+    await prisma.wallet.upsert({
+      where: { address: wallet.address },
+      update: { walletId: admin.walletId, chain: wallet.chain, derivationPath: wallet.path, publicKey: wallet.publicKey },
+      create: { walletId: admin.walletId, chain: wallet.chain, address: wallet.address, derivationPath: wallet.path, publicKey: wallet.publicKey },
+    });
+  }
+
+  for (const asset of ["ETH", "BTC", "SOL", "CRO", "USDC"] as Asset[]) {
+    await prisma.faucetConfig.upsert({
+      where: { asset },
+      update: {},
+      create: { asset, dripBase: DRIPS[asset], cooldownSec: 86400 },
+    });
+
+    const faucet = await prisma.account.findFirst({ where: { kind: "FAUCET_TREASURY", asset } }) ??
+      await prisma.account.create({ data: { kind: "FAUCET_TREASURY", asset } });
+    const adminTreasury = await prisma.account.findFirst({ where: { kind: "ADMIN_TREASURY", asset } }) ??
+      await prisma.account.create({ data: { kind: "ADMIN_TREASURY", asset } });
+    const feeCollector = await prisma.account.findFirst({ where: { kind: "FEE_COLLECTOR", asset } });
+    if (!feeCollector) await prisma.account.create({ data: { kind: "FEE_COLLECTOR", asset } });
+
+    const faucetSupply = units(asset, SUPPLY_UNITS[asset] * BigInt(80) / BigInt(100));
+    const adminSupply = units(asset, SUPPLY_UNITS[asset] * BigInt(20) / BigInt(100));
+    const genesisHash = `sim_genesis_${asset.toLowerCase()}`;
+    const existing = await prisma.transaction.findUnique({ where: { simHash: genesisHash } });
+    if (!existing) {
+      const tx = await prisma.transaction.create({
+        data: {
+          simHash: genesisHash,
+          type: "FAUCET",
+          from: "GENESIS",
+          to: "TREASURY",
+          asset,
+          amountBase: (BigInt(faucetSupply) + BigInt(adminSupply)).toString(),
+          feeBase: "0",
+          nonce: 0,
+          status: "CONFIRMED",
+          signedPayload: JSON.stringify({ network: "ult-demo-1", genesis: true, asset }),
+          signature: "sim_genesis",
+          idempotencyKey: `genesis-${asset}`,
+          confirmations: 1,
+          ts: new Date(),
+        },
+      });
+      await prisma.journalEntry.createMany({
+        data: [
+          { txId: tx.id, accountId: faucet.id, amountBase: faucetSupply, asset },
+          { txId: tx.id, accountId: adminTreasury.id, amountBase: adminSupply, asset },
+        ],
+      });
+    }
+  }
+}
+
+main()
+  .then(() => prisma.$disconnect())
+  .catch(async (error) => {
+    console.error(error);
+    await prisma.$disconnect();
+    process.exit(1);
+  });

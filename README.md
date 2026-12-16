@@ -1,36 +1,70 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Ult Wallet Demo
 
-## Getting Started
+A closed-loop wallet and ledger simulation using real BIP39 mnemonics, BIP44/SLIP-0010 derivation, ETH/CRO/BTC/SOL address formats, client signatures, and an internal double-entry PostgreSQL ledger. It never calls a blockchain RPC.
 
-First, run the development server:
+## Run locally
 
 ```bash
+docker compose up -d postgres
+npm i
+npx prisma migrate dev
+npx prisma db seed
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+In a second terminal:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run worker
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Copy `.env.example` to `.env` before the first run. If `ADMIN_MNEMONIC` is empty, seed prints an admin mnemonic and uses a deterministic demo fallback.
 
-## Learn More
+## Architecture
 
-To learn more about Next.js, take a look at the following resources:
+```text
+Browser
+  | IndexedDB AES-256-GCM keystore
+  | mnemonic + derived keys
+  v
+Next.js App Router
+  | challenge / signature verification
+  | Zod APIs / role checks / idempotency
+  v
+PostgreSQL
+  | Accounts + JournalEntries + Transactions
+  | Serializable ledger + SELECT FOR UPDATE
+  v
+Confirmation Worker
+  | SimBlocks / confirmations / SSE activity
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+No user secret is sent to or stored by the server. The database stores wallet IDs, public addresses/public keys, sessions, and ledger records. Platform treasury signing is environment-derived for this demo.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Custody and threat model
 
-## Deploy on Vercel
+- Mnemonic and private keys exist in client memory and an AES-256-GCM PBKDF2 (310k iterations) IndexedDB keystore.
+- 6-digit passcode gates unlock, sends, reveal, export, and demo admin actions.
+- Server sessions are 24-hour HTTP-only JWT cookies.
+- Addresses use real formats, but this app cannot detect or credit real on-chain deposits.
+- Every transaction hash is `sim_` prefixed. Never send real funds to demo addresses.
+- The only external market API is read-only CoinGecko with a 60-second cache and static fallback.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Demo script
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Open `/`; create a wallet and complete the backup quiz and 6-digit passcode.
+2. Use **Fund** to claim demo funds.
+3. Restore the seeded admin mnemonic in a second browser/profile through the same sign-in flow.
+4. Open `/admin`; send or airdrop ETH/BTC/SOL to wallet A.
+5. Watch wallet A move Pending → Confirming → Confirmed.
+6. Wallet A sends to wallet B and opens the transaction in `/terminal`.
+7. Restore wallet A in a fresh/incognito profile; balances reappear.
+8. Run `/admin/reconcile` and verify PASS.
+
+## Commands
+
+- `npm test` - derivation, address, signature, BigInt, and concurrency tests
+- `npm run lint` - ESLint
+- `npm run typecheck` - TypeScript
+- `npm run build` - production build
+- `npm run worker` - confirmation worker
