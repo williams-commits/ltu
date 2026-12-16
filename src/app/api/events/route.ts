@@ -9,8 +9,16 @@ export async function GET(request: NextRequest) {
   const stream = new ReadableStream({
     async start(controller) {
       const send = async () => {
+        const walletAddresses = await prisma.wallet.findMany({
+          where: { walletId },
+          select: { address: true },
+        });
+        const addresses = walletAddresses.map((wallet) => wallet.address);
         const transactions = await prisma.transaction.findMany({
-          where: { OR: [{ from: walletId }, { to: walletId }], status: { in: ["PENDING", "CONFIRMED"] } },
+          where: {
+            OR: [{ from: { in: addresses } }, { to: { in: addresses } }],
+            status: { in: ["PENDING", "CONFIRMED"] },
+          },
           orderBy: { createdAt: "desc" },
           take: 20,
         });

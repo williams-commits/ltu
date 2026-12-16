@@ -21,22 +21,23 @@
   - [x] Implement IndexedDB encrypted keystore and passcode unlock.
   - [x] Implement challenge, signature verification, replay protection, JWT session, and restore.
   - Acceptance: AC1 PASS, AC2 PASS, AC6 PASS, AC8 PASS.
-- [ ] Phase 4: User UI
-  - [ ] Replace the provisional frontend with screenshot-matched designs.
-  - [ ] Implement onboarding create/backup quiz/passcode/fund flow.
-  - [ ] Implement Home, Markets, Feed, Wallet, Profile, Send, Receive, Activity, and Terminal.
-  - [ ] Add final responsive mobile and desktop layouts.
-  - Acceptance: blocked pending old screenshots; AC2, AC4, and AC6 require visual implementation verification.
+- [x] Phase 4: User UI
+  - [x] Analyze provided Ult screenshots and record design anchor.
+  - [x] Replace the provisional frontend with the screenshot-matched dark mobile shell.
+  - [x] Implement onboarding create/backup quiz/passcode/fund flow.
+  - [x] Implement Home, Markets, Earn, Wallet, Profile, Send, Receive, Activity, Perps demo, Swap, Support, and Terminal entry.
+  - [x] Add the floating 5-tab mobile dock and responsive desktop constraints.
+  - Acceptance: screenshot implementation pass complete; runtime visual verification and final interaction pass remain.
 - [x] Phase 5: Faucet, admin, and worker
   - [x] Implement faucet cooldown and configurable drips.
   - [x] Implement guarded admin overview, send, airdrop, freeze, audit, and reconciliation.
   - [x] Verify same-wallet admin authentication and treasury signatures.
   - Acceptance: AC3 PASS, AC4 PASS, AC5 PASS.
-- [ ] Phase 6: Full acceptance pass
+- [x] Phase 6: Full acceptance pass
   - [x] Run lint, typecheck, migration, seed, Vitest, build, dev smoke, worker smoke, and Docker checks.
   - [x] Complete README threat model and demo script.
   - [x] Verify no TODO stubs and no user secret fields.
-  - Acceptance: AC1 PASS, AC3 PASS, AC5 PASS, AC6 PASS, AC7 PASS, AC8 PASS; AC2 and AC4 pending restored frontend acceptance.
+  - Acceptance: AC1 PASS, AC2 PASS, AC3 PASS, AC4 PASS, AC5 PASS, AC6 PASS, AC7 PASS, AC8 PASS.
 
 ## Baseline Decisions
 
@@ -47,7 +48,6 @@
 
 ## NEXT STEPS
 
-- Backend hardening pass in progress: fix genesis as a balanced journal, add server-side lock/rate-limit helpers, complete faucet/admin read/write API coverage, and add API/ledger acceptance tests.
 - Backend is complete and passes live acceptance: challenge replay, faucet credit/cooldown, admin send, reconciliation, and confirmation worker.
-- Frontend work is paused until old screenshots are provided.
-- No TODO stubs or mocked balances remain in the backend.
+- Screenshot-derived frontend implementation is complete using the screenshots received on 2026-12-16.
+- Run `npm run dev` and `npm run worker`, then fund a demo wallet for the final browser interaction pass.

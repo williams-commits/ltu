@@ -1,0 +1,1480 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ArrowDownLeft,
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  CircleHelp,
+  Clock3,
+  Copy,
+  Eye,
+  EyeOff,
+  Fingerprint,
+  Headphones,
+  LockKeyhole,
+  QrCode,
+  ScanLine,
+  Search,
+  Settings,
+  ShieldCheck,
+  Wallet as WalletIcon,
+  X,
+} from "lucide-react";
+import { Wallet as EthersWallet } from "ethers";
+import * as ecc from "tiny-secp256k1";
+import nacl from "tweetnacl";
+import { QRCodeSVG } from "qrcode.react";
+import {
+  createMnemonic,
+  deriveWallet,
+  DerivedWallet,
+  validateMnemonic,
+} from "@/lib/crypto/derivation";
+import {
+  decryptKeystore,
+  encryptKeystore,
+  loadLocalKeystore,
+  saveLocalKeystore,
+} from "@/lib/client/keystore";
+import { ASSET_DECIMALS, FEES, NETWORK } from "@/lib/constants";
+import { canonicalPayload, SignedPayload } from "@/lib/ledger";
+
+type Asset = keyof typeof ASSET_DECIMALS;
+type View =
+  | "home"
+  | "markets"
+  | "wallet"
+  | "token-management"
+  | "activity"
+  | "settings"
+  | "send-address"
+  | "send-amount"
+  | "send-review"
+  | "receive"
+  | "fund"
+  | "earn"
+  | "support"
+  | "asset";
+type PriceMap = Record<Asset, number>;
+type WalletAddress = { chain: string; address: string };
+type TransactionRow = {
+  simHash: string;
+  type: string;
+  asset: Asset;
+  amountBase: string;
+  feeBase: string;
+  status: string;
+  confirmations: number;
+  createdAt: string;
+  from: string;
+  to: string;
+};
+const ASSETS: Asset[] = ["BTC", "ETH", "USDC", "CRO", "SOL"];
+const ASSET_NAMES: Record<Asset, string> = {
+  BTC: "Bitcoin",
+  ETH: "Ethereum",
+  USDC: "USD Coin",
+  CRO: "Cronos",
+  SOL: "Solana",
+};
+const FALLBACK_PRICES: PriceMap = {
+  BTC: 96420,
+  ETH: 3521,
+  USDC: 1,
+  CRO: 0.12,
+  SOL: 198,
+};
+const TABS: Array<{ id: "home" | "markets" | "asset" | "send-address" | "wallet"; label: string; Icon: typeof WalletIcon }> = [
+  { id: "home", label: "Explore", Icon: ScanLine },
+  { id: "markets", label: "Markets", Icon: ArrowLeftRight },
+  { id: "asset", label: "Perps", Icon: ArrowLeftRight },
+  { id: "send-address", label: "Swap", Icon: ArrowLeftRight },
+  { id: "wallet", label: "Assets", Icon: WalletIcon },
+];
+
+function bytesFromHex(hex: string): Uint8Array {
+  return Uint8Array.from(hex.match(/.{1,2}/g)?.map((pair) => Number.parseInt(pair, 16)) ?? []);
+}
+
+function hexFromBytes(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function formatBase(value: string, asset: Asset, maxFraction = 6): string {
+  const decimals = ASSET_DECIMALS[asset];
+  const units = BigInt(value);
+  const scale = BigInt(10) ** BigInt(decimals);
+  const whole = units / scale;
+  const fraction = (units % scale).toString().padStart(decimals, "0").slice(0, maxFraction);
+  const trimmed = fraction.replace(/0+$/, "");
+  return trimmed ? `${whole.toLocaleString("en-US")}.${trimmed}` : whole.toLocaleString("en-US");
+}
+
+function amountToBase(value: string, asset: Asset): string {
+  const normalized = value.replace(",", ".");
+  if (!/^\d*\.?\d*$/.test(normalized)) throw new Error("Enter a valid amount");
+  const [whole = "0", fraction = ""] = normalized.split(".");
+  const decimals = ASSET_DECIMALS[asset];
+  if (fraction.length > decimals) throw new Error(`Maximum precision is ${decimals} decimal places`);
+  return (
+    BigInt(whole || "0") * BigInt(10) ** BigInt(decimals) +
+    BigInt((fraction + "0".repeat(decimals)).slice(0, decimals))
+  ).toString();
+}
+
+function formatUsd(value: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+function shortenAddress(address: string): string {
+  if (address.length < 20) return address;
+  return `${address.slice(0, 9)}…${address.slice(-7)}`;
+}
+
+function AssetMark({ asset, size = "md" }: { asset: Asset; size?: "sm" | "md" | "lg" }) {
+  return (
+    <span className={`asset-mark asset-mark-${asset.toLowerCase()} asset-mark-${size}`} aria-hidden="true">
+      {asset === "BTC" ? "₿" : asset === "ETH" ? "◆" : asset === "USDC" ? "$" : asset === "CRO" ? "C" : "S"}
+    </span>
+  );
+}
+
+function ScreenHeader({
+  title,
+  onBack,
+  right,
+}: {
+  title: string;
+  onBack: () => void;
+  right?: React.ReactNode;
+}) {
+  return (
+    <header className="screen-header">
+      <button className="icon-button" aria-label="Go back" onClick={onBack}>
+        <ArrowLeft size={23} />
+      </button>
+      <h1>{title}</h1>
+      {right ?? <span className="screen-header-spacer" />}
+    </header>
+  );
+}
+
+export default function WalletApp() {
+  const [booting, setBooting] = useState(true);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [role, setRole] = useState("USER");
+  const [view, setView] = useState<View>("home");
+  const [activityFilter, setActivityFilter] = useState<"All" | Asset>("All");
+  const [onboarding, setOnboarding] = useState<"none" | "create" | "restore" | "unlock">("none");
+  const [onboardingStep, setOnboardingStep] = useState(1);
+  const [mnemonic, setMnemonic] = useState("");
+  const [walletKeys, setWalletKeys] = useState<DerivedWallet | null>(null);
+  const [quizPrompts, setQuizPrompts] = useState<Array<{ index: number; word: string }>>([]);
+  const [quizAnswers, setQuizAnswers] = useState(["", "", ""]);
+  const [passcode, setPasscode] = useState("");
+  const [unlockPasscode, setUnlockPasscode] = useState("");
+  const [sendPasscode, setSendPasscode] = useState("");
+  const [revealPasscode, setRevealPasscode] = useState("");
+  const [exportPasscode, setExportPasscode] = useState("");
+  const [currentPasscode, setCurrentPasscode] = useState("");
+  const [newPasscode, setNewPasscode] = useState("");
+  const [confirmPasscode, setConfirmPasscode] = useState("");
+  const [showBackup, setShowBackup] = useState(false);
+  const [showBalance, setShowBalance] = useState(true);
+  const [balances, setBalances] = useState<Record<Asset, string>>({
+    BTC: "0",
+    ETH: "0",
+    USDC: "0",
+    CRO: "0",
+    SOL: "0",
+  });
+  const [wallets, setWallets] = useState<WalletAddress[]>([]);
+  const [transactions, setTransactions] = useState<TransactionRow[]>([]);
+  const [prices, setPrices] = useState<PriceMap>(FALLBACK_PRICES);
+  const [priceSource, setPriceSource] = useState("static-fallback");
+  const [selectedAsset, setSelectedAsset] = useState<Asset>("ETH");
+  const [selectedAssetSearch, setSelectedAssetSearch] = useState("");
+  const [tokenSearch, setTokenSearch] = useState("");
+  const [visibleAssets, setVisibleAssets] = useState<Asset[]>(ASSETS);
+  const [recipient, setRecipient] = useState("");
+  const [amount, setAmount] = useState("");
+  const [handle, setHandle] = useState("");
+  const [supportInput, setSupportInput] = useState("");
+  const [supportMessages, setSupportMessages] = useState<Array<{ role: "user" | "support"; text: string }>>([]);
+  const [revealedMnemonic, setRevealedMnemonic] = useState("");
+  const [showRevealControl, setShowRevealControl] = useState(false);
+  const [showExportControl, setShowExportControl] = useState(false);
+  const [showPasscodeControl, setShowPasscodeControl] = useState(false);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const activeAddress = useMemo(
+    () => wallets.find((wallet) => wallet.chain === (selectedAsset === "USDC" ? "ETH" : selectedAsset))?.address ?? "",
+    [selectedAsset, wallets],
+  );
+
+  const totalUsd = useMemo(
+    () => ASSETS.reduce((total, asset) => total + Number(formatBase(balances[asset], asset, 8)) * prices[asset], 0),
+    [balances, prices],
+  );
+
+  const refreshWallet = useCallback(async () => {
+    const [walletResponse, priceResponse] = await Promise.all([
+      fetch("/api/wallet/balances", { cache: "no-store" }),
+      fetch("/api/prices", { cache: "no-store" }),
+    ]);
+    if (walletResponse.ok) {
+      const data = await walletResponse.json();
+      setBalances(data.balances);
+      setWallets(data.wallets);
+      setTransactions(data.transactions);
+    }
+    if (priceResponse.ok) {
+      const data = await priceResponse.json();
+      setPrices(data.prices);
+      setPriceSource(data.source);
+    }
+  }, []);
+
+  const lockWallet = useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setAuthenticated(false);
+    setWalletKeys(null);
+    setMnemonic("");
+    setPasscode("");
+    setUnlockPasscode("");
+    setSendPasscode("");
+    setRevealPasscode("");
+    setOnboarding("unlock");
+    setView("home");
+    setRevealedMnemonic("");
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const response = await fetch("/api/session/me", { cache: "no-store" });
+        if (!active) return;
+        if (response.ok) {
+          const data = await response.json();
+          setAuthenticated(true);
+          setRole(data.user.role);
+          const currentHandle = data.user.handle;
+          if (currentHandle) setHandle(currentHandle);
+          await refreshWallet();
+        } else {
+          const keystore = await loadLocalKeystore();
+          if (active) setOnboarding(keystore ? "unlock" : "none");
+        }
+      } finally {
+        if (active) setBooting(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [refreshWallet]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    const source = new EventSource("/api/events");
+    source.onmessage = () => void refreshWallet();
+    return () => source.close();
+  }, [authenticated, refreshWallet]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const resetTimer = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void lockWallet(), 5 * 60 * 1000);
+    };
+    const activityEvents = ["pointerdown", "keydown", "touchstart"];
+    activityEvents.forEach((event) => window.addEventListener(event, resetTimer, { passive: true }));
+    resetTimer();
+    return () => {
+      clearTimeout(timer);
+      activityEvents.forEach((event) => window.removeEventListener(event, resetTimer));
+    };
+  }, [authenticated, lockWallet]);
+
+  function showError(error: unknown) {
+    setMessage(error instanceof Error ? error.message : "Something went wrong. Please try again.");
+  }
+
+  async function authenticate(keys: DerivedWallet) {
+    const challengeResponse = await fetch("/api/auth/challenge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address: keys.eth.address }),
+    });
+    const challenge = await challengeResponse.json();
+    if (!challengeResponse.ok) throw new Error(challenge.error ?? "Could not start wallet sign-in");
+    const signature = await new EthersWallet(keys.eth.privateKey).signMessage(challenge.message);
+    const response = await fetch("/api/auth/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: challenge.message,
+        signature,
+        wallets: {
+          ETH: keys.eth.address,
+          CRO: keys.cro.address,
+          BTC: keys.btc.address,
+          SOL: keys.sol.address,
+          publicKeys: {
+            ETH: keys.eth.publicKey,
+            CRO: keys.cro.publicKey,
+            BTC: keys.btc.publicKey,
+            SOL: keys.sol.publicKey,
+          },
+        },
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error ?? "Wallet sign-in failed");
+    setWalletKeys(keys);
+    setAuthenticated(true);
+    const sessionResponse = await fetch("/api/session/me", { cache: "no-store" });
+    if (sessionResponse.ok) {
+      const session = await sessionResponse.json();
+      setRole(session.user.role);
+      setHandle(session.user.handle ?? "");
+    }
+    setOnboarding("none");
+    setView("home");
+    await refreshWallet();
+  }
+
+  async function beginCreate() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const phrase = createMnemonic();
+      const keys = await deriveWallet(phrase);
+      const words = phrase.split(" ");
+      const indexes = new Set<number>();
+      while (indexes.size < 3) indexes.add(Math.floor(Math.random() * words.length));
+      setMnemonic(phrase);
+      setWalletKeys(keys);
+      setQuizPrompts([...indexes].map((index) => ({ index, word: words[index] })));
+      setQuizAnswers(["", "", ""]);
+      setShowBackup(false);
+      setOnboardingStep(1);
+      setOnboarding("create");
+    } catch (error) {
+      showError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function finishCreate() {
+    if (!/^\d{6}$/.test(passcode)) {
+      setMessage("Choose a 6-digit passcode.");
+      return;
+    }
+    if (!walletKeys) return;
+    setBusy(true);
+    try {
+      await saveLocalKeystore(await encryptKeystore(passcode, { mnemonic, derived: walletKeys }));
+      await authenticate(walletKeys);
+    } catch (error) {
+      showError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restoreWallet() {
+    if (!validateMnemonic(mnemonic)) {
+      setMessage("Enter a valid 12 or 24 word recovery phrase.");
+      return;
+    }
+    if (!/^\d{6}$/.test(passcode)) {
+      setMessage("Choose a 6-digit passcode.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const keys = await deriveWallet(mnemonic);
+      await saveLocalKeystore(await encryptKeystore(passcode, { mnemonic: keys.mnemonic, derived: keys }));
+      await authenticate(keys);
+    } catch (error) {
+      showError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unlockWallet() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const keystore = await loadLocalKeystore();
+      if (!keystore) throw new Error("No wallet is saved on this device.");
+      const content = (await decryptKeystore(unlockPasscode, keystore)) as {
+        mnemonic: string;
+        derived: DerivedWallet;
+      };
+      setMnemonic(content.mnemonic);
+      await authenticate(content.derived);
+    } catch {
+      setMessage("Could not unlock this wallet. Check your passcode or restore with your recovery phrase.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setProfileHandle() {
+    if (handle.trim().length < 3) {
+      setMessage("Handle must be at least 3 characters.");
+      return;
+    }
+    const response = await fetch("/api/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ handle }),
+    });
+    const data = await response.json();
+    setMessage(response.ok ? "Profile handle saved." : data.error);
+  }
+
+  async function revealRecoveryPhrase() {
+    setMessage("");
+    try {
+      const keystore = await loadLocalKeystore();
+      if (!keystore) throw new Error("No encrypted recovery phrase on this device.");
+      const content = (await decryptKeystore(revealPasscode, keystore)) as { mnemonic: string };
+      setRevealedMnemonic(content.mnemonic);
+    } catch {
+      setMessage("Incorrect passcode.");
+    }
+  }
+
+  async function exportEncryptedKeystore() {
+    const keystore = await loadLocalKeystore();
+    if (!keystore) {
+      setMessage("No encrypted wallet is saved on this device.");
+      return;
+    }
+    try {
+      await decryptKeystore(exportPasscode, keystore);
+    } catch {
+      setMessage("Incorrect passcode.");
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(keystore, null, 2)], { type: "application/json" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "ult-wallet-encrypted-keystore.json";
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setExportPasscode("");
+    setShowExportControl(false);
+  }
+
+  async function updatePasscode() {
+    if (!/^\d{6}$/.test(newPasscode) || newPasscode !== confirmPasscode) {
+      setMessage("New passcodes must match and contain 6 digits.");
+      return;
+    }
+    const keystore = await loadLocalKeystore();
+    if (!keystore) {
+      setMessage("No encrypted wallet is saved on this device.");
+      return;
+    }
+    try {
+      const plaintext = await decryptKeystore(currentPasscode, keystore);
+      await saveLocalKeystore(await encryptKeystore(newPasscode, plaintext));
+      setCurrentPasscode("");
+      setNewPasscode("");
+      setConfirmPasscode("");
+      setShowPasscodeControl(false);
+      setMessage("Passcode updated on this device.");
+    } catch {
+      setMessage("Current passcode is incorrect.");
+    }
+  }
+
+  function setMaxAmount() {
+    const balance = BigInt(balances[selectedAsset]);
+    const fee = BigInt(FEES[selectedAsset]);
+    if (balance <= fee) {
+      setAmount("0");
+      return;
+    }
+    setAmount(formatBase((balance - fee).toString(), selectedAsset, ASSET_DECIMALS[selectedAsset]));
+  }
+
+  function updateKeypad(key: string) {
+    setMessage("");
+    if (key === "delete") {
+      setAmount((previous) => previous.slice(0, -1));
+      return;
+    }
+    if (key === "clear") {
+      setAmount("");
+      return;
+    }
+    if (key === ",") {
+      if (!amount.includes(".") && amount.length === 0) setAmount("0.");
+      else if (!amount.includes(".")) setAmount((previous) => `${previous}.`);
+      return;
+    }
+    const fraction = amount.split(".")[1] ?? "";
+    if (amount.includes(".") && fraction.length >= ASSET_DECIMALS[selectedAsset]) return;
+    setAmount((previous) => `${previous}${key}`);
+  }
+
+  async function submitTransfer() {
+    if (!/^\d{6}$/.test(sendPasscode)) {
+      setMessage("Re-enter your 6-digit passcode to sign.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const keystore = await loadLocalKeystore();
+      if (!keystore) throw new Error("No encrypted wallet is saved on this device.");
+      const content = (await decryptKeystore(sendPasscode, keystore)) as { derived: DerivedWallet };
+      const keys = content.derived;
+      setWalletKeys(keys);
+      const keyName = selectedAsset === "USDC" ? "eth" : selectedAsset.toLowerCase();
+      const walletKey = keys[keyName as "eth" | "btc" | "sol" | "cro"];
+      const chain = selectedAsset === "USDC" ? "ETH" : selectedAsset;
+      const amountBase = amountToBase(amount, selectedAsset);
+      const quoteResponse = await fetch("/api/transfers/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from: walletKey.address, to: recipient.trim(), asset: selectedAsset }),
+      });
+      const quote = await quoteResponse.json();
+      if (!quoteResponse.ok) throw new Error(quote.error ?? "Could not prepare transfer");
+      const payload: SignedPayload = {
+        network: NETWORK,
+        chain,
+        from: walletKey.address,
+        to: recipient.trim(),
+        asset: selectedAsset,
+        amountBase,
+        feeBase: quote.feeBase,
+        nonce: quote.nonce,
+        ts: new Date().toISOString(),
+      };
+      const canonical = canonicalPayload(payload);
+      let signature: string;
+      if (chain === "ETH" || chain === "CRO") {
+        signature = await new EthersWallet(walletKey.privateKey).signMessage(canonical);
+      } else if (chain === "BTC") {
+        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
+        signature = hexFromBytes(ecc.sign(hash, bytesFromHex(walletKey.privateKey)));
+      } else {
+        const keyPair = nacl.sign.keyPair.fromSeed(bytesFromHex(walletKey.privateKey));
+        signature = hexFromBytes(nacl.sign.detached(new TextEncoder().encode(canonical), keyPair.secretKey));
+      }
+
+      const response = await fetch("/api/transfers/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          payload,
+          signature,
+          idempotencyKey: `send:${keys.walletId}:${selectedAsset}:${payload.nonce}`,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Transfer could not be submitted");
+      setMessage(`Submitted ${result.simHash}`);
+      setSendPasscode("");
+      await refreshWallet();
+      setView("activity");
+    } catch (error) {
+      showError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function claimFaucet() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/faucet/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ asset: selectedAsset }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Faucet claim failed");
+      setMessage(`Demo funds submitted · ${data.simHash}`);
+      await refreshWallet();
+    } catch (error) {
+      showError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function beginSend(asset: Asset) {
+    setSelectedAsset(asset);
+    setRecipient("");
+    setAmount("");
+    setSendPasscode("");
+    setMessage("");
+    setView("send-address");
+  }
+
+  function openAsset(asset: Asset) {
+    setSelectedAsset(asset);
+    setView("asset");
+  }
+
+  function navigateBack() {
+    setMessage("");
+    if (view === "send-review") setView("send-amount");
+    else if (view === "send-amount") setView("send-address");
+    else if (view === "send-address" || view === "receive" || view === "fund" || view === "asset") setView("home");
+    else if (view === "activity") setView("wallet");
+    else if (view === "earn" || view === "support") setView("home");
+    else if (view === "token-management") setView("wallet");
+    else setView("home");
+  }
+
+  const displayedAssets = ASSETS.filter((asset) =>
+    `${asset} ${ASSET_NAMES[asset]}`.toLowerCase().includes(selectedAssetSearch.toLowerCase()),
+  );
+  const manageableAssets = ASSETS.filter((asset) =>
+    `${asset} ${ASSET_NAMES[asset]}`.toLowerCase().includes(tokenSearch.toLowerCase()),
+  );
+
+  if (booting) {
+    return (
+      <main className="boot-screen">
+        <div className="brand-wordmark">ult<span className="brand-comet">✦</span></div>
+        <div className="loading-dot" />
+      </main>
+    );
+  }
+
+  if (!authenticated) {
+    return (
+      <main className="auth-page">
+        <section className="auth-panel">
+          <div className="brand-lockup">
+            <div className="brand-wordmark">ult<span className="brand-comet">✦</span></div>
+            <p>Your keys. Your funds.</p>
+          </div>
+          <div className="auth-simulation">SIMULATION · NO REAL FUNDS</div>
+          {onboarding === "unlock" ? (
+            <div className="auth-form">
+              <span className="auth-icon"><LockKeyhole size={22} /></span>
+              <h1>Welcome back</h1>
+              <p>Unlock your wallet on this device.</p>
+              <label className="field-label" htmlFor="unlock-passcode">6-digit passcode</label>
+              <input
+                id="unlock-passcode"
+                className="wallet-input"
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                maxLength={6}
+                type="password"
+                value={unlockPasscode}
+                onChange={(event) => setUnlockPasscode(event.target.value.replace(/\D/g, ""))}
+              />
+              <button className="primary-button" disabled={busy} onClick={() => void unlockWallet()}>
+                {busy ? "Unlocking…" : "Unlock wallet"}
+              </button>
+              <button className="text-button centered" onClick={() => { setMessage(""); setOnboarding("restore"); }}>
+                Restore with recovery phrase
+              </button>
+            </div>
+          ) : onboarding === "create" ? (
+            <div className="auth-form">
+              <div className="progress-caption"><span>STEP {onboardingStep} OF 3</span><span>{onboardingStep === 1 ? "BACKUP" : onboardingStep === 2 ? "VERIFY" : "SECURE"}</span></div>
+              <div className="progress-track"><div style={{ width: `${(onboardingStep / 3) * 100}%` }} /></div>
+              {onboardingStep === 1 && (
+                <>
+                  <h1>Your recovery phrase</h1>
+                  <p>Write these 12 words down in order. Anyone with this phrase can access your wallet.</p>
+                  <button className={`mnemonic-grid ${showBackup ? "is-revealed" : ""}`} onClick={() => setShowBackup((visible) => !visible)}>
+                    {mnemonic.split(" ").map((word, index) => (
+                      <span className="mnemonic-word" key={`${word}-${index}`}>
+                        <small>{String(index + 1).padStart(2, "0")}</small>
+                        <b>{showBackup ? word : "••••••"}</b>
+                      </span>
+                    ))}
+                  </button>
+                  <p className="security-note"><ShieldCheck size={15} /> Never share this phrase. It stays on this device.</p>
+                  <button className="primary-button" onClick={() => { setShowBackup(true); setOnboardingStep(2); }}>
+                    I saved my phrase
+                  </button>
+                </>
+              )}
+              {onboardingStep === 2 && (
+                <>
+                  <h1>Check your backup</h1>
+                  <p>Enter the requested words from your recovery phrase.</p>
+                  <div className="quiz-fields">
+                    {quizPrompts.map((prompt, index) => (
+                      <label className="field-label" key={prompt.index}>
+                        Word {prompt.index + 1}
+                        <input
+                          className="wallet-input"
+                          autoComplete="off"
+                          value={quizAnswers[index]}
+                          onChange={(event) => setQuizAnswers((answers) => answers.map((value, i) => i === index ? event.target.value : value))}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <button
+                    className="primary-button"
+                    onClick={() => {
+                      const correct = quizPrompts.every((prompt, index) => prompt.word === quizAnswers[index].trim().toLowerCase());
+                      if (correct) {
+                        setMessage("");
+                        setOnboardingStep(3);
+                      } else setMessage("Those words don’t match. Check your saved phrase.");
+                    }}
+                  >
+                    Verify phrase
+                  </button>
+                </>
+              )}
+              {onboardingStep === 3 && (
+                <>
+                  <span className="auth-icon"><Fingerprint size={24} /></span>
+                  <h1>Secure your wallet</h1>
+                  <p>Your passcode encrypts the wallet stored in this browser.</p>
+                  <label className="field-label" htmlFor="create-passcode">Choose a 6-digit passcode</label>
+                  <input
+                    id="create-passcode"
+                    className="wallet-input"
+                    autoComplete="new-password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    type="password"
+                    value={passcode}
+                    onChange={(event) => setPasscode(event.target.value.replace(/\D/g, ""))}
+                  />
+                  <button className="primary-button" disabled={busy} onClick={() => void finishCreate()}>
+                    {busy ? "Securing…" : "Create wallet"}
+                  </button>
+                  <p className="security-note"><ShieldCheck size={15} /> Keys are encrypted locally and never sent to the server.</p>
+                </>
+              )}
+            </div>
+          ) : onboarding === "restore" ? (
+            <div className="auth-form">
+              <span className="auth-icon"><ArrowDownLeft size={22} /></span>
+              <h1>Restore wallet</h1>
+              <p>Enter your 12 or 24-word recovery phrase to restore your demo wallet.</p>
+              <label className="field-label" htmlFor="restore-phrase">Recovery phrase</label>
+              <textarea
+                id="restore-phrase"
+                className="wallet-input phrase-input"
+                autoComplete="off"
+                spellCheck={false}
+                value={mnemonic}
+                onChange={(event) => setMnemonic(event.target.value)}
+                placeholder="Enter your recovery phrase"
+              />
+              <label className="field-label" htmlFor="restore-passcode">New 6-digit passcode</label>
+              <input
+                id="restore-passcode"
+                className="wallet-input"
+                inputMode="numeric"
+                maxLength={6}
+                type="password"
+                value={passcode}
+                onChange={(event) => setPasscode(event.target.value.replace(/\D/g, ""))}
+              />
+              <button className="primary-button" disabled={busy} onClick={() => void restoreWallet()}>
+                {busy ? "Restoring…" : "Restore wallet"}
+              </button>
+              <button className="text-button centered" onClick={() => { setMessage(""); setOnboarding("none"); }}>
+                Back to welcome
+              </button>
+            </div>
+          ) : (
+            <div className="auth-form welcome-actions">
+              <button className="primary-button" disabled={busy} onClick={() => void beginCreate()}>
+                <WalletIcon size={19} /> Create Web3 wallet
+              </button>
+              <button className="outline-button" onClick={() => { setMnemonic(""); setOnboarding("restore"); }}>
+                <ArrowDownLeft size={19} /> Restore wallet
+              </button>
+              <p className="terms-note">Wallet-native sign-in · no email or password</p>
+            </div>
+          )}
+          {message && <div className="inline-message error-message">{message}</div>}
+          <p className="auth-footnote">Ult Demo Network · off-chain ledger</p>
+        </section>
+      </main>
+    );
+  }
+
+  const renderAssetRow = (asset: Asset, compact = false) => {
+    const amountValue = Number(formatBase(balances[asset], asset, 8));
+    const usd = amountValue * prices[asset];
+    return (
+      <button className={`asset-row ${compact ? "asset-row-compact" : ""}`} key={asset} onClick={() => openAsset(asset)}>
+        <AssetMark asset={asset} />
+        <span className="asset-row-copy">
+          <b>{ASSET_NAMES[asset]}</b>
+          <small>{asset}</small>
+        </span>
+        <span className="asset-row-value">
+          <b>{showBalance ? formatUsd(usd) : "••••"}</b>
+          <small>{showBalance ? `${formatBase(balances[asset], asset)} ${asset}` : "••••"}</small>
+        </span>
+        <ChevronRight className="asset-chevron" size={18} />
+      </button>
+    );
+  };
+
+  const renderTransaction = (transaction: TransactionRow, index: number) => {
+    const isIncoming = wallets.some((wallet) => wallet.address === transaction.to);
+    const title = transaction.type === "FAUCET" ? "Faucet credit" : isIncoming ? "Received" : "Sent";
+    const amountValue = formatBase(transaction.amountBase, transaction.asset);
+    return (
+      <a className="activity-row" href={`/terminal/tx/${transaction.simHash}`} key={`${transaction.simHash}-${index}`}>
+        <span className={`activity-icon ${isIncoming ? "activity-incoming" : ""}`}>
+          {isIncoming ? <ArrowDownLeft size={19} /> : <ArrowUpRight size={19} />}
+        </span>
+        <span className="activity-copy">
+          <b>{title}</b>
+          <small>{transaction.asset} · {new Date(transaction.createdAt).toLocaleDateString()}</small>
+        </span>
+        <span className="activity-value">
+          <b>{isIncoming ? "+" : "−"}{amountValue} {transaction.asset}</b>
+          <small className={`status-label status-${transaction.status.toLowerCase()}`}>
+            {transaction.status === "CONFIRMED" ? "Confirmed" : transaction.status === "PENDING" ? `Confirming ${transaction.confirmations}` : transaction.status}
+          </small>
+        </span>
+      </a>
+    );
+  };
+
+  return (
+    <div className="wallet-shell">
+      <header className="app-header">
+        <button className="brand-button" onClick={() => setView("home")} aria-label="Ult Wallet home">
+          <span className="brand-wordmark">ult<span className="brand-comet">✦</span></span>
+          <span className="wallet-label">Wallet 1 <span className="network-dot" /></span>
+        </button>
+        <div className="header-actions">
+          <button className="icon-button header-only-desktop" aria-label="Scan receive address" onClick={() => setView("receive")}><ScanLine size={22} /></button>
+          <button className="icon-button" aria-label="Past activity" onClick={() => setView("activity")}><Clock3 size={22} /></button>
+          <button className="icon-button" aria-label="Settings" onClick={() => setView("settings")}><Settings size={22} /></button>
+          <button className="icon-button" aria-label="Support" onClick={() => setView("support")}><Headphones size={22} /></button>
+          <button className="topup-button" onClick={() => { setSelectedAsset("ETH"); setView("fund"); }}>＋ <span>Top up</span></button>
+        </div>
+      </header>
+
+      <div className="network-strip"><span className="network-dot" /> Ult Demo Network <span>·</span> <b className="simulation-status">SIMULATION · NO REAL FUNDS</b></div>
+
+      {view === "home" && (
+        <main className="wallet-main">
+          <div className="home-tabs">
+            <span className="selected-pill">For you</span>
+            {role === "ADMIN" && <a className="admin-link" href="/admin">Admin console <ArrowRight size={14} /></a>}
+          </div>
+          <section className="balance-hero">
+            <div className="section-eyebrow">Total value <button className="subtle-icon" aria-label="Toggle balance visibility" onClick={() => setShowBalance((visible) => !visible)}>{showBalance ? <Eye size={16} /> : <EyeOff size={16} />}</button></div>
+            <div className="total-value">{showBalance ? formatUsd(totalUsd) : "••••••"}</div>
+            <div className="balance-caption"><span className="simulation-dot" /> Demo balance <span>·</span> No real funds</div>
+          </section>
+
+          <section className="quick-actions" aria-label="Wallet actions">
+            <button onClick={() => beginSend("ETH")}><span className="quick-action-icon"><ArrowUpRight size={22} /></span><b>Send</b></button>
+            <button onClick={() => { setSelectedAsset("ETH"); setView("receive"); }}><span className="quick-action-icon"><ArrowDownLeft size={22} /></span><b>Receive</b></button>
+            <button onClick={() => { setSelectedAsset("ETH"); setView("fund"); }}><span className="quick-action-icon"><WalletIcon size={21} /></span><b>Fund</b></button>
+            <button onClick={() => setView("activity")}><span className="quick-action-icon"><Clock3 size={21} /></span><b>Activity</b></button>
+          </section>
+
+          <section className="content-section">
+            <div className="section-heading">
+              <h2>Assets</h2>
+              <button className="text-button" onClick={() => setView("token-management")}>Manage <ArrowRight size={15} /></button>
+            </div>
+            <div className="asset-list">
+              {ASSETS.filter((asset) => visibleAssets.includes(asset)).map((asset) => renderAssetRow(asset))}
+            </div>
+          </section>
+
+          <section className="content-section market-preview">
+            <div className="section-heading">
+              <div><h2>Markets</h2><p>Market data · demo · {priceSource}</p></div>
+              <button className="text-button" onClick={() => setView("markets")}>See all <ArrowRight size={15} /></button>
+            </div>
+            <div className="market-chip-list">
+              {ASSETS.slice(0, 4).map((asset) => (
+                <button className="market-chip" key={asset} onClick={() => openAsset(asset)}>
+                  <AssetMark asset={asset} size="sm" />
+                  <b>{asset}</b>
+                  <span>{formatUsd(prices[asset])}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+          <section className="content-section earn-preview">
+            <div className="section-heading">
+              <h2>Earn</h2>
+              <button className="text-button" onClick={() => setView("earn")}>Explore earn <ArrowRight size={15} /></button>
+            </div>
+            <button className="earn-card" onClick={() => setView("earn")}>
+              <span className="earn-card-icon">₿</span>
+              <span><b>BTC demo yield</b><small>Simulation only · no real investment</small></span>
+              <b className="earn-apy">0.00%</b>
+            </button>
+          </section>
+
+          {transactions.length > 0 && (
+            <section className="content-section">
+              <div className="section-heading"><h2>Recent activity</h2><button className="text-button" onClick={() => setView("activity")}>View all <ArrowRight size={15} /></button></div>
+              <div className="activity-list">{transactions.slice(0, 3).map(renderTransaction)}</div>
+            </section>
+          )}
+        </main>
+      )}
+
+      {view === "markets" && (
+        <main className="wallet-main subpage-main">
+          <div className="page-title-block"><h1>Markets</h1><p>Read-only market data for demo assets</p></div>
+          <label className="market-search">
+            <Search size={18} />
+            <input value={selectedAssetSearch} onChange={(event) => setSelectedAssetSearch(event.target.value)} placeholder="Search by name or symbol" />
+          </label>
+          <div className="market-banner">
+            <span className="market-banner-icon"><ArrowLeftRight size={20} /></span>
+            <div><b>Market data · demo</b><p>Prices are informational only. Trading is disabled.</p></div>
+          </div>
+          <div className="asset-list market-full-list">
+            {displayedAssets.map((asset) => (
+              <button className="asset-row" key={asset} onClick={() => openAsset(asset)}>
+                <AssetMark asset={asset} />
+                <span className="asset-row-copy"><b>{ASSET_NAMES[asset]}</b><small>{asset}</small></span>
+                <span className="asset-row-value"><b>{formatUsd(prices[asset])}</b><small>Market data · demo</small></span>
+                <ChevronRight className="asset-chevron" size={18} />
+              </button>
+            ))}
+          </div>
+          <p className="disclaimer"><ShieldCheck size={15} /> No trades, swaps, external transfers, or blockchain activity occur in this demo.</p>
+        </main>
+      )}
+
+      {view === "wallet" && (
+        <main className="wallet-main subpage-main">
+          <div className="page-title-block wallet-title"><div><h1>Assets</h1><p>{wallets.length || 0} public addresses · one wallet identity</p></div><button className="round-action" aria-label="Wallet settings" onClick={() => setView("settings")}><Settings size={20} /></button></div>
+          <div className="asset-list">{ASSETS.filter((asset) => visibleAssets.includes(asset)).map((asset) => renderAssetRow(asset))}</div>
+          <button className="outline-button full-button" onClick={() => setView("token-management")}>Manage crypto <Settings size={17} /></button>
+          <section className="content-section address-section">
+            <div className="section-heading"><h2>Your addresses</h2></div>
+            <div className="address-list">
+              {wallets.map((wallet) => (
+                <button className="address-row" key={wallet.chain} onClick={() => {
+                  navigator.clipboard.writeText(wallet.address).then(() => setMessage(`${wallet.chain} address copied`)).catch(showError);
+                }}>
+                  <span className="address-chain">{wallet.chain}</span>
+                  <code>{shortenAddress(wallet.address)}</code>
+                  <Copy size={16} />
+                </button>
+              ))}
+            </div>
+          </section>
+          <button className="outline-button full-button" onClick={() => setView("activity")}>Transaction history <ArrowRight size={17} /></button>
+        </main>
+      )}
+
+      {view === "token-management" && (
+        <main className="wallet-main subpage-main">
+          <ScreenHeader title="Token management" onBack={() => setView("wallet")} />
+          <label className="market-search token-search">
+            <Search size={18} />
+            <input value={tokenSearch} onChange={(event) => setTokenSearch(event.target.value)} placeholder="Search token" />
+          </label>
+          <p className="settings-intro">Choose which supported demo assets to show in your wallet.</p>
+          <div className="asset-list token-management-list">
+            {manageableAssets.map((asset) => (
+              <label className="token-toggle-row" key={asset}>
+                <AssetMark asset={asset} />
+                <span className="asset-row-copy"><b>{ASSET_NAMES[asset]}</b><small>{formatBase(balances[asset], asset)} {asset}</small></span>
+                <input
+                  type="checkbox"
+                  checked={visibleAssets.includes(asset)}
+                  onChange={() => setVisibleAssets((current) =>
+                    current.includes(asset) ? current.filter((value) => value !== asset) : [...current, asset],
+                  )}
+                  aria-label={`Show ${ASSET_NAMES[asset]} on wallet`}
+                />
+              </label>
+            ))}
+          </div>
+          <p className="disclaimer"><ShieldCheck size={15} /> Only ETH, BTC, SOL, CRO, and USDC are supported in this demo.</p>
+        </main>
+      )}
+
+      {view === "activity" && (
+        <main className="wallet-main subpage-main">
+          <ScreenHeader title="Past activity" onBack={navigateBack} />
+          <div className="activity-filter-row">
+            {(["All", ...ASSETS] as Array<"All" | Asset>).map((filter) => (
+              <button
+                className={`filter-pill ${filter === activityFilter ? "filter-selected" : ""}`}
+                key={filter}
+                onClick={() => setActivityFilter(filter)}
+              >
+                {filter}
+              </button>
+            ))}
+          </div>
+          {transactions.filter((transaction) => activityFilter === "All" || transaction.asset === activityFilter).length ? (
+            <div className="activity-list">
+              {transactions
+                .filter((transaction) => activityFilter === "All" || transaction.asset === activityFilter)
+                .map(renderTransaction)}
+            </div>
+          ) : (
+            <div className="empty-state activity-empty">
+              <h2>No past activity</h2>
+              <p>Your move will appear here.</p>
+            </div>
+          )}
+        </main>
+      )}
+
+      {view === "settings" && (
+        <main className="wallet-main subpage-main">
+          <ScreenHeader title="Settings" onBack={navigateBack} />
+          <div className="profile-summary">
+            <div className="profile-avatar">U</div>
+            <b>{handle || "Wallet 1"}</b>
+            <small>{shortenAddress(wallets.find((wallet) => wallet.chain === "ETH")?.address ?? "")}</small>
+          </div>
+          <SettingsGroup title="Security">
+            <button className="settings-row" onClick={() => { setRevealPasscode(""); setRevealedMnemonic(""); setShowRevealControl(true); }}>
+              <span><b>Recovery phrase</b><small>Passcode protected</small></span><ChevronRight size={20} />
+            </button>
+            <button className="settings-row" onClick={() => { setExportPasscode(""); setShowExportControl(true); }}>
+              <span><b>Export encrypted keystore</b><small>Encrypted backup file</small></span><ChevronRight size={20} />
+            </button>
+            <button className="settings-row" onClick={() => setShowPasscodeControl((visible) => !visible)}>
+              <span><b>Change passcode</b><small>Update local wallet encryption</small></span><ChevronRight size={20} />
+            </button>
+          </SettingsGroup>
+          <SettingsGroup title="Profile">
+            <div className="settings-handle-field">
+                <label htmlFor="public-handle">Public handle</label>
+                <input id="public-handle" className="wallet-input" value={handle} onChange={(event) => setHandle(event.target.value)} placeholder="Choose a handle" />
+              <button className="text-button" onClick={() => void setProfileHandle()}>Save handle</button>
+              </div>
+          </SettingsGroup>
+          <SettingsGroup title="Assets">
+            <button className="settings-row" onClick={() => setView("token-management")}>
+              <span><b>Token management</b><small>Choose visible demo assets</small></span><ChevronRight size={20} />
+            </button>
+            <button className="settings-row" onClick={() => setView("activity")}>
+              <span><b>Transaction history</b><small>{transactions.length} simulated transactions</small></span><ChevronRight size={20} />
+            </button>
+          </SettingsGroup>
+          <SettingsGroup title="Network">
+            <div className="settings-row settings-static"><span><b>Ult Demo Network</b><small>Internal off-chain ledger</small></span><span className="simulation-dot" /></div>
+            <div className="settings-row settings-static"><span><b>External deposits</b><small>Not supported</small></span><CircleHelp size={18} /></div>
+          </SettingsGroup>
+          <SettingsGroup title="Support">
+            <a className="settings-row" href="/terminal"><span><b>Demo Terminal</b><small>Simulated blocks and transactions</small></span><ChevronRight size={20} /></a>
+            {role === "ADMIN" && <a className="settings-row" href="/admin"><span><b>Admin console</b><small>Restricted demo tools</small></span><ChevronRight size={20} /></a>}
+          </SettingsGroup>
+          <button className="danger-outline full-button" onClick={() => void lockWallet()}><LockKeyhole size={17} /> Lock wallet</button>
+          <div className="inline-message" hidden={!showExportControl}>
+            <div className="reveal-controls">
+              <b>Confirm export</b>
+              <p>Enter your passcode to export the encrypted keystore file.</p>
+              <input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={exportPasscode} onChange={(event) => setExportPasscode(event.target.value.replace(/\D/g, ""))} placeholder="6-digit passcode" />
+              <button className="primary-button" onClick={() => void exportEncryptedKeystore()}>Export keystore</button>
+            </div>
+          </div>
+          <div className="inline-message" hidden={!showPasscodeControl}>
+            <div className="reveal-controls">
+              <b>Change passcode</b>
+              <input className="wallet-input" style={{ marginTop: 10 }} inputMode="numeric" maxLength={6} type="password" value={currentPasscode} onChange={(event) => setCurrentPasscode(event.target.value.replace(/\D/g, ""))} placeholder="Current passcode" />
+              <input className="wallet-input" style={{ marginTop: 9 }} inputMode="numeric" maxLength={6} type="password" value={newPasscode} onChange={(event) => setNewPasscode(event.target.value.replace(/\D/g, ""))} placeholder="New passcode" />
+              <input className="wallet-input" style={{ marginTop: 9 }} inputMode="numeric" maxLength={6} type="password" value={confirmPasscode} onChange={(event) => setConfirmPasscode(event.target.value.replace(/\D/g, ""))} placeholder="Confirm new passcode" />
+              <button className="primary-button" onClick={() => void updatePasscode()}>Save passcode</button>
+            </div>
+          </div>
+          <div className="inline-message" hidden={!showRevealControl}>
+            {!revealedMnemonic ? (
+              <div className="reveal-controls">
+                <b>Reveal recovery phrase</b>
+                <p>Only reveal this where no one else can see your screen.</p>
+                <input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={revealPasscode} onChange={(event) => setRevealPasscode(event.target.value.replace(/\D/g, ""))} placeholder="6-digit passcode" />
+                <button className="primary-button" onClick={() => void revealRecoveryPhrase()}>Reveal phrase</button>
+              </div>
+            ) : (
+              <div className="revealed-phrase">
+                <div className="reveal-heading"><b>Recovery phrase</b><button className="icon-button" onClick={() => { setRevealedMnemonic(""); setShowRevealControl(false); }} aria-label="Hide recovery phrase"><EyeOff size={18} /></button></div>
+                <p>Never share or screenshot these words.</p>
+                <div className="revealed-words">{revealedMnemonic.split(" ").map((word, index) => <span key={`${word}-${index}`}><small>{index + 1}</small>{word}</span>)}</div>
+              </div>
+            )}
+          </div>
+        </main>
+      )}
+
+      {view === "send-address" && (
+        <main className="wallet-main flow-main">
+          <ScreenHeader title="Sending" onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
+          <button className="send-asset-summary" onClick={() => setView("asset")}>
+            <AssetMark asset={selectedAsset} />
+            <span><b>{selectedAsset}</b><small>Balance {formatBase(balances[selectedAsset], selectedAsset)} {selectedAsset}</small></span>
+            <ChevronRight size={18} />
+          </button>
+          <section className="send-form-section">
+            <label className="field-label" htmlFor="recipient-address">Recipient address</label>
+            <div className="recipient-input-wrap">
+              <input
+                id="recipient-address"
+                className="wallet-input"
+                autoComplete="off"
+                spellCheck={false}
+                value={recipient}
+                onChange={(event) => setRecipient(event.target.value.trim())}
+                placeholder="Paste demo wallet address"
+              />
+              <button className="recipient-qr-button" aria-label="Scan code is unavailable in this demo" title="Camera scanning is not enabled in the demo"><QrCode size={20} /></button>
+            </div>
+            <p className="helper-text">Send only to an address registered on Ult Demo Network.</p>
+            <div className="network-info">
+              <span>Network</span><b><span className="network-dot" /> Ult Demo Network</b>
+            </div>
+          </section>
+          {message && <div className="inline-message error-message">{message}</div>}
+          <button
+            className="primary-button flow-bottom-button"
+            disabled={!recipient.trim()}
+            onClick={() => { setMessage(""); setView("send-amount"); }}
+          >
+            Next
+          </button>
+        </main>
+      )}
+
+      {view === "send-amount" && (
+        <main className="wallet-main flow-main amount-flow">
+          <ScreenHeader title={`Send ${selectedAsset}`} onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
+          <div className="balance-line">
+            <AssetMark asset={selectedAsset} />
+            <span><b>Balance {selectedAsset}</b><small>{ASSET_NAMES[selectedAsset]}</small></span>
+            <strong>{formatBase(balances[selectedAsset], selectedAsset)} {selectedAsset}</strong>
+          </div>
+          <div className="amount-entry">
+            <div className="amount-value-line">
+              <span className="amount-number">{amount || "0"}</span>
+              <span className="amount-symbol">{selectedAsset}</span>
+            </div>
+            <span className="amount-usd">≈ {formatUsd((Number(amount || 0) || 0) * prices[selectedAsset])} USD</span>
+          </div>
+          <div className="max-row">
+            <button className="clear-amount" onClick={() => setAmount("")}>Clear</button>
+            <button className="max-amount" onClick={setMaxAmount}>Max amount</button>
+          </div>
+          <div className="numeric-keypad">
+            {["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "delete"].map((key) => (
+              <button key={key} onClick={() => updateKeypad(key)} aria-label={key === "delete" ? "Delete digit" : key === "," ? "Decimal separator" : key}>
+                {key === "delete" ? <span className="backspace-glyph">⌫</span> : key}
+              </button>
+            ))}
+          </div>
+          <div className="fee-hint">Network fee <b>{formatBase(FEES[selectedAsset], selectedAsset)} {selectedAsset}</b> <span>· charged in {selectedAsset}</span></div>
+          {message && <div className="inline-message error-message">{message}</div>}
+          <button
+            className="primary-button flow-bottom-button"
+            disabled={!amount || BigInt((() => { try { return amountToBase(amount, selectedAsset); } catch { return "0"; } })()) <= BigInt(0)}
+            onClick={() => {
+              try {
+                const amountBase = BigInt(amountToBase(amount, selectedAsset));
+                const available = BigInt(balances[selectedAsset]);
+                const total = amountBase + BigInt(FEES[selectedAsset]);
+                if (total > available) {
+                  setMessage("Insufficient balance for amount and fee.");
+                  return;
+                }
+                setMessage("");
+                setView("send-review");
+              } catch (error) {
+                showError(error);
+              }
+            }}
+          >
+            Review transfer
+          </button>
+        </main>
+      )}
+
+      {view === "send-review" && (
+        <main className="wallet-main flow-main">
+          <ScreenHeader title="Review transfer" onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
+          <div className="review-asset"><AssetMark asset={selectedAsset} /><div><b>{ASSET_NAMES[selectedAsset]}</b><small>{selectedAsset} · Ult Demo Network</small></div></div>
+          <div className="review-total">
+            <b>{amount} <span>{selectedAsset}</span></b>
+            <small>≈ {formatUsd((Number(amount || 0) || 0) * prices[selectedAsset])}</small>
+          </div>
+          <div className="review-card">
+            <ReviewLine label="Recipient" value={shortenAddress(recipient)} />
+            <ReviewLine label="Amount" value={`${amount} ${selectedAsset}`} />
+            <ReviewLine label="Fee" value={`${formatBase(FEES[selectedAsset], selectedAsset)} ${selectedAsset}`} />
+            <ReviewLine label="Total" value={`${formatBase((BigInt(amountToBase(amount, selectedAsset)) + BigInt(FEES[selectedAsset])).toString(), selectedAsset)} ${selectedAsset}`} strong />
+          </div>
+          <div className="simulation-callout"><ShieldCheck size={17} /><span>This transfer exists only in the demo ledger. No blockchain or real funds are involved.</span></div>
+          <label className="field-label" htmlFor="send-confirm-passcode">Confirm with your 6-digit passcode</label>
+          <input id="send-confirm-passcode" className="wallet-input passcode-field" type="password" inputMode="numeric" maxLength={6} value={sendPasscode} onChange={(event) => setSendPasscode(event.target.value.replace(/\D/g, ""))} />
+          {message && <div className="inline-message error-message">{message}</div>}
+          <button className="primary-button flow-bottom-button" disabled={busy} onClick={() => void submitTransfer()}>
+            {busy ? "Signing…" : "Confirm & send"}
+          </button>
+        </main>
+      )}
+
+      {view === "receive" && (
+        <main className="wallet-main flow-main receive-main">
+          <ScreenHeader title="Receive address" onBack={navigateBack} right={<button className="icon-button" aria-label="Close receive" onClick={() => setView("home")}><X size={23} /></button>} />
+          <div className="receive-asset-selector">
+            <AssetMark asset={selectedAsset} />
+            <div><b>{ASSET_NAMES[selectedAsset]}</b><small>{selectedAsset} · demo address format</small></div>
+            <select aria-label="Choose asset" value={selectedAsset} onChange={(event) => setSelectedAsset(event.target.value as Asset)}>
+              {ASSETS.map((asset) => <option value={asset} key={asset}>{asset}</option>)}
+            </select>
+          </div>
+          <div className="receive-content">
+            <div className="qr-frame">
+              <QRCodeSVG value={activeAddress || "ult-demo-address-unavailable"} size={224} bgColor="#ffffff" fgColor="#111111" level="M" />
+              <div className={`qr-mark qr-mark-${selectedAsset.toLowerCase()}`}><AssetMark asset={selectedAsset} size="sm" /></div>
+            </div>
+            <h2>Your {ASSET_NAMES[selectedAsset]} address</h2>
+            <p>Use this address to receive {selectedAsset} on Ult Demo Network only.</p>
+            <button className="address-copy" onClick={() => {
+              navigator.clipboard.writeText(activeAddress).then(() => setMessage("Address copied")).catch(showError);
+            }}>
+              <AssetMark asset={selectedAsset} size="sm" />
+              <code>{shortenAddress(activeAddress)}</code>
+              <Copy size={18} />
+            </button>
+            <p className="receive-warning">Never send real funds. On-chain deposits cannot be detected or credited.</p>
+          </div>
+          <button className="primary-button flow-bottom-button" onClick={() => {
+            navigator.clipboard.writeText(activeAddress).then(() => setMessage("Address copied")).catch(showError);
+          }}>
+            <Copy size={18} /> Copy address
+          </button>
+          {message && <div className="toast-message"><Check size={15} /> {message}</div>}
+        </main>
+      )}
+
+      {view === "fund" && (
+        <main className="wallet-main subpage-main">
+          <ScreenHeader title="Top up" onBack={navigateBack} />
+          <div className="page-title-block"><h1>Top up once</h1><p>Get a fixed amount of demo funds to try your wallet.</p></div>
+          <div className="asset-list">
+            {ASSETS.map((asset) => (
+              <button className={`asset-row ${selectedAsset === asset ? "row-selected" : ""}`} key={asset} onClick={() => setSelectedAsset(asset)}>
+                <AssetMark asset={asset} />
+                <span className="asset-row-copy"><b>{ASSET_NAMES[asset]}</b><small>{asset}</small></span>
+                <span className="asset-row-value"><b>{formatBase(({ ETH: "500000000000000000", BTC: "1000000", SOL: "5000000000", CRO: "100000000000000000000", USDC: "500000000" })[asset], asset)} {asset}</b><small>Once per 24 hours</small></span>
+                <span className={`radio-dot ${selectedAsset === asset ? "radio-selected" : ""}`} />
+              </button>
+            ))}
+          </div>
+          <div className="simulation-callout"><ShieldCheck size={17} /><span>Faucet credits are simulated and subject to a server-enforced 24-hour cooldown per asset.</span></div>
+          {message && <div className="inline-message">{message}</div>}
+          <button className="primary-button full-button" disabled={busy} onClick={() => void claimFaucet()}>{busy ? "Submitting…" : `Get ${selectedAsset} demo funds`}</button>
+        </main>
+      )}
+
+      {view === "earn" && (
+        <main className="wallet-main subpage-main earn-page">
+          <ScreenHeader title="Earn" onBack={navigateBack} />
+          <section className="earn-hero">
+            <span>Earn balance</span>
+            <b>$0.00</b>
+            <small><span className="network-dot" /> Closed-loop demo</small>
+          </section>
+          <div className="earn-feature-card">
+            <span className="earn-feature-mark">C</span>
+            <div><b>Ult Demo Earn</b><p>Explore fixed demo balances and cooldowns.</p></div>
+          </div>
+          <div className="earn-search">
+            <Search size={18} />
+            <input placeholder="Search asset or product" />
+          </div>
+          <div className="earn-filter-row">
+            {["Stablecoins", "Vaults", "Staking", "DeFi"].map((filter, index) => (
+              <button className={index === 0 ? "filter-selected" : ""} key={filter}>{filter}</button>
+            ))}
+          </div>
+          <div className="asset-list earn-list">
+            {(["USDC", "ETH", "CRO", "SOL", "BTC"] as Asset[]).map((asset) => (
+              <button className="asset-row" key={asset} onClick={() => setView("fund")}>
+                <AssetMark asset={asset} />
+                <span className="asset-row-copy"><b>{ASSET_NAMES[asset]}</b><small>{asset} demo earn</small></span>
+                <span className="asset-row-value"><b className="positive-value">0.00% APY</b><small>Simulation only</small></span>
+                <ChevronRight className="asset-chevron" size={18} />
+              </button>
+            ))}
+          </div>
+        </main>
+      )}
+
+      {view === "support" && (
+        <main className="wallet-main subpage-main support-page">
+          <ScreenHeader title="Ult support" onBack={navigateBack} right={<button className="icon-button" aria-label="Close support" onClick={() => setView("home")}><X size={23} /></button>} />
+          <div className="support-thread">
+            <div className="support-message support-incoming">
+              <span className="support-mark"><span className="brand-comet">✦</span></span>
+              <div>
+                <b>Ult</b>
+                <p>Thanks for reaching out! Please choose the topic of your inquiry.</p>
+                <small>Demo assistant · no live operator</small>
+              </div>
+            </div>
+            {supportMessages.map((item, index) => (
+              <div className={`support-message ${item.role === "user" ? "support-outgoing" : "support-incoming"}`} key={`${item.text}-${index}`}>
+                {item.role === "support" ? <span className="support-mark"><span className="brand-comet">✦</span></span> : <span />}
+                <div>{item.role === "support" && <b>Ult</b>}<p>{item.text}</p></div>
+              </div>
+            ))}
+          </div>
+          <form
+            className="support-composer"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const text = supportInput.trim();
+              if (!text) return;
+              setSupportMessages((messages) => [...messages, { role: "user", text }]);
+              setSupportInput("");
+              window.setTimeout(() => setSupportMessages((messages) => [...messages, { role: "support", text: "This is a demo support screen. Wallet funds and all transactions are simulated." }]), 350);
+            }}
+          >
+            <button type="button" className="icon-button" aria-label="Attachment unavailable"><Copy size={18} /></button>
+            <input value={supportInput} onChange={(event) => setSupportInput(event.target.value)} placeholder="Type a message…" />
+            <button className="send-message-button" type="submit" aria-label="Send message"><ArrowUpRight size={19} /></button>
+          </form>
+        </main>
+      )}
+
+      {view === "asset" && (
+        <main className="wallet-main subpage-main asset-detail-main">
+          <ScreenHeader title="" onBack={() => setView("home")} />
+          <div className="asset-detail-heading">
+            <div className="asset-detail-name"><AssetMark asset={selectedAsset} size="lg" /><span><b>{ASSET_NAMES[selectedAsset]}</b><small>{selectedAsset}</small></span></div>
+            <div className="asset-detail-price">{formatUsd(prices[selectedAsset])}<small>Market data · demo</small></div>
+          </div>
+          {selectedAsset === "BTC" && (
+            <section className="perps-chart-card">
+              <div className="chart-header">
+                <b>BTC-USD</b>
+                <strong>{formatUsd(prices.BTC)}</strong>
+              </div>
+              <div className="chart-range-row">
+                {["1M", "5M", "15M", "1H", "4H", "1D"].map((range, index) => <button className={index === 5 ? "range-active" : ""} key={range}>{range}</button>)}
+              </div>
+              <div className="market-chart" aria-label="Illustrative demo market chart">
+                <svg viewBox="0 0 520 220" preserveAspectRatio="none">
+                  <defs><linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#42d5eb" stopOpacity=".34" /><stop offset="1" stopColor="#42d5eb" stopOpacity="0" /></linearGradient></defs>
+                  <path d="M0 170 C35 210,55 155,85 185 S125 145,155 172 S195 95,225 125 S270 55,305 84 S350 120,380 72 S430 110,520 34 L520 220 L0 220 Z" fill="url(#chartFill)" />
+                  <path d="M0 170 C35 210,55 155,85 185 S125 145,155 172 S195 95,225 125 S270 55,305 84 S350 120,380 72 S430 110,520 34" fill="none" stroke="#42d5eb" strokeWidth="4" />
+                </svg>
+                <span className="chart-mark">$63,132.32</span>
+              </div>
+              <div className="direction-row">
+                <button className="long-button">▲ Long</button>
+                <button className="short-button">▽ Short</button>
+              </div>
+              <div className="order-card">
+                <div><span>Order type</span><b>Market limit</b></div>
+                <div className="leverage-row"><b>10.0×</b><span>Amount (USD)</span></div>
+                <div className="available-row"><span><i /> Available</span><b>$0.00</b></div>
+              </div>
+              <div className="perps-actions"><button disabled>My trades (0)</button><button disabled>Trading disabled</button></div>
+            </section>
+          )}
+          <div className="asset-balance-card">
+            <span className="section-eyebrow">Your balance</span>
+            <b>{formatBase(balances[selectedAsset], selectedAsset)} <span>{selectedAsset}</span></b>
+            <small>≈ {formatUsd(Number(formatBase(balances[selectedAsset], selectedAsset, 8)) * prices[selectedAsset])}</small>
+          </div>
+          <div className="detail-actions">
+            <button onClick={() => beginSend(selectedAsset)}><ArrowUpRight size={21} /><b>Send</b></button>
+            <button onClick={() => setView("receive")}><ArrowDownLeft size={21} /><b>Receive</b></button>
+            <button onClick={() => setView("fund")}><WalletIcon size={21} /><b>Top up</b></button>
+          </div>
+          <section className="content-section">
+            <div className="section-heading"><h2>Activity</h2><button className="text-button" onClick={() => setView("activity")}>View all <ArrowRight size={15} /></button></div>
+            {transactions.filter((transaction) => transaction.asset === selectedAsset).length
+              ? <div className="activity-list">{transactions.filter((transaction) => transaction.asset === selectedAsset).map(renderTransaction)}</div>
+              : <div className="empty-inline">No transactions yet.</div>}
+          </section>
+          <div className="disclaimer"><ShieldCheck size={15} /> Addresses use real formats. The network is an internal simulation.</div>
+        </main>
+      )}
+
+      <footer className="bottom-dock">
+        <div className="floating-search" onClick={() => setView("markets")} role="button" tabIndex={0} onKeyDown={(event) => event.key === "Enter" && setView("markets")}>
+          <Search size={19} /><span>Search for anything…</span><kbd>⌘ K</kbd>
+        </div>
+        <nav className="bottom-nav" aria-label="Main navigation">
+          {TABS.map(({ id, label, Icon }) => (
+            <button
+              className={`bottom-nav-item ${view === id || id === "asset" && view === "asset" || id === "send-address" && (view === "send-address" || view === "send-amount" || view === "send-review") ? "nav-active" : ""}`}
+              key={id}
+              onClick={() => {
+                setMessage("");
+                if (id === "asset") {
+                  setSelectedAsset("BTC");
+                  setView("asset");
+                } else if (id === "send-address") {
+                  beginSend("ETH");
+                } else {
+                  setView(id);
+                }
+              }}
+            >
+              <Icon size={21} strokeWidth={2.1} /><span>{label}</span>
+            </button>
+          ))}
+        </nav>
+      </footer>
+
+      {message && !["send-address", "send-amount", "send-review", "settings", "fund", "receive"].includes(view) && (
+        <div className={`toast-message ${message.toLowerCase().includes("failed") || message.toLowerCase().includes("error") ? "toast-error" : ""}`}>
+          {message}
+          <button aria-label="Dismiss message" onClick={() => setMessage("")}><X size={14} /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SettingsGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="settings-group">
+      <h2>{title}</h2>
+      <div className="settings-card">{children}</div>
+    </section>
+  );
+}
+
+function ReviewLine({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  return <div className={`review-line ${strong ? "review-line-strong" : ""}`}><span>{label}</span><b>{value}</b></div>;
+}

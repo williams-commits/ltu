@@ -1,0 +1,71 @@
+# DESIGN.md — Ult Wallet Demo
+
+## Identity
+Extracted from the user-provided Ult Wallet screenshots on 2026-12-16. Confident, tactile, high-contrast — a mobile-first crypto wallet with luminous cyan actions, clear asset identity, and little visual clutter.
+
+The screenshots are the primary design reference. The app preserves the visual language while adapting actions and asset names to the closed-loop simulation.
+
+## Palette
+| Role | Hex | Usage |
+|---|---|---|
+| background | `#111111` | Full-screen page canvas |
+| surface | `#1C1C1E` | Asset rows, grouped settings, cards |
+| surface-raised | `#252528` | Keypad, selected chips, input areas |
+| text-primary | `#F7F7F8` | Headings, balances, primary content |
+| text-secondary | `#92959F` | Descriptions, secondary values |
+| accent | `#42D5EB` | Primary actions, focus, selected navigation |
+| success | `#16C784` | Positive movement and confirmed states |
+| danger | `#F04468` | Negative movement and errors |
+| divider | `#303034` | Hairlines and grouped rows |
+
+## Typography
+- Geist Sans (existing Next font) for all UI; bold display and medium-weight labels.
+- Numeric balances use tabular figures and strong scale contrast.
+- Type scale: 12 / 14 / 16 / 20 / 24 / 32 / 42 px.
+- Weights: 400, 500, 700.
+
+## Spacing, radius, borders, shadows
+- Spacing rhythm: 4 / 8 / 12 / 16 / 24 / 32 / 48.
+- Inputs and primary buttons: 16–18 px radius.
+- Asset rows and grouped surfaces: 20–24 px radius.
+- Pills: fully rounded.
+- Thin gray borders and separators; no heavy shadows except a faint cyan action glow.
+
+## Component recipes
+- Primary button: full-width on mobile, cyan fill with near-black bold text, 16 px radius, 56–64 px height.
+- Secondary action: dark surface or transparent with 1 px gray border; cyan for icon/label.
+- Card: charcoal background, thin border, 20 px radius; rows separated by hairlines.
+- Inputs: charcoal surface, 1 px border, cyan focus border; large, readable labels.
+- Asset row: circular token color mark, name/symbol left, amount and USD value right.
+- App shell: mobile-first top header, bottom floating navigation; desktop centered content with wider row layout and top navigation.
+- Send flow: title header, balance, large amount field, numeric keypad, fees and clear/max utilities.
+- Navigation tabs follow the screenshot's floating capsule treatment; only demo-safe routes are exposed.
+
+## Motion
+Use restrained 160–220 ms opacity/transform transitions; no spring-heavy or decorative animation.
+
+## Imagery
+Token marks are simple CSS initials/color discs or lightweight inline iconography. Avoid product photography and external image dependencies. No logos copied from screenshots.
+
+## Do / Don't
+- Do preserve the near-black monochrome canvas and cyan primary actions.
+- Do make balances, asset names, and action hierarchies prominent.
+- Do keep mobile layouts close to the provided 768 px-wide screenshots.
+- Do label the app as a simulation and explain no real funds are used.
+- Don't include Google login, external bank links, trading, perps, swaps, staking, or RPC/network selectors.
+- Don't use unsupported assets from the screenshots; this demo only supports ETH, BTC, SOL, CRO, and USDC.
+- Don't use blue accent from the provisional prototype.
+- Don't make secondary content brighter than primary balance/action content.
+
+## Dark mode
+The supplied Ult interface is dark-only. No light palette is defined.
+
+## Migration map
+| Provisional token/pattern | Screenshot-derived replacement |
+|---|---|
+| `#0A0C10` canvas | `#111111` |
+| `#12151C` card | `#1C1C1E` |
+| `#2E6BFF` blue accent | `#42D5EB` cyan |
+| Desktop fixed sidebar | Floating mobile bottom nav; desktop top/centered navigation |
+| Generic balance rows | Token-led high-contrast asset rows |
+| Form-based send panel | Focused, staged send flow with keypad and visible fee |
