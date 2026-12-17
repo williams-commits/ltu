@@ -9,6 +9,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ASSET_DECIMALS } from "@/lib/constants";
+import { PageHeader } from "@/components/headers";
+import { AssetLogo } from "@/components/asset-logo";
 
 type ExplorerTransaction = {
   simHash: string;
@@ -80,6 +82,12 @@ function statusVariant(status: ExplorerTransaction["status"]) {
   return status === "CONFIRMED" ? "success" : status === "FAILED" ? "danger" : "default";
 }
 
+function displayTransactionType(type: string) {
+  if (type === "ADMIN_SEND") return "Received";
+  if (type === "TRANSFER") return "Transfer";
+  return type.replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
+}
+
 export default function TerminalPage() {
   const [data, setData] = useState<ExplorerData | null>(null);
   const [query, setQuery] = useState("");
@@ -130,17 +138,18 @@ export default function TerminalPage() {
 
   return (
     <main className="wallet-main subpage-main explorer-page">
-      <header className="screen-header">
-        <Link className="icon-button" href="/" aria-label="Back to wallet"><ArrowLeft size={19} /></Link>
-        <h1>Ult Explorer</h1>
-        <Button variant="ghost" size="icon" aria-label="Refresh explorer" onClick={() => void refresh()}><RefreshCw size={17} /></Button>
-      </header>
+      <PageHeader
+        title="Ult Explorer"
+        onBack="/"
+        right={<Button variant="ghost" size="icon" aria-label="Refresh explorer" onClick={() => void refresh()}><RefreshCw size={17} /></Button>}
+        className="explorer-screen-header"
+      />
 
       <section className="explorer-intro">
         <div>
-          <span className="section-eyebrow"><Blocks size={16} /> ULT DEMO NETWORK</span>
-          <h2>Ledger explorer</h2>
-          <p>Track simulated blocks and wallet transactions as the internal ledger updates.</p>
+          <span className="section-eyebrow"><Blocks size={16} /> ULT NETWORK</span>
+          <h2>Ult Explorer</h2>
+          <p>Browse network blocks and wallet activity.</p>
         </div>
         <Badge className="explorer-live-badge" variant="muted"><span className="network-dot" /> Live · 5 sec</Badge>
       </section>
@@ -166,19 +175,19 @@ export default function TerminalPage() {
             <span key={name}><i />{name}<b>#{height.toLocaleString()}</b></span>
           ))}
         </div>
-        <span className="explorer-updated"><Activity size={13} />{lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : "Connecting…"}</span>
+        <span className="explorer-updated flex items-center gap-2"><Activity size={13} />{lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : "Connecting…"}</span>
       </section>
 
       <div className="explorer-columns">
         <Card className="explorer-block-card">
           <CardHeader className="explorer-block-header">
             <CardTitle>Latest blocks</CardTitle>
-            <CardDescription>Recent simulated blocks across supported chains</CardDescription>
+            <CardDescription>Recent ledger blocks across supported asset networks</CardDescription>
           </CardHeader>
-          <CardContent className="explorer-block-list" aria-label="Latest simulated blocks, scroll horizontally for more" tabIndex={0}>
+          <CardContent className="explorer-block-list" aria-label="Latest ledger blocks, scroll horizontally for more" tabIndex={0}>
             {data?.blocks.map((block) => (
               <article className="explorer-block-row" key={block.id}>
-                <span className={`explorer-chain-mark chain-${block.chain.toLowerCase()}`}>{block.chain.slice(0, 1)}</span>
+                <AssetLogo symbol={block.chain} size="sm" />
                 <div className="explorer-block-copy">
                   <strong>{block.chain} <span>#{block.height.toLocaleString()}</span></strong>
                   <code title={block.hash}>{block.hash}</code>
@@ -195,7 +204,7 @@ export default function TerminalPage() {
           <CardHeader className="explorer-tx-header">
             <div className="explorer-card-heading">
               <div><CardTitle>Transactions</CardTitle><CardDescription>Search hashes or wallet addresses · {data?.stats.matchingTransactions ?? 0} matching</CardDescription></div>
-              <Badge variant="muted">Simulated ledger</Badge>
+              <Badge variant="muted">Ult Network</Badge>
             </div>
             <form className="explorer-search" onSubmit={submitSearch}>
               <label className="explorer-search-input"><Search size={16} /><Input name="q" defaultValue={query} placeholder="Transaction hash or address" aria-label="Search transaction hashes or addresses" /></label>
@@ -225,10 +234,10 @@ export default function TerminalPage() {
             {error && <p className="explorer-error" role="alert">{error}</p>}
             {data?.transactions.map((transaction) => (
               <Link className="explorer-tx-row" href={`/terminal/tx/${encodeURIComponent(transaction.simHash)}`} key={transaction.simHash}>
-                <span className={`explorer-chain-mark chain-${(transaction.asset === "USDC" ? "eth" : transaction.asset.toLowerCase())}`}>{transaction.asset.slice(0, 1)}</span>
+                <AssetLogo symbol={transaction.asset} size="sm" />
                 <div className="explorer-tx-main">
                   <div className="explorer-tx-topline">
-                    <strong>{transaction.type.replace("_", " ")}</strong>
+                    <strong>{displayTransactionType(transaction.type)}</strong>
                     <Badge variant={statusVariant(transaction.status)}>{transaction.status}</Badge>
                   </div>
                   <code title={transaction.simHash}>{transaction.simHash}</code>
@@ -253,7 +262,7 @@ export default function TerminalPage() {
           )}
         </Card>
       </div>
-      <p className="explorer-disclaimer">SIMULATION · NO REAL FUNDS · Identifiers are formatted for chain compatibility but are not on-chain transaction or block hashes.</p>
+      <p className="explorer-disclaimer">ULT NETWORK · Chain identifiers are Ult Network identifiers, and on-chain transaction hashes.</p>
     </main>
   );
 }

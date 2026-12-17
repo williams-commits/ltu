@@ -275,7 +275,7 @@ function AdminConsole() {
     }
     const keystore = await loadLocalKeystore();
     if (!keystore) {
-      setMessage("The seeded admin keystore is not available on this device.");
+      setMessage("The administrator keystore is not available on this device.");
       return false;
     }
     try {
@@ -299,16 +299,16 @@ function AdminConsole() {
         body: JSON.stringify({ to: address, asset, amountBase: amount }),
       }).then(readApi);
       if (response.ok && typeof data.simHash !== "string") {
-        setMessage("Treasury send returned an invalid response.");
+        setMessage("Asset send returned an invalid response.");
         return;
       }
-      setMessage(response.ok ? `Submitted ${data.simHash}` : String(data.error ?? "Treasury send failed."));
+      setMessage(response.ok ? `Submitted ${data.simHash}` : String(data.error ?? "Asset send failed."));
       if (response.ok) {
         setAmount("");
         await refresh();
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Treasury send failed.");
+      setMessage(error instanceof Error ? error.message : "Asset send failed.");
     } finally {
       setBusy(false);
     }
@@ -473,7 +473,7 @@ function AdminConsole() {
           <p>Manage treasury, access controls, and support from one place.</p>
         </div>
         <div className="admin-topbar-status">
-          <Badge><span className="admin-badge-dot" /> SIMULATION · NO REAL FUNDS</Badge>
+          <Badge><span className="admin-badge-dot" /> ULT NETWORK</Badge>
           <span className={`admin-live-indicator ${supportInboxLive ? "is-live" : ""}`}>
             <i />{supportInboxLive ? "Support live" : "Connecting"}
           </span>
@@ -482,7 +482,7 @@ function AdminConsole() {
       {!overview && (
         <div className="admin-access-notice" role="status">
           <ShieldCheck size={18} />
-          <span>Admin access required. Restore and sign in with the seeded admin wallet.</span>
+          <span>Administrator access required. Restore and sign in with the administrator wallet.</span>
         </div>
       )}
       {message && <p className="admin-feedback" role="status">{message}</p>}
@@ -507,7 +507,7 @@ function AdminConsole() {
               <h2>System overview</h2>
               <p>Wallet activity and treasury health at a glance.</p>
             </div>
-            <Badge variant="muted"><span className="network-dot" /> Internal simulation</Badge>
+            <Badge variant="muted"><span className="network-dot" /> Ult Network</Badge>
           </div>
 
           <div className="admin-metrics-grid">
@@ -547,7 +547,7 @@ function AdminConsole() {
                     <section className="admin-treasury-account" key={kind}>
                       <div className="admin-treasury-account-heading">
                         <strong>{label}</strong>
-                        <span>{kind === "ADMIN_TREASURY" ? "Funds available for admin sends" : kind === "FAUCET_TREASURY" ? "Reserved for system distribution" : "Accumulated ledger fees"}</span>
+                        <span>{kind === "ADMIN_TREASURY" ? "Assets available for treasury transfers" : kind === "FAUCET_TREASURY" ? "Reserved for system distribution" : "Accumulated network fees"}</span>
                       </div>
                       <div className="admin-treasury-grid">
                         {Object.entries(overview?.treasury[kind] ?? {}).map(([symbol, balance]) => (
@@ -557,7 +557,7 @@ function AdminConsole() {
                             <small>{formatBaseUnits(balance)} base units</small>
                           </div>
                         ))}
-                        {!overview && <p className="admin-empty-note">Treasury data is available to the seeded admin wallet.</p>}
+                        {!overview && <p className="admin-empty-note">Treasury data is available to the administrator wallet.</p>}
                       </div>
                       {kind === "ADMIN_TREASURY" && overview && (
                         <div className="admin-treasury-addresses">
@@ -755,7 +755,7 @@ function AdminConsole() {
                       <>
                         <MessageSquareText size={22} />
                         <b>{overview ? "Select a support chat" : "Admin access required"}</b>
-                        <span>{overview ? "Choose a wallet conversation to view its history and reply." : "Sign in with the seeded admin wallet to open the inbox."}</span>
+                        <span>{overview ? "Choose a wallet conversation to view its history and reply." : "Sign in with the administrator wallet to open the inbox."}</span>
                       </>
                     )}
                   </div>
@@ -772,13 +772,13 @@ function AdminConsole() {
               <h2>Treasury operations</h2>
               <p>All funding actions are signed locally and recorded in the ledger.</p>
             </div>
-            <Badge variant="muted"><ShieldCheck size={13} /> Admin only</Badge>
+            <Badge variant="muted"><ShieldCheck size={13} /> Authorized access</Badge>
           </div>
           <div className="admin-forms-grid">
             <Card>
               <CardHeader>
-                <CardTitle>Send from treasury</CardTitle>
-                <CardDescription>Send demo funds to one wallet. Confirm the recipient before signing.</CardDescription>
+                <CardTitle>Send assets</CardTitle>
+                <CardDescription>Transfer assets to one wallet. Confirm the recipient before signing.</CardDescription>
               </CardHeader>
               <CardContent>
                 <form className="admin-form-grid" onSubmit={(event) => { event.preventDefault(); void send(); }}>
@@ -796,7 +796,7 @@ function AdminConsole() {
                     </Select>
                   </div>
                   <label className="admin-field admin-field-wide">Recipient wallet
-                    <Input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Paste a generated demo address" autoComplete="off" />
+                    <Input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Paste a registered wallet address" autoComplete="off" />
                   </label>
                   <label className="admin-field">Amount in base units
                     <Input value={amount} onChange={(event) => setAmount(event.target.value.replace(/\D/g, ""))} placeholder="Positive integer" inputMode="numeric" />
@@ -805,7 +805,7 @@ function AdminConsole() {
                     <Input value={passcode} onChange={(event) => setPasscode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="6-digit passcode" type="password" inputMode="numeric" maxLength={6} autoComplete="current-password" />
                   </label>
                   <Button type="submit" size="lg" className="admin-form-action" disabled={busy || !overview}>
-                    <Send size={16} /> Sign treasury send
+                    <Send size={16} /> Send assets
                   </Button>
                 </form>
               </CardContent>
@@ -813,7 +813,7 @@ function AdminConsole() {
             <Card>
               <CardHeader>
                 <CardTitle>Bulk airdrop</CardTitle>
-                <CardDescription>Distribute demo balances to multiple wallets with one signed CSV batch.</CardDescription>
+                <CardDescription>Distribute internal ledger balances to multiple wallets with one signed CSV batch.</CardDescription>
               </CardHeader>
               <CardContent>
                 <form className="admin-form-grid" onSubmit={(event) => { event.preventDefault(); void submitAirdrop(); }}>

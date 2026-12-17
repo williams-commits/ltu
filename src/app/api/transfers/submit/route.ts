@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   const senderWallet = await prisma.wallet.findUnique({ where: { address: payload.from } });
   if (!senderWallet || senderWallet.walletId !== walletId) return NextResponse.json({ error: "Sender address is not yours" }, { status: 403 });
   const recipientWallet = await prisma.wallet.findUnique({ where: { address: payload.to } });
-  if (!recipientWallet) return NextResponse.json({ error: "Address not on demo network — external sends disabled in simulation." }, { status: 404 });
+  if (!recipientWallet) return NextResponse.json({ error: "Recipient is not on the ULT Network." }, { status: 404 });
   if (senderWallet.address === recipientWallet.address) return NextResponse.json({ error: "Self-send is disabled" }, { status: 400 });
   if (senderWallet.frozen || recipientWallet.frozen) return NextResponse.json({ error: "Wallet is frozen" }, { status: 403 });
   if (payload.feeBase !== FEES[payload.asset]) return NextResponse.json({ error: "Invalid fee" }, { status: 400 });

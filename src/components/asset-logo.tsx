@@ -5,6 +5,36 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from "re
 import type { MarketAssetQuote } from "@/lib/market-catalog";
 
 const AssetLogoUrls = createContext<ReadonlyMap<string, string>>(new Map());
+const BuiltInAssetLogoUrls: Record<string, string> = {
+  BTC: "https://cryptologos.cc/logos/bitcoin-btc-logo.png?v=035",
+  ETH: "https://cryptologos.cc/logos/ethereum-eth-logo.png?v=035",
+  USDC: "https://cryptologos.cc/logos/usd-coin-usdc-logo.png?v=035",
+  SOL: "https://cryptologos.cc/logos/solana-sol-logo.png?v=035",
+  CRO: "https://cryptologos.cc/logos/cronos-cro-logo.png?v=035",
+  SNDK: "https://www.google.com/s2/favicons?domain=sandisk.com&sz=128",
+  NVDA: "https://www.google.com/s2/favicons?domain=nvidia.com&sz=128",
+  DRAM: "https://www.google.com/s2/favicons?domain=roundhillinvestments.com&sz=128",
+  SKHX: "https://www.google.com/s2/favicons?domain=skhynix.com&sz=128",
+  SMSN: "https://www.google.com/s2/favicons?domain=samsung.com&sz=128",
+  MSTR: "https://www.google.com/s2/favicons?domain=strategy.com&sz=128",
+  AMZN: "https://www.google.com/s2/favicons?domain=amazon.com&sz=128",
+  MSFT: "https://www.google.com/s2/favicons?domain=microsoft.com&sz=128",
+  INTC: "https://www.google.com/s2/favicons?domain=intel.com&sz=128",
+  AMD: "https://www.google.com/s2/favicons?domain=amd.com&sz=128",
+  COIN: "https://www.google.com/s2/favicons?domain=coinbase.com&sz=128",
+  AAPL: "https://www.google.com/s2/favicons?domain=apple.com&sz=128",
+  GOOGL: "https://www.google.com/s2/favicons?domain=abc.xyz&sz=128",
+  TSLA: "https://www.google.com/s2/favicons?domain=tesla.com&sz=128",
+  SP500: "https://www.google.com/s2/favicons?domain=spglobal.com&sz=128",
+  PLATINUM: "/commodity-platinum.svg",
+  NATGAS: "/commodity-natural-gas.svg",
+  BRENTOIL: "/commodity-oil.svg",
+  WTIOIL: "/commodity-oil.svg",
+  COPPER: "/commodity-copper.svg",
+  GOLD: "/commodity-gold.svg",
+  PALLADIUM: "/commodity-palladium.svg",
+  SILVER: "/commodity-silver.svg",
+};
 
 export function AssetLogoProvider({
   assets,
@@ -29,7 +59,7 @@ export function AssetLogo({
 }) {
   const logos = useContext(AssetLogoUrls);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const logoUrl = logos.get(symbol);
+  const logoUrl = logos.get(symbol) ?? BuiltInAssetLogoUrls[symbol];
   const fallbacks: Record<string, string> = {
     BTC: "₿",
     ETH: "◆",
@@ -65,7 +95,14 @@ export function AssetLogo({
   return (
     <span className={`asset-mark asset-mark-${symbol.toLowerCase()} asset-mark-${size}`} aria-hidden="true">
       {logoUrl && failedUrl !== logoUrl
-        ? <Image src={logoUrl} alt="" fill sizes={size === "sm" ? "30px" : size === "lg" ? "62px" : "46px"} onError={() => setFailedUrl(logoUrl)} />
+        ? <Image
+            src={logoUrl}
+            alt=""
+            fill
+            unoptimized
+            sizes={size === "sm" ? "30px" : size === "lg" ? "62px" : "46px"}
+            onError={() => setFailedUrl(logoUrl)}
+          />
         : fallback}
     </span>
   );

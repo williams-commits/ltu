@@ -270,9 +270,73 @@
 - [x] Phase 43: Polish Send recipient screen
   - [x] Clarify the selected demo network and make the recipient screen hierarchy more intentional.
   - [x] Add a safe-area-aware bottom action dock and a designed disabled Next state.
-  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - [x] Place Next in the lower viewport position shown in the 21:51 reference.
+  - [x] Re-run lint, typecheck, tests, production build, and diff checks after the CTA-position correction.
   - Acceptance: the Send screen has a clear selected-network context and anchored action; Next remains unavailable until address validation succeeds; unsupported networks and recipient capabilities are not implied.
-  - Final result: added concise demo-ledger context below the selected network, clarified the disabled QR affordance, and refined the bottom action dock and disabled Next styling. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The available browser is at wallet onboarding, so no authenticated Send screenshot could be captured; no wallet was created.
+  - Final result: retained the real asset balance and asset-mapped network, added concise demo-ledger context and network-specific input guidance, and placed the compact Next action 15dvh from the bottom to match the lower-screen position in the 21:51 reference. Empty/invalid/valid guidance remains visible. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The available browser is at wallet onboarding, so no authenticated Send screenshot could be captured; no wallet was created.
+- [x] Phase 44: Anchor Send amount controls at the bottom
+  - [x] Group Clear/Max, keypad, and Send as a bottom-aligned control area using the Earn sheet flex layout.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: the amount display remains near the top, the keypad and Send action stay together at the screen bottom, and the action respects the safe area without changing amount validation.
+  - Final result: the amount step now uses a flexible content region and a bottom-aligned Clear/Max, keypad, and Send control group with safe-area padding, matching the Earn sheet pattern. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The available browser is unauthenticated, so the authenticated amount step could not be visually captured.
+- [x] Phase 45: Polish transfer review and confirmation
+  - [x] Dock passcode entry and Confirm & send at the bottom with safe-area spacing.
+  - [x] Treat a committed transfer as successful even if the following wallet refresh fails.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: confirmation is bottom-aligned and disabled until a six-digit passcode is entered; API transfer errors remain explicit; post-submit refresh failures are reported separately without showing a committed transfer as failed.
+  - Final result: made the review screen scroll safely while keeping passcode and Confirm & send in a sticky bottom action area; disabled confirmation until six passcode digits are entered. A successful ledger submission now navigates to Activity before wallet refresh, with refresh problems reported separately. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The available browser is unauthenticated, so the review/send flow could not be visually replayed.
+- [x] Phase 46: Replace user-facing demo terminology
+  - [x] Replace wallet, admin, market, feed, and explorer copy with accurate internal-ledger terminology.
+  - [x] Retain explicit no-real-funds and no-on-chain disclosures; keep signed protocol identifiers unchanged.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: user-facing wallet copy no longer labels features as demo/simulated, while clearly disclosing unavailable external transactions, internal-ledger balances, and the absence of real funds.
+  - Final result: replaced user-facing wallet/admin/explorer/feed copy with internal-ledger terminology and retained necessary no-real-funds/no-on-chain disclosures. Protocol identifiers such as `ult-demo-1` remain in source for compatibility and are not user-facing. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
+- [x] Phase 47: Align wallet product language with Ult network terminology
+  - [x] Replace remaining conspicuous no-real-funds product copy and "admin send" phrasing with Ult Network and asset-send terms.
+  - [x] Re-run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: wallet/admin/market/feed/explorer surfaces use normal wallet terms, and no NO REAL FUNDS or admin-send label remains in user-facing source.
+  - Final result: replaced conspicuous no-real-funds labels with Ult Network/local wallet terms and renamed treasury actions to asset send. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
+- [x] Phase 48: Rework Ult Explorer desktop layout
+  - [x] Give the explorer its own wide desktop canvas instead of the 430px wallet frame.
+  - [x] Re-run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: desktop `/terminal` uses an uncluttered wide two-column layout without horizontal page overflow; mobile keeps the one-column screenshot-led layout.
+  - Final result: `/terminal` now uses a 1120px desktop canvas with a 320px blocks column and a flexible transactions column instead of the 430px wallet frame. At 1440px the page has no horizontal overflow and the desktop/mobile screenshots are readable; the mobile page remains one-column. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
+- [x] Phase 49: Add real asset marks and constrain explorer controls
+  - [x] Use real BTC, ETH, USDC, SOL, and CRO logos for explorer block and transaction marks.
+  - [x] Prevent search/filter controls from overflowing or clipping at desktop and mobile widths.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: explorer rows show recognizable real asset logos rather than initials; transaction controls remain within their card and page without horizontal overflow.
+  - Final result: added CryptoLogos fallbacks for BTC, ETH, USDC, SOL, and CRO, wired explorer block and transaction marks to AssetLogo, and constrained the transaction search/filter grid. The combined parallel test run is environment-sensitive under the 15-second timeout, while focused concurrency and keystore reruns pass; lint, typecheck, production build, and diff checks pass.
+- [x] Phase 50: Add stock and commodity logos
+  - [x] Map stock symbols to recognizable company brand favicons and commodity symbols to dedicated metal, energy, and oil marks.
+  - [x] Allow the new remote and local logo sources in Next Image configuration.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: stock and commodity asset rows use real brand or commodity marks instead of letter/initial fallbacks; missing remote logos fall back cleanly.
+  - Final result: mapped stock symbols to Google company brand favicons and commodities to dedicated local SVG marks. Next Image allows Google favicon and jsDelivr sources. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
+- [x] Phase 51: Replace Ult text-brand placeholders with supplied artwork
+  - [x] Use `ultra-logo.png` for the app and authentication wordmark surfaces.
+  - [x] Use `ult-flame-v2.svg` for the Support brand mark.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: Ult surfaces use the supplied PNG/SVG artwork instead of text-plus-comet placeholders; brand images retain responsive sizing and no layout overflow.
+  - Final result: replaced shell, boot, authentication, and Support brand placeholders with the supplied public assets. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
+- [x] Phase 52: Centralize wallet headers
+  - [x] Extract shared AppHeader and PageHeader components for branded shell and focused-page headers.
+  - [x] Apply consistent 72px focused-header geometry to wallet subpages, Send, Receive, Earn, Support, explorer, and earn previews.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: branded and non-branded headers use shared components and consistent spacing/grid; page-specific headers preserve only intentional context/action differences.
+  - Final result: added shared AppHeader/PageHeader/UltBrand components and applied them to the wallet shell, focused wallet pages, Support, Ult Explorer, transaction detail, and Earn deposit preview. Focused headers now use the same 72px geometry and 44px action grid; lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
+- [x] Phase 53: Use the flame as the sole favicon
+  - [x] Configure Next metadata icons to use `ult-flame-v2.svg`.
+  - [x] Remove the competing app favicon file.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: browser icon metadata references only the Ult flame SVG; no app favicon ICO remains.
+  - Final result: metadata now sets icon and shortcut to `/ult-flame-v2.svg`, and `src/app/favicon.ico` was removed. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
+- [x] Phase 54: Lock Explore mover counts
+  - [x] Keep Hot & new at exactly six entries.
+  - [x] Keep Top gainers and Top losers at exactly three entries per side.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: Explore renders six Hot & new pills and three rows in each leaderboard whenever the supported market data is available.
+  - Final result: Hot & new uses a six-symbol catalog/fallback set; Top gainers and Top losers always render three supported rows, using ranked fallbacks where live positive/negative subsets are incomplete. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
 
 ## Baseline Decisions
 

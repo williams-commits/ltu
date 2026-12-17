@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
   }).safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const recipient = await prisma.wallet.findUnique({ where: { address: body.data.to } });
-  if (!recipient) return NextResponse.json({ error: "Address not on demo network — external sends disabled in simulation." }, { status: 404 });
+  if (!recipient) return NextResponse.json({ error: "Recipient is not registered on the internal ledger. External transfers are not supported." }, { status: 404 });
   if (recipient.frozen) return NextResponse.json({ error: "Recipient wallet is frozen" }, { status: 403 });
 
   const mnemonic = getAdminMnemonic();

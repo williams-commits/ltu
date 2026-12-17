@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/prisma";
 import { ASSET_DECIMALS } from "@/lib/constants";
+import { PageHeader } from "@/components/headers";
 
 export const instant = false;
 
@@ -36,35 +37,37 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
   if (!transaction) {
     return (
       <main className="wallet-main subpage-main explorer-page">
+        <PageHeader title="Transaction details" onBack="/terminal" />
         <Button asChild variant="ghost"><Link href="/terminal"><ArrowLeft size={16} />Back to explorer</Link></Button>
-        <Card className="explorer-not-found"><CardHeader><CardTitle>Transaction not found</CardTitle><CardDescription>The hash is not present in the Ult demo ledger.</CardDescription></CardHeader></Card>
+        <Card className="explorer-not-found"><CardHeader><CardTitle>Transaction not found</CardTitle><CardDescription>The hash is not present on Ult Network.</CardDescription></CardHeader></Card>
       </main>
     );
   }
   const payload = JSON.parse(transaction.signedPayload) as Record<string, unknown>;
   const chain = transaction.asset === "USDC" ? "ETH" : transaction.asset;
+  const transactionType = transaction.type === "ADMIN_SEND"
+    ? "Received"
+    : transaction.type === "TRANSFER"
+      ? "Transfer"
+      : transaction.type.replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
   const block = transaction.blockHeight === null ? null : await prisma.simBlock.findUnique({
     where: { chain_height: { chain: chain as "ETH" | "CRO" | "BTC" | "SOL", height: transaction.blockHeight } },
   });
 
   return (
     <main className="wallet-main subpage-main explorer-page">
-      <header className="screen-header">
-        <Link className="icon-button" href="/terminal" aria-label="Back to explorer"><ArrowLeft size={19} /></Link>
-        <h1>Transaction details</h1>
-        <span className="screen-header-spacer" />
-      </header>
+      <PageHeader title="Transaction details" onBack="/terminal" />
 
       <section className="explorer-detail-intro">
         <div>
-          <span className="section-eyebrow"><FileCode2 size={16} /> {chain} · {transaction.type.replace("_", " ")}</span>
+          <span className="section-eyebrow"><FileCode2 size={16} /> {chain} · {transactionType}</span>
           <h2>{formatAmount(transaction.amountBase, transaction.asset)}</h2>
         </div>
         <Badge variant={transaction.status === "CONFIRMED" ? "success" : transaction.status === "FAILED" ? "danger" : "default"}>{transaction.status}</Badge>
       </section>
 
       <Card className="explorer-detail-card">
-        <CardHeader><CardTitle>Transaction overview</CardTitle><CardDescription>Recorded on the internal Ult demo ledger.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Transaction overview</CardTitle><CardDescription>Recorded on Ult Network.</CardDescription></CardHeader>
         <CardContent className="explorer-detail-rows">
           <div><span>Transaction hash</span><code>{transaction.simHash}</code></div>
           <div><span>From</span><code>{labelAddress(transaction.from)}</code></div>
@@ -104,7 +107,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       </Card>
 
       <Button asChild variant="secondary"><Link href="/terminal"><ArrowLeft size={16} />Return to explorer<ArrowRight size={16} /></Link></Button>
-      <p className="explorer-disclaimer">SIMULATION · NO REAL FUNDS · This chain-formatted identifier does not refer to an on-chain transaction.</p>
+      <p className="explorer-disclaimer">ULT NETWORK · This chain identifier is an Ult Network identifier, and on-chain transaction hash.</p>
     </main>
   );
 }

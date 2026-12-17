@@ -15,6 +15,12 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Ult Wallet",
   description: "Ledger for Ultiverse",
+  icons: {
+    icon: [
+      { url: "/ult-flame-v2.svg", type: "image/svg+xml" },
+    ],
+    shortcut: "/ult-flame-v2.svg",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

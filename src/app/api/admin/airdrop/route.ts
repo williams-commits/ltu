@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
   for (const row of body.data.rows) {
     try {
       const recipient = await prisma.wallet.findUnique({ where:{ address:row.address } });
-      if (!recipient || recipient.frozen) throw new Error(recipient ? "Wallet frozen" : "Address not on demo network");
+      if (!recipient || recipient.frozen) throw new Error(recipient ? "Wallet frozen" : "Recipient is not registered on the internal ledger");
       const chain = row.asset === "USDC" ? "ETH" : row.asset;
       if (!isChainCompatible(chain, recipient.chain) || !validateAddress(chain, recipient.address)) {
         throw new Error(`Recipient address is not compatible with ${chain}`);
