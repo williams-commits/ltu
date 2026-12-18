@@ -8,11 +8,11 @@ import { simulatedTransactionHash } from "../src/lib/ledger";
 const prisma = new PrismaClient();
 
 const SUPPLY_UNITS: Record<Asset, bigint> = {
-  ETH: BigInt("1000000"),
-  BTC: BigInt("1000000"),
-  SOL: BigInt("1000000"),
-  CRO: BigInt("1000000"),
-  USDC: BigInt("1000000"),
+  ETH: BigInt("10000000000000000000000000000000"),
+  BTC: BigInt("10000000000000000000000000000000"),
+  SOL: BigInt("10000000000000000000000000000000"),
+  CRO: BigInt("10000000000000000000000000000000"),
+  USDC: BigInt("10000000000000000000000000000000"),
 };
 
 function units(asset: Asset, amount: bigint): string {
@@ -86,8 +86,8 @@ async function main() {
     const feeCollector = await prisma.account.findFirst({ where: { kind: "FEE_COLLECTOR", asset } });
     if (!feeCollector) await prisma.account.create({ data: { kind: "FEE_COLLECTOR", asset } });
 
-    const faucetSupply = units(asset, SUPPLY_UNITS[asset] * BigInt(80) / BigInt(100));
-    const adminSupply = units(asset, SUPPLY_UNITS[asset] * BigInt(20) / BigInt(100));
+    const faucetSupply = units(asset, SUPPLY_UNITS[asset] * BigInt(30) / BigInt(100));
+    const adminSupply = units(asset, SUPPLY_UNITS[asset] * BigInt(70) / BigInt(100));
     const genesisPayload = JSON.stringify({ network: "ult-demo-1", genesis: true, asset });
     const genesisSignature = "sim_genesis";
     const genesisHash = simulatedTransactionHash(asset, genesisPayload, genesisSignature);

@@ -78,3 +78,23 @@ The admin workspace groups Overview, Support, Treasury, and Access & Audit into 
 - `npm run build` - production build
 - `npm run worker` - confirmation worker
 - `npm run normalize:ledger` - safely re-sign legacy generated treasury records and replace old `sim_` transaction/block identifiers
+
+From the repository root, reset the local development database and reseed it with:
+
+```bash
+npx prisma migrate reset --force
+```
+
+Prisma will drop the database schema, rerun all migrations, and execute the seed configured in `package.json`, including `prisma/seed.ts`.
+
+> **Warning:** This permanently deletes every record in the database targeted by `DATABASE_URL`, including users, wallets, and transactions. Confirm that this points to your local development database—not production—before running the command.
+
+To wipe the entire local Docker volume instead:
+
+```bash
+docker compose down -v
+docker compose up -d postgres
+npm run seed
+```
+
+Note that `npm run seed` alone does not clear an existing genesis allocation.
