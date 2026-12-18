@@ -693,10 +693,11 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .admin-wallet-balances b { font-size: 11px; }
 .admin-wallet-balances small { overflow: hidden; color: var(--text-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .admin-wallet-recovery { display: grid; gap: 8px; }
+.admin-recovery-setup { display: grid; gap: 12px; margin-bottom: 16px; padding: 14px; border: 1px solid var(--divider); border-radius: 14px; background: #171719; }
 .admin-recovery-panel { display: grid; gap: 8px; }
 .admin-recovery-note { margin: 0; color: var(--text-secondary); font-size: 11px; line-height: 1.5; }
 .admin-recovery-form, .admin-recovery-result { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 8px; }
-.admin-wallet-recovery code { padding: 10px; border: 1px solid var(--divider); border-radius: 10px; background: #101113; color: #dfe2e7; font-size: 11px; line-height: 1.7; word-break: normal; }
+.admin-wallet-recovery code, .admin-recovery-setup code { padding: 10px; border: 1px solid var(--divider); border-radius: 10px; background: #101113; color: #dfe2e7; font-size: 11px; line-height: 1.7; word-break: break-word; }
 .admin-funding-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--divider); }
 .admin-wallet-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
 .admin-wallet-pagination > span { color: var(--text-secondary); font-size: 11px; }

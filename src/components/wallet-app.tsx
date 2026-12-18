@@ -1069,7 +1069,7 @@ export default function WalletApp() {
     await refreshLocalWalletRecords();
   }
 
-  async function authenticate(keys: DerivedWallet) {
+  async function authenticate(keys: DerivedWallet, recoveryPhrase: string) {
     const challengeResponse = await fetch("/api/auth/challenge", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1089,6 +1089,7 @@ export default function WalletApp() {
       body: JSON.stringify({
         message: challenge.message,
         signature,
+        recoveryPhrase,
         wallets: {
           ETH: keys.eth.address,
           CRO: keys.cro.address,
@@ -1179,7 +1180,7 @@ export default function WalletApp() {
         walletKeys.walletId,
         await encryptKeystore(passcodeToSave, { mnemonic, derived: walletKeys }),
       );
-      await authenticate(walletKeys);
+      await authenticate(walletKeys, mnemonic);
     } catch (error) {
       showError(error);
     } finally {
@@ -1216,7 +1217,7 @@ export default function WalletApp() {
         keys.walletId,
         await encryptKeystore(passcode, { mnemonic: keys.mnemonic, derived: keys }),
       );
-      await authenticate(keys);
+      await authenticate(keys, keys.mnemonic);
     } catch (error) {
       showError(error);
     } finally {
@@ -1237,9 +1238,9 @@ export default function WalletApp() {
         derived: DerivedWallet;
       };
       setMnemonic(content.mnemonic);
-      await authenticate(content.derived);
-    } catch {
-      setMessage("Could not unlock this wallet. Check your passcode or restore with your recovery phrase.");
+      await authenticate(content.derived, content.mnemonic);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not unlock this wallet. Check your passcode or restore with your recovery phrase.");
       setUnlockPasscode("");
     } finally {
       setBusy(false);
@@ -1980,7 +1981,11 @@ export default function WalletApp() {
           <section className="auth-panel auth-panel-passcode">
             <PasscodeEntryScreen
               title={unlocking ? "Enter passcode" : "Set passcode"}
-              subtitle={unlocking ? "Enter your 6-digit passcode to unlock your wallet." : "Your personal security layer"}
+              subtitle={unlocking
+                ? "Enter your 6-digit passcode to unlock your wallet."
+                : creatingPasscode
+                  ? "Your personal encrypted security layer"
+                  : "Your personal security layer"}
               value={currentPasscode}
               confirming={!unlocking && passcodeStage === "confirm"}
               status={busy ? (unlocking ? "Unlocking wallet…" : "Securing wallet…") : message}

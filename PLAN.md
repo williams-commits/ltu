@@ -504,18 +504,27 @@
   - [x] Collapse per-wallet addresses, recovery controls, and asset balances until requested.
   - Acceptance: search results update immediately, pagination stays within the filtered result set, and wallet details are collapsed by default.
   - Final result: a browser check with 12 synthetic wallet rows verified 10 rows on page one, 2 on page two, search by handle and address, and details hidden by default and restored on demand. ESLint, TypeScript, all 56 tests, production build, and `git diff --check` pass.
+- [x] Phase 80: Add encrypted admin wallet recovery
+  - [x] Store server recovery backups as AES-256-GCM ciphertext under a dedicated environment key.
+  - [x] Capture and validate phrases during authenticated wallet creation, import, and unlock while preserving the user’s local passcode flow.
+  - [x] Add one-time admin recovery passphrase setup and ADMIN-only, audited phrase reveal.
+  - [x] Disclose server backup behavior, document key setup/backup, and add focused crypto/API tests.
+  - Acceptance: only encrypted backups are persisted; admins need an ADMIN session and configured recovery passphrase to reveal a backup; users retain passcode-gated local recovery.
+  - Security decision: the server-only environment key encrypts backups; the generated admin passphrase is an additional application access gate, not a second cryptographic key. Users continue to reveal their local copy with their own passcode.
+  - Final result: wallet phrases are verified against the signed wallet before encrypted backup upsert; one-time setup/confirmation and passphrase rotation are ADMIN-only; recovery access is audited and returned with no-store headers. Local migration applied; Prisma validation/status, targeted ESLint, TypeScript, production build, all 67 tests, and `git diff --check` pass.
 
 ## Baseline Decisions
 
 - Platform: Next.js 14+ App Router, TypeScript, Tailwind, Prisma/PostgreSQL.
 - Money: canonical signed/unsigned base-unit strings and BigInt; no floats for ledger values.
-- Security: mnemonic and keystore remain client-side; server secrets are limited to session and platform treasury configuration.
+- Security: local keystores remain passcode-encrypted in the browser; signed wallet authentication sends the phrase over HTTPS so the server can store an AES-256-GCM recovery backup under a server-only key. Admin recovery also requires a configured master passphrase.
 - Simulation: no blockchain RPC; transaction and block identifiers use chain-compatible formats but remain simulated, with an internal confirmation worker.
 
 ## NEXT STEPS
 
-- For real account-data verification, open `/admin?tab=wallets` in an authenticated admin session; this pass verified search, pagination, and collapsing with synthetic browser responses.
-- Recovery phrase passcode removal remains intentionally deferred; only reconsider it if the wallet-secret storage and authorization model is redesigned without weakening local keystore protection.
+- For production deployment, set and securely back up `WALLET_BACKUP_ENCRYPTION_KEY` in `.env.production`; then sign in as ADMIN, open Wallets, generate and confirm the admin recovery passphrase, and save it offline.
+- Existing wallets receive a server backup the next time they successfully sign in after this feature is deployed.
+- For real account-data verification, open `/admin?tab=wallets` in an authenticated admin session; the previous UI pass verified search, pagination, and collapsing with synthetic browser responses.
 - If an authenticated wallet is already available, visually verify the Assets screen without creating persistent wallet state.
 - If an authenticated wallet is already available, visually verify the Swap entry sheet, swap preview, and Advanced settings without creating persistent wallet state.
 - If an authenticated wallet is already available, visually verify the Perps screen and pair sheet without creating persistent wallet state.

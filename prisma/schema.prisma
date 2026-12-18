@@ -65,6 +65,7 @@ model User {
   role      Role     @default(USER)
   createdAt DateTime @default(now())
   wallets   Wallet[]
+  recoveryBackup WalletRecoveryBackup?
   accounts  Account[]
   sessions  Session[]
   claims    FaucetClaim[]
@@ -105,6 +106,15 @@ model Wallet {
 
   @@id([walletId, chain])
   @@index([address])
+}
+
+model WalletRecoveryBackup {
+  walletId   String   @id
+  ciphertext String
+  iv         String
+  authTag    String
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [walletId], references: [walletId], onDelete: Cascade)
 }
 
 model Account {

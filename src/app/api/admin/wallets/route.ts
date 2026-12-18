@@ -13,6 +13,7 @@ export async function GET() {
     include: {
       wallets: true,
       accounts: { include: { entries: true } },
+      recoveryBackup: { select: { walletId: true } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -36,6 +37,7 @@ export async function GET() {
       handle: user.handle,
       createdAt: user.createdAt,
       frozen: user.wallets.some((wallet) => wallet.frozen),
+      hasRecoveryBackup: Boolean(user.recoveryBackup),
       addresses,
       balances,
     };

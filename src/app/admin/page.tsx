@@ -40,7 +40,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { decryptKeystore, listLocalWallets, loadLocalKeystore } from "@/lib/client/keystore";
+import { decryptKeystore, loadLocalKeystore } from "@/lib/client/keystore";
 import { ASSET_DECIMALS } from "@/lib/constants";
 
 const ADMIN_TAB_VALUES = ["overview", "support", "treasury", "wallets", "access"] as const;
@@ -70,6 +70,7 @@ type AdminWalletRow = {
   handle: string | null;
   createdAt: string;
   frozen: boolean;
+  hasRecoveryBackup: boolean;
   addresses: Record<string, string>;
   balances: Record<string, string>;
 };
@@ -174,7 +175,12 @@ function AdminConsole() {
   const hasSupportAccess = accessRole === "ADMIN" || isSupportAgent;
   const activeTab = isSupportAgent ? "support" : isAdminTab(requestedTab) ? requestedTab : "overview";
   const [recoveryWalletId, setRecoveryWalletId] = useState<string | null>(null);
-  const [recoveryPasscode, setRecoveryPasscode] = useState("");
+  const [adminRecoveryPassphrase, setAdminRecoveryPassphrase] = useState("");
+  const [recoveryPassphraseConfigured, setRecoveryPassphraseConfigured] = useState<boolean | null>(null);
+  const [recoveryPassphrasePending, setRecoveryPassphrasePending] = useState(false);
+  const [recoveryEncryptionConfigured, setRecoveryEncryptionConfigured] = useState<boolean | null>(null);
+  const [generatedRecoveryPassphrase, setGeneratedRecoveryPassphrase] = useState("");
+  const [recoveryPassphraseConfirmation, setRecoveryPassphraseConfirmation] = useState("");
   const [revealedWalletMnemonic, setRevealedWalletMnemonic] = useState("");
   const [fundingAsset, setFundingAsset] = useState<SupportedAsset>("ETH");
   const [fundingAmount, setFundingAmount] = useState("");
@@ -227,14 +233,14 @@ function AdminConsole() {
   function clearWalletDetails() {
     setExpandedWalletId(null);
     setRecoveryWalletId(null);
-    setRecoveryPasscode("");
+    setAdminRecoveryPassphrase("");
     setRevealedWalletMnemonic("");
   }
 
   function toggleWalletDetails(walletId: string) {
     setExpandedWalletId((current) => current === walletId ? null : walletId);
     setRecoveryWalletId(null);
-    setRecoveryPasscode("");
+    setAdminRecoveryPassphrase("");
     setRevealedWalletMnemonic("");
   }
 
@@ -251,6 +257,7 @@ function AdminConsole() {
       { response: auditResponse, data: auditData },
       { response: supportResponse, data: supportData },
       { response: walletsResponse, data: walletsData },
+      { response: recoveryPassphraseResponse, data: recoveryPassphraseData },
       { response: settingsResponse, data: settingsData },
       { response: sessionResponse, data: sessionData },
     ] =
@@ -259,6 +266,7 @@ function AdminConsole() {
         fetch("/api/admin/audit").then(readApi),
         fetch("/api/admin/support").then(readApi),
         fetch("/api/admin/wallets").then(readApi),
+        fetch("/api/admin/recovery-passphrase").then(readApi),
         fetch("/api/admin/settings").then(readApi),
         fetch("/api/session/me").then(readApi),
       ]);
@@ -289,6 +297,15 @@ function AdminConsole() {
     } else {
       setAdminWallets([]);
     }
+    if (recoveryPassphraseResponse.ok) {
+      setRecoveryPassphraseConfigured(Boolean(recoveryPassphraseData.configured));
+      setRecoveryPassphrasePending(Boolean(recoveryPassphraseData.pending));
+      setRecoveryEncryptionConfigured(Boolean(recoveryPassphraseData.encryptionKeyConfigured));
+    } else {
+      setRecoveryPassphraseConfigured(null);
+      setRecoveryPassphrasePending(false);
+      setRecoveryEncryptionConfigured(null);
+    }
     if (settingsResponse.ok) {
       setTransferLocked(Boolean(settingsData.transferLocked));
       setWalletCreationMethod(settingsData.walletCreationMethod === "passcode" ? "passcode" : "mnemonic");
@@ -302,6 +319,9 @@ function AdminConsole() {
   }, [
     setOverview,
     setAdminWallets,
+    setRecoveryPassphraseConfigured,
+    setRecoveryPassphrasePending,
+    setRecoveryEncryptionConfigured,
     setTransferLocked,
     setWalletCreationMethod,
     setAccessRole,
@@ -513,23 +533,81 @@ function AdminConsole() {
     setBusy(true);
     setMessage("");
     try {
-      const records = await listLocalWallets();
-      const record = records.find((item) => item.id === walletId);
-      if (!record) throw new Error("This wallet's encrypted keystore is not stored in this browser.");
-      let content: { mnemonic?: string };
-      try {
-        content = await decryptKeystore(recoveryPasscode, record.keystore) as { mnemonic?: string };
-      } catch {
-        throw new Error("The passcode did not unlock this wallet's encrypted keystore.");
-      }
-      if (!content.mnemonic) throw new Error("Recovery phrase is unavailable.");
-      setRevealedWalletMnemonic(content.mnemonic);
+      const { response, data } = await fetch(`/api/admin/wallets/${encodeURIComponent(walletId)}/recovery`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passphrase: adminRecoveryPassphrase }),
+      }).then(readApi);
+      if (!response.ok) throw new Error(String(data.error ?? "Could not retrieve the recovery phrase."));
+      if (typeof data.mnemonic !== "string") throw new Error("Recovery response did not include a valid phrase.");
+      setRevealedWalletMnemonic(data.mnemonic);
       setMessage("Recovery phrase revealed. It will be hidden automatically after 30 seconds.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not read the local wallet keystore.");
+      setMessage(error instanceof Error ? error.message : "Could not retrieve the server recovery backup.");
     } finally {
-      setRecoveryPasscode("");
+      setAdminRecoveryPassphrase("");
       setBusy(false);
+    }
+  }
+
+  async function generateAdminRecoveryPassphrase(action: "start" | "rotate") {
+    if (action === "rotate" && !window.confirm("Replace the current admin recovery passphrase? The new passphrase will be required for all future recovery views.")) {
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const { response, data } = await fetch("/api/admin/recovery-passphrase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      }).then(readApi);
+      if (!response.ok) throw new Error(String(data.error ?? "Could not generate an admin recovery passphrase."));
+      if (typeof data.passphrase !== "string") throw new Error("Recovery setup did not return a passphrase.");
+      setGeneratedRecoveryPassphrase(data.passphrase);
+      setRecoveryPassphraseConfirmation("");
+      setRecoveryPassphrasePending(action === "start");
+      setRecoveryPassphraseConfigured(action === "rotate" ? true : false);
+      setMessage(action === "rotate" ? "Passphrase replaced. Save the new value before closing this screen." : "");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not generate an admin recovery passphrase.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmAdminRecoveryPassphrase() {
+    if (generatedRecoveryPassphrase !== recoveryPassphraseConfirmation) {
+      setMessage("The confirmation must match the generated passphrase.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const { response, data } = await fetch("/api/admin/recovery-passphrase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "confirm", passphrase: generatedRecoveryPassphrase }),
+      }).then(readApi);
+      if (!response.ok) throw new Error(String(data.error ?? "Could not confirm the admin recovery passphrase."));
+      setRecoveryPassphraseConfigured(true);
+      setRecoveryPassphrasePending(false);
+      setGeneratedRecoveryPassphrase("");
+      setRecoveryPassphraseConfirmation("");
+      setMessage("Admin recovery passphrase configured.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not confirm the admin recovery passphrase.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyRecoveryPassphrase() {
+    try {
+      await navigator.clipboard.writeText(generatedRecoveryPassphrase);
+      setMessage("Admin recovery passphrase copied. Store it in a secure password manager.");
+    } catch {
+      setMessage("Clipboard access failed. Select and copy the displayed passphrase manually.");
     }
   }
 
@@ -1050,9 +1128,69 @@ function AdminConsole() {
             <Card>
               <CardHeader>
                 <CardTitle>Wallet management</CardTitle>
-                <CardDescription>Return moves a selected user&apos;s full ledger balance to the admin treasury. Recovery phrases are only available from a local encrypted keystore.</CardDescription>
+                <CardDescription>Return moves a selected user&apos;s full ledger balance to the admin treasury. Server recovery phrases require an administrator session and the admin recovery passphrase.</CardDescription>
               </CardHeader>
               <CardContent>
+                <div className="admin-recovery-setup">
+                  <p className="admin-recovery-note">
+                    The server stores wallet phrases only as AES-256-GCM ciphertext. Set up and save an admin recovery passphrase to view them; it is shown once when generated. Users can still view their own local phrase with their six-digit passcode.
+                  </p>
+                  {recoveryEncryptionConfigured === false ? (
+                    <p className="admin-recovery-note">Server recovery is disabled until `WALLET_BACKUP_ENCRYPTION_KEY` is configured.</p>
+                  ) : generatedRecoveryPassphrase ? (
+                    <div className="admin-recovery-panel">
+                      <code>{generatedRecoveryPassphrase}</code>
+                      <Button type="button" size="sm" variant="outline" onClick={() => void copyRecoveryPassphrase()}>
+                        Copy passphrase
+                      </Button>
+                      {recoveryPassphrasePending ? (
+                        <>
+                          <Input
+                            value={recoveryPassphraseConfirmation}
+                            onChange={(event) => setRecoveryPassphraseConfirmation(event.target.value)}
+                            placeholder="Re-enter the generated passphrase to confirm it is saved"
+                            type="password"
+                            autoComplete="new-password"
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={busy || recoveryPassphraseConfirmation !== generatedRecoveryPassphrase}
+                            onClick={() => void confirmAdminRecoveryPassphrase()}
+                          >
+                            Confirm saved passphrase
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => setGeneratedRecoveryPassphrase("")}
+                        >
+                          I saved the new passphrase
+                        </Button>
+                      )}
+                    </div>
+                  ) : recoveryPassphraseConfigured === null ? (
+                    <p className="admin-recovery-note">Admin recovery status is unavailable.</p>
+                  ) : recoveryPassphraseConfigured ? (
+                    <div className="admin-recovery-form">
+                      <span className="admin-recovery-note">Admin recovery is configured. Keep the passphrase in a secure password manager.</span>
+                      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void generateAdminRecoveryPassphrase("rotate")}>
+                        Replace passphrase
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="admin-recovery-form">
+                      <span className="admin-recovery-note">
+                        {recoveryPassphrasePending ? "A setup is pending. Generate a replacement if the passphrase was lost before confirmation." : "Generate the one-time admin recovery passphrase."}
+                      </span>
+                      <Button type="button" size="sm" disabled={busy} onClick={() => void generateAdminRecoveryPassphrase("start")}>
+                        {recoveryPassphrasePending ? "Generate replacement" : "Generate passphrase"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
                 {adminWallets.length === 0 ? (
                   <p className="admin-empty-note">{overview ? "No created wallets yet." : "Admin access required."}</p>
                 ) : (
@@ -1123,18 +1261,23 @@ function AdminConsole() {
                                       type="button"
                                       size="sm"
                                       variant="outline"
+                                      disabled={!row.hasRecoveryBackup || recoveryPassphraseConfigured !== true}
                                       onClick={() => {
                                         setRecoveryWalletId(row.walletId);
-                                        setRecoveryPasscode("");
+                                        setAdminRecoveryPassphrase("");
                                         setRevealedWalletMnemonic("");
                                       }}
                                     >
-                                      View local recovery phrase
+                                      {!row.hasRecoveryBackup
+                                        ? "No server backup yet"
+                                        : recoveryPassphraseConfigured === true
+                                          ? "View server recovery phrase"
+                                          : "Configure admin recovery first"}
                                     </Button>
                                     {recoveryWalletId === row.walletId && (
                                       <div className="admin-recovery-panel">
                                         <p className="admin-recovery-note">
-                                          Only this browser&apos;s encrypted keystore can be opened, and its six-digit passcode is required. User recovery phrases are never stored on the server.
+                                          This phrase is decrypted on the server only after validating your admin session and recovery passphrase. Access is recorded in the audit log. The user&apos;s local copy remains protected by their six-digit passcode.
                                         </p>
                                         {revealedWalletMnemonic ? (
                                           <div className="admin-recovery-result">
@@ -1154,15 +1297,13 @@ function AdminConsole() {
                                         ) : (
                                           <div className="admin-recovery-form">
                                             <Input
-                                              value={recoveryPasscode}
-                                              onChange={(event) => setRecoveryPasscode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                                              placeholder="Local wallet passcode"
+                                              value={adminRecoveryPassphrase}
+                                              onChange={(event) => setAdminRecoveryPassphrase(event.target.value)}
+                                              placeholder="Admin recovery passphrase"
                                               type="password"
-                                              inputMode="numeric"
-                                              maxLength={6}
-                                              autoComplete="current-password"
+                                              autoComplete="off"
                                             />
-                                            <Button type="button" size="sm" disabled={busy || !/^\d{6}$/.test(recoveryPasscode)} onClick={() => void revealAdminWalletMnemonic(row.walletId)}>
+                                            <Button type="button" size="sm" disabled={busy || adminRecoveryPassphrase.length < 32} onClick={() => void revealAdminWalletMnemonic(row.walletId)}>
                                               Reveal
                                             </Button>
                                           </div>
