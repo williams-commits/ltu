@@ -24,12 +24,19 @@ export async function GET() {
       const total = account.entries.reduce((sum, entry) => sum + BigInt(entry.amountBase), BigInt(0));
       balances[account.asset] = total.toString();
     }
+    const addresses = Object.fromEntries(user.wallets.map((wallet) => [wallet.chain, wallet.address]));
+    const evmAddress = addresses.ETH ?? addresses.CRO;
+    if (evmAddress) {
+      addresses.ETH ??= evmAddress;
+      addresses.CRO ??= evmAddress;
+    }
+
     return {
       walletId: user.walletId,
       handle: user.handle,
       createdAt: user.createdAt,
       frozen: user.wallets.some((wallet) => wallet.frozen),
-      addresses: Object.fromEntries(user.wallets.map((wallet) => [wallet.chain, wallet.address])),
+      addresses,
       balances,
     };
   });

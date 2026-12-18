@@ -668,21 +668,49 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 }
 .row-selected { background: #42d5eb0d; }
 
+.admin-wallet-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.admin-wallet-toolbar > span { flex: 0 0 auto; color: var(--text-secondary); font-size: 11px; }
+.admin-wallet-search { position: relative; display: flex; width: min(100%, 440px); align-items: center; }
+.admin-wallet-search > svg { position: absolute; left: 12px; color: var(--text-secondary); pointer-events: none; }
+.admin-wallet-search input { padding-left: 38px; }
 .admin-wallet-list { display: grid; gap: 10px; }
 .admin-wallet-row { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--divider); border-radius: 16px; background: #171719; }
+.admin-wallet-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .admin-wallet-identity { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .admin-wallet-identity b { font-size: 14px; }
-.admin-wallet-identity small { color: var(--text-secondary); font-size: 11px; }
+.admin-wallet-identity small { color: var(--text-secondary); font-size: 11px; text-align: right; }
+.admin-wallet-details-toggle { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; }
+.admin-wallet-details-toggle svg { transition: transform 160ms ease; }
+.admin-wallet-details-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.admin-wallet-details { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--divider); }
+.admin-wallet-details[hidden] { display: none; }
+.admin-wallet-addresses { display: grid; gap: 6px; }
+.admin-wallet-addresses > div { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
+.admin-wallet-addresses b { color: var(--text-secondary); font-size: 10px; }
+.admin-wallet-addresses code { overflow: hidden; color: var(--text-primary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .admin-wallet-balances { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .admin-wallet-balances > span { display: grid; min-width: 0; gap: 5px; padding: 9px; border: 1px solid #303034; border-radius: 12px; }
 .admin-wallet-balances b { font-size: 11px; }
 .admin-wallet-balances small { overflow: hidden; color: var(--text-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.admin-funding-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .admin-wallet-recovery { display: grid; gap: 8px; }
-.admin-wallet-recovery > div { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+.admin-recovery-panel { display: grid; gap: 8px; }
+.admin-recovery-note { margin: 0; color: var(--text-secondary); font-size: 11px; line-height: 1.5; }
+.admin-recovery-form, .admin-recovery-result { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 8px; }
 .admin-wallet-recovery code { padding: 10px; border: 1px solid var(--divider); border-radius: 10px; background: #101113; color: #dfe2e7; font-size: 11px; line-height: 1.7; word-break: normal; }
+.admin-funding-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--divider); }
+.admin-wallet-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.admin-wallet-pagination > span { color: var(--text-secondary); font-size: 11px; }
+.admin-wallet-pagination > div { display: flex; align-items: center; gap: 10px; }
+.admin-wallet-pagination > div > span { min-width: 74px; color: var(--text-secondary); font-size: 11px; text-align: center; }
 @media (max-width: 700px) {
   .admin-wallet-balances { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-wallet-toolbar { align-items: stretch; flex-direction: column; }
+  .admin-wallet-summary { align-items: stretch; flex-direction: column; }
+  .admin-wallet-identity { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .admin-wallet-identity small { text-align: left; }
+  .admin-wallet-details-toggle { justify-content: center; }
+  .admin-wallet-pagination { align-items: stretch; flex-direction: column; }
+  .admin-wallet-pagination > div { justify-content: space-between; }
 }
 
 .admin-console { min-height: 100dvh; width: min(100% - 40px, 1240px); margin: 0 auto; padding: 28px 0 64px; }

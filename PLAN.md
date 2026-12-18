@@ -492,6 +492,18 @@
   - [x] Validate the change with typecheck, lint, and the test suite.
   - Acceptance: an account with the shared EVM address stored as CRO still shows that address when receiving ETH/USDC.
   - Final result: receive address resolution now uses the sibling ETH/CRO wallet row when needed, covering the address text, QR code, copy, and share paths. ESLint, TypeScript, all 53 tests, and `git diff --check` pass.
+- [x] Phase 78: Improve admin wallet management and funding
+  - [x] Display registered wallet addresses and clarify local-only recovery phrase access.
+  - [x] Require confirmation before returning a wallet balance to the admin treasury.
+  - [x] Accept human-readable self-funding amounts and show the available treasury balance.
+  - [x] Resolve shared ETH/CRO wallet rows in self-funding and balance-reset operations.
+  - Acceptance: admins can see wallet addresses, safely replenish their own wallet with coin-denominated amounts, and return a selected user balance to treasury; recovery phrases remain protected by the local keystore passcode.
+  - Final result: admin self-funding now accepts human-readable amounts converted to exact base units on the server, displays treasury availability, and handles shared ETH/CRO wallet rows. The wallet directory shows registered addresses, confirms balance returns, and keeps locally encrypted recovery phrases passcode-protected with automatic hiding. ESLint, TypeScript, all 56 tests, production build, and `git diff --check` pass.
+- [x] Phase 79: Search, paginate, and collapse admin wallet details
+  - [x] Add wallet/address search and pagination to the admin directory.
+  - [x] Collapse per-wallet addresses, recovery controls, and asset balances until requested.
+  - Acceptance: search results update immediately, pagination stays within the filtered result set, and wallet details are collapsed by default.
+  - Final result: a browser check with 12 synthetic wallet rows verified 10 rows on page one, 2 on page two, search by handle and address, and details hidden by default and restored on demand. ESLint, TypeScript, all 56 tests, production build, and `git diff --check` pass.
 
 ## Baseline Decisions
 
@@ -502,6 +514,8 @@
 
 ## NEXT STEPS
 
+- For real account-data verification, open `/admin?tab=wallets` in an authenticated admin session; this pass verified search, pagination, and collapsing with synthetic browser responses.
+- Recovery phrase passcode removal remains intentionally deferred; only reconsider it if the wallet-secret storage and authorization model is redesigned without weakening local keystore protection.
 - If an authenticated wallet is already available, visually verify the Assets screen without creating persistent wallet state.
 - If an authenticated wallet is already available, visually verify the Swap entry sheet, swap preview, and Advanced settings without creating persistent wallet state.
 - If an authenticated wallet is already available, visually verify the Perps screen and pair sheet without creating persistent wallet state.

@@ -1,17 +1,21 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
   ArrowLeft,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CircleCheck,
   CircleDollarSign,
   LayoutDashboard,
   Landmark,
   MessageSquareText,
   RefreshCw,
+  Search,
   Send,
   ShieldCheck,
   Users,
@@ -41,9 +45,16 @@ import { ASSET_DECIMALS } from "@/lib/constants";
 
 const ADMIN_TAB_VALUES = ["overview", "support", "treasury", "wallets", "access"] as const;
 type AdminTab = (typeof ADMIN_TAB_VALUES)[number];
+const SUPPORTED_ASSETS = ["ETH", "BTC", "SOL", "CRO", "USDC"] as const;
+type SupportedAsset = (typeof SUPPORTED_ASSETS)[number];
+const WALLETS_PER_PAGE = 10;
 
 function isAdminTab(value: string | null): value is AdminTab {
   return ADMIN_TAB_VALUES.some((tab) => tab === value);
+}
+
+function isSupportedAsset(value: string): value is SupportedAsset {
+  return SUPPORTED_ASSETS.some((asset) => asset === value);
 }
 
 type AdminOverview = {
@@ -153,6 +164,9 @@ function AdminConsole() {
   const requestedTab = searchParams.get("tab");
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [adminWallets, setAdminWallets] = useState<AdminWalletRow[]>([]);
+  const [walletSearch, setWalletSearch] = useState("");
+  const [walletPage, setWalletPage] = useState(1);
+  const [expandedWalletId, setExpandedWalletId] = useState<string | null>(null);
   const [transferLocked, setTransferLocked] = useState(false);
   const [walletCreationMethod, setWalletCreationMethod] = useState<"mnemonic" | "passcode">("mnemonic");
   const [accessRole, setAccessRole] = useState<"ADMIN" | "SUPPORT" | "USER" | null>(null);
@@ -162,6 +176,8 @@ function AdminConsole() {
   const [recoveryWalletId, setRecoveryWalletId] = useState<string | null>(null);
   const [recoveryPasscode, setRecoveryPasscode] = useState("");
   const [revealedWalletMnemonic, setRevealedWalletMnemonic] = useState("");
+  const [fundingAsset, setFundingAsset] = useState<SupportedAsset>("ETH");
+  const [fundingAmount, setFundingAmount] = useState("");
   const [reconcile, setReconcile] = useState<{ pass: boolean; results: ReconcileResult[] } | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [auditError, setAuditError] = useState("");
@@ -187,6 +203,40 @@ function AdminConsole() {
   const [message, setMessage] = useState("");
   const [passcode, setPasscode] = useState("");
   const [busy, setBusy] = useState(false);
+  const filteredAdminWallets = useMemo(() => {
+    const query = walletSearch.trim().toLowerCase();
+    if (!query) return adminWallets;
+    return adminWallets.filter((wallet) =>
+      [
+        wallet.handle ?? "",
+        wallet.walletId,
+        wallet.frozen ? "frozen" : "active",
+        ...Object.values(wallet.addresses),
+      ].some((value) => value.toLowerCase().includes(query)),
+    );
+  }, [adminWallets, walletSearch]);
+  const walletPageCount = Math.max(1, Math.ceil(filteredAdminWallets.length / WALLETS_PER_PAGE));
+  const currentWalletPage = Math.min(walletPage, walletPageCount);
+  const pageWallets = filteredAdminWallets.slice(
+    (currentWalletPage - 1) * WALLETS_PER_PAGE,
+    currentWalletPage * WALLETS_PER_PAGE,
+  );
+  const firstWalletIndex = filteredAdminWallets.length === 0 ? 0 : (currentWalletPage - 1) * WALLETS_PER_PAGE + 1;
+  const lastWalletIndex = Math.min(currentWalletPage * WALLETS_PER_PAGE, filteredAdminWallets.length);
+
+  function clearWalletDetails() {
+    setExpandedWalletId(null);
+    setRecoveryWalletId(null);
+    setRecoveryPasscode("");
+    setRevealedWalletMnemonic("");
+  }
+
+  function toggleWalletDetails(walletId: string) {
+    setExpandedWalletId((current) => current === walletId ? null : walletId);
+    setRecoveryWalletId(null);
+    setRecoveryPasscode("");
+    setRevealedWalletMnemonic("");
+  }
 
   function changeAdminTab(value: string) {
     if (!isAdminTab(value)) return;
@@ -266,6 +316,15 @@ function AdminConsole() {
     const timer = window.setTimeout(() => void refresh(), 0);
     return () => window.clearTimeout(timer);
   }, [refresh]);
+
+  useEffect(() => {
+    if (!revealedWalletMnemonic) return;
+    const timer = window.setTimeout(() => {
+      setRecoveryWalletId(null);
+      setRevealedWalletMnemonic("");
+    }, 30_000);
+    return () => window.clearTimeout(timer);
+  }, [revealedWalletMnemonic]);
 
   useEffect(() => {
     if (isSupportAgent && requestedTab !== "support") {
@@ -457,13 +516,19 @@ function AdminConsole() {
       const records = await listLocalWallets();
       const record = records.find((item) => item.id === walletId);
       if (!record) throw new Error("This wallet's encrypted keystore is not stored in this browser.");
-      const content = await decryptKeystore(recoveryPasscode, record.keystore) as { mnemonic?: string };
+      let content: { mnemonic?: string };
+      try {
+        content = await decryptKeystore(recoveryPasscode, record.keystore) as { mnemonic?: string };
+      } catch {
+        throw new Error("The passcode did not unlock this wallet's encrypted keystore.");
+      }
       if (!content.mnemonic) throw new Error("Recovery phrase is unavailable.");
       setRevealedWalletMnemonic(content.mnemonic);
-      setMessage("Recovery phrase revealed.");
-    } catch {
-      setMessage("Incorrect passcode or keystore unavailable.");
+      setMessage("Recovery phrase revealed. It will be hidden automatically after 30 seconds.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not read the local wallet keystore.");
     } finally {
+      setRecoveryPasscode("");
       setBusy(false);
     }
   }
@@ -478,7 +543,8 @@ function AdminConsole() {
         body: JSON.stringify({ targetWalletId: walletId, asset }),
       }).then(readApi);
       if (!response.ok) throw new Error(String(data.error ?? "Balance reset failed."));
-      setMessage(`${asset} balance reset.`);
+      const reset = typeof data.reset === "string" ? data.reset : "0";
+      setMessage(`${formatAssetBalance(reset, asset)} ${asset} returned to the admin treasury.`);
       await refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Balance reset failed.");
@@ -487,24 +553,18 @@ function AdminConsole() {
     }
   }
 
-  async function fundAdminWallet(asset: "ETH" | "BTC" | "SOL" | "CRO" | "USDC") {
+  async function fundAdminWallet() {
     setBusy(true);
     setMessage("");
     try {
-      const baseAmounts = {
-        ETH: "1000000000000000000",
-        BTC: "100000000",
-        SOL: "10000000000",
-        CRO: "100000000000000000000",
-        USDC: "1000000",
-      };
       const { response, data } = await fetch("/api/admin/self-fund", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ asset, amountBase: baseAmounts[asset] }),
+        body: JSON.stringify({ asset: fundingAsset, amount: fundingAmount }),
       }).then(readApi);
       if (!response.ok) throw new Error(String(data.error ?? "Admin funding failed."));
-      setMessage(`${asset} funding added to your wallet.`);
+      setMessage(`${fundingAmount} ${fundingAsset} added to your wallet.`);
+      setFundingAmount("");
       await refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Admin funding failed.");
@@ -983,79 +1043,193 @@ function AdminConsole() {
             <div>
               <span className="admin-kicker">WALLET DIRECTORY</span>
               <h2>Created wallets</h2>
-              <p>Review wallet balances, freeze access, reset balances, or fund the administrator wallet.</p>
+              <p>Review registered addresses, return user balances to treasury, and replenish your administrator wallet.</p>
             </div>
           </div>
           <div className="admin-overview-grid">
             <Card>
               <CardHeader>
                 <CardTitle>Wallet management</CardTitle>
-                <CardDescription>Wallet-specific actions apply to the selected internal ledger wallet.</CardDescription>
+                <CardDescription>Return moves a selected user&apos;s full ledger balance to the admin treasury. Recovery phrases are only available from a local encrypted keystore.</CardDescription>
               </CardHeader>
               <CardContent>
                 {adminWallets.length === 0 ? (
                   <p className="admin-empty-note">{overview ? "No created wallets yet." : "Admin access required."}</p>
                 ) : (
-                  <div className="admin-wallet-list">
-                    {adminWallets.map((row) => (
-                      <article className="admin-wallet-row" key={row.walletId}>
-                        <div className="admin-wallet-identity">
-                          <b>{row.handle ?? formatWalletLabel(row.walletId)}</b>
-                          <small>{formatWalletLabel(row.walletId)} · {row.frozen ? "Frozen" : "Active"}</small>
+                  <>
+                    <div className="admin-wallet-toolbar">
+                      <label className="admin-wallet-search" htmlFor="wallet-directory-search">
+                        <Search size={16} aria-hidden="true" />
+                        <Input
+                          id="wallet-directory-search"
+                          type="search"
+                          value={walletSearch}
+                          onChange={(event) => {
+                            setWalletSearch(event.target.value);
+                            setWalletPage(1);
+                            clearWalletDetails();
+                          }}
+                          placeholder="Search wallet, handle, or address"
+                          aria-label="Search wallets by handle, ID, or address"
+                        />
+                      </label>
+                      <span aria-live="polite">{filteredAdminWallets.length} {filteredAdminWallets.length === 1 ? "wallet" : "wallets"}</span>
+                    </div>
+                    {filteredAdminWallets.length === 0 ? (
+                      <p className="admin-empty-note">No wallets match &quot;{walletSearch.trim()}&quot;.</p>
+                    ) : (
+                      <>
+                        <div className="admin-wallet-list">
+                          {pageWallets.map((row) => {
+                            const detailsExpanded = expandedWalletId === row.walletId;
+                            return (
+                              <article className="admin-wallet-row" key={row.walletId}>
+                                <div className="admin-wallet-summary">
+                                  <div className="admin-wallet-identity">
+                                    <b>{row.handle ?? formatWalletLabel(row.walletId)}</b>
+                                    <small>{formatWalletLabel(row.walletId)} · {row.createdAt.slice(0, 10)} · {row.frozen ? "Frozen" : "Active"}</small>
+                                  </div>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="admin-wallet-details-toggle"
+                                    aria-expanded={detailsExpanded}
+                                    aria-controls={`wallet-details-${row.walletId}`}
+                                    onClick={() => toggleWalletDetails(row.walletId)}
+                                  >
+                                    {detailsExpanded ? "Hide details" : "Show details"}
+                                    <ChevronDown size={15} aria-hidden="true" />
+                                  </Button>
+                                </div>
+                                <div
+                                  id={`wallet-details-${row.walletId}`}
+                                  className="admin-wallet-details"
+                                  hidden={!detailsExpanded}
+                                >
+                                  <div className="admin-wallet-addresses">
+                                    {(["ETH", "CRO", "BTC", "SOL"] as const).map((chain) => {
+                                      const walletAddress = row.addresses[chain];
+                                      return walletAddress ? (
+                                        <div key={chain}>
+                                          <b>{chain}</b>
+                                          <code title={walletAddress}>{walletAddress}</code>
+                                        </div>
+                                      ) : null;
+                                    })}
+                                  </div>
+                                  <div className="admin-wallet-recovery">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => {
+                                        setRecoveryWalletId(row.walletId);
+                                        setRecoveryPasscode("");
+                                        setRevealedWalletMnemonic("");
+                                      }}
+                                    >
+                                      View local recovery phrase
+                                    </Button>
+                                    {recoveryWalletId === row.walletId && (
+                                      <div className="admin-recovery-panel">
+                                        <p className="admin-recovery-note">
+                                          Only this browser&apos;s encrypted keystore can be opened, and its six-digit passcode is required. User recovery phrases are never stored on the server.
+                                        </p>
+                                        {revealedWalletMnemonic ? (
+                                          <div className="admin-recovery-result">
+                                            <code>{revealedWalletMnemonic}</code>
+                                            <Button
+                                              type="button"
+                                              size="sm"
+                                              variant="outline"
+                                              onClick={() => {
+                                                setRecoveryWalletId(null);
+                                                setRevealedWalletMnemonic("");
+                                              }}
+                                            >
+                                              Hide
+                                            </Button>
+                                          </div>
+                                        ) : (
+                                          <div className="admin-recovery-form">
+                                            <Input
+                                              value={recoveryPasscode}
+                                              onChange={(event) => setRecoveryPasscode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                                              placeholder="Local wallet passcode"
+                                              type="password"
+                                              inputMode="numeric"
+                                              maxLength={6}
+                                              autoComplete="current-password"
+                                            />
+                                            <Button type="button" size="sm" disabled={busy || !/^\d{6}$/.test(recoveryPasscode)} onClick={() => void revealAdminWalletMnemonic(row.walletId)}>
+                                              Reveal
+                                            </Button>
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div className="admin-wallet-balances">
+                                    {SUPPORTED_ASSETS.map((asset) => (
+                                      <span key={asset}>
+                                        <b>{asset}</b>
+                                        <small>{formatAssetBalance(row.balances[asset] ?? "0", asset)}</small>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          disabled={busy || BigInt(row.balances[asset] ?? "0") <= 0n}
+                                          onClick={() => {
+                                            const balance = formatAssetBalance(row.balances[asset] ?? "0", asset);
+                                            const walletLabel = row.handle ?? formatWalletLabel(row.walletId);
+                                            if (!window.confirm(`Return ${balance} ${asset} from ${walletLabel} to the admin treasury?`)) return;
+                                            void resetWalletBalance(row.walletId, asset);
+                                          }}
+                                        >
+                                          Return
+                                        </Button>
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                              </article>
+                            );
+                          })}
                         </div>
-                        <div className="admin-wallet-recovery">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setRecoveryWalletId(row.walletId);
-                              setRecoveryPasscode("");
-                              setRevealedWalletMnemonic("");
-                            }}
-                          >
-                            View recovery phrase
-                          </Button>
-                          {recoveryWalletId === row.walletId && (
-                            revealedWalletMnemonic ? (
-                              <code>{revealedWalletMnemonic}</code>
-                            ) : (
-                              <div>
-                                <Input
-                                  value={recoveryPasscode}
-                                  onChange={(event) => setRecoveryPasscode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                                  placeholder="Local wallet passcode"
-                                  type="password"
-                                  inputMode="numeric"
-                                  maxLength={6}
-                                />
-                                <Button type="button" size="sm" disabled={busy || !/^\d{6}$/.test(recoveryPasscode)} onClick={() => void revealAdminWalletMnemonic(row.walletId)}>
-                                  Reveal
-                                </Button>
-                              </div>
-                            )
-                          )}
+                        <div className="admin-wallet-pagination">
+                          <span>Showing {firstWalletIndex}-{lastWalletIndex} of {filteredAdminWallets.length}</span>
+                          <div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={currentWalletPage === 1}
+                              onClick={() => {
+                                setWalletPage(currentWalletPage - 1);
+                                clearWalletDetails();
+                              }}
+                            >
+                              <ChevronLeft size={15} aria-hidden="true" /> Previous
+                            </Button>
+                            <span>Page {currentWalletPage} of {walletPageCount}</span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={currentWalletPage === walletPageCount}
+                              onClick={() => {
+                                setWalletPage(currentWalletPage + 1);
+                                clearWalletDetails();
+                              }}
+                            >
+                              Next <ChevronRight size={15} aria-hidden="true" />
+                            </Button>
+                          </div>
                         </div>
-                        <div className="admin-wallet-balances">
-                          {["ETH", "BTC", "SOL", "CRO", "USDC"].map((asset) => (
-                            <span key={asset}>
-                              <b>{asset}</b>
-                              <small>{formatAssetBalance(row.balances[asset] ?? "0", asset)}</small>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                disabled={busy}
-                                onClick={() => void resetWalletBalance(row.walletId, asset)}
-                              >
-                                Reset
-                              </Button>
-                            </span>
-                          ))}
-                        </div>
-                      </article>
-                    ))}
-                  </div>
+                      </>
+                    )}
+                  </>
                 )}
               </CardContent>
             </Card>
@@ -1093,13 +1267,40 @@ function AdminConsole() {
                     </Select>
                   </div>
                 </div>
-                <div className="admin-funding-actions">
-                  {(["ETH", "BTC", "SOL", "CRO", "USDC"] as const).map((symbol) => (
-                    <Button key={symbol} type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void fundAdminWallet(symbol)}>
-                      Fund {symbol}
-                    </Button>
-                  ))}
-                </div>
+                <form className="admin-funding-form admin-form-grid" onSubmit={(event) => { event.preventDefault(); void fundAdminWallet(); }}>
+                  <div className="admin-field">
+                    <label htmlFor="admin-funding-asset">Fund asset</label>
+                    <Select
+                      value={fundingAsset}
+                      onValueChange={(value) => {
+                        if (isSupportedAsset(value)) setFundingAsset(value);
+                      }}
+                    >
+                      <SelectTrigger id="admin-funding-asset" className="admin-select"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {SUPPORTED_ASSETS.map((symbol) => <SelectItem key={symbol} value={symbol}>{symbol}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <label className="admin-field" htmlFor="admin-funding-amount">Amount ({fundingAsset})
+                    <Input
+                      id="admin-funding-amount"
+                      value={fundingAmount}
+                      onChange={(event) => setFundingAmount(event.target.value)}
+                      placeholder="e.g. 1 or 0.5"
+                      inputMode="decimal"
+                    />
+                  </label>
+                  <p className="admin-form-hint admin-field-wide">
+                    Available admin treasury: {overview
+                      ? `${formatAssetBalance(overview.treasury.ADMIN_TREASURY[fundingAsset] ?? "0", fundingAsset)} ${fundingAsset}`
+                      : "Loading balance…"}
+                  </p>
+                  <Button type="submit" size="lg" className="admin-form-action" disabled={busy || !overview || !fundingAmount.trim()}>
+                    <WalletCards size={16} /> Fund my wallet
+                  </Button>
+                  <p className="admin-form-hint admin-field-wide">If treasury funds are low, return a user balance from the wallet directory above.</p>
+                </form>
               </CardContent>
             </Card>
           </div>

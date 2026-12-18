@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionWallet } from "@/lib/session";
 import { FEES, NETWORK } from "@/lib/constants";
 import { getNextNonce } from "@/lib/ledger-engine";
+import { compatibleWalletChains } from "@/lib/address";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -25,7 +26,9 @@ export async function POST(request: NextRequest) {
 
   await prisma.$transaction(async (tx) => {
     const chain = body.data.asset === "USDC" ? "ETH" : body.data.asset;
-    const target = await tx.wallet.findFirst({ where: { walletId: body.data.targetWalletId, chain: chain as "ETH" | "CRO" | "BTC" | "SOL" } });
+    const target = await tx.wallet.findFirst({
+      where: { walletId: body.data.targetWalletId, chain: { in: compatibleWalletChains(chain) } },
+    });
     if (!target) throw new Error("Target wallet address is unavailable");
     const nonce = await getNextNonce(prisma, target.address, body.data.asset);
     let adminTreasury = await tx.account.findFirst({ where: { walletId: null, kind: "ADMIN_TREASURY", asset: body.data.asset } });

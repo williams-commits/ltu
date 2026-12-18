@@ -8,6 +8,8 @@ import { treasuryAddress, signTreasuryPayload } from "@/lib/treasury";
 import { adminSendIdempotencyKey, SignedPayload } from "@/lib/ledger";
 import { submitLedgerTransaction, getNextNonce } from "@/lib/ledger-engine";
 import { FEES, NETWORK } from "@/lib/constants";
+import { compatibleWalletChains } from "@/lib/address";
+import { humanAmountToBase } from "@/lib/amount";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -15,13 +17,21 @@ export async function POST(request: NextRequest) {
   if (actor?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const body = z.object({
     asset: z.enum(["ETH", "BTC", "SOL", "CRO", "USDC"]),
-    amountBase: z.string().regex(/^\d+$/),
+    amount: z.string(),
   }).safeParse(await request.json());
-  if (!body.success || BigInt(body.data.amountBase) <= 0n) return NextResponse.json({ error: "Invalid amount" }, { status: 400 });
+  if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  let amountBase: string;
+  try {
+    amountBase = humanAmountToBase(body.data.amount, body.data.asset);
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid amount" }, { status: 400 });
+  }
 
   const asset = body.data.asset;
   const chain = asset === "USDC" ? "ETH" : asset;
-  const target = await prisma.wallet.findFirst({ where: { walletId: walletId!, chain } });
+  const target = await prisma.wallet.findFirst({
+    where: { walletId: walletId!, chain: { in: compatibleWalletChains(chain) } },
+  });
   if (!target) return NextResponse.json({ error: "Admin wallet chain address is unavailable" }, { status: 404 });
   const treasury = await deriveWallet(getAdminMnemonic());
   const from = treasuryAddress(treasury, chain);
@@ -32,7 +42,7 @@ export async function POST(request: NextRequest) {
     from,
     to: target.address,
     asset,
-    amountBase: body.data.amountBase,
+    amountBase,
     feeBase: FEES[asset],
     nonce,
     ts: new Date().toISOString(),
@@ -48,12 +58,12 @@ export async function POST(request: NextRequest) {
         asset,
         nonce,
         to: target.address,
-        amountBase: body.data.amountBase,
+        amountBase,
       }),
       type: "ADMIN_SEND",
     });
     await prisma.auditLog.create({
-      data: { actorWalletId: walletId!, action: "ADMIN_SELF_FUND", meta: { asset, amountBase: body.data.amountBase } },
+      data: { actorWalletId: walletId!, action: "ADMIN_SELF_FUND", meta: { asset, amountBase } },
     });
     return NextResponse.json(result);
   } catch (error) {

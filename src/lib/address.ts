@@ -2,11 +2,17 @@ import { getAddress, isAddress } from "ethers";
 import * as bitcoin from "bitcoinjs-lib";
 import { PublicKey } from "@solana/web3.js";
 
-export function isChainCompatible(chain: "ETH" | "CRO" | "BTC" | "SOL", walletChain: "ETH" | "CRO" | "BTC" | "SOL"): boolean {
-  return chain === walletChain || ((chain === "ETH" || chain === "CRO") && (walletChain === "ETH" || walletChain === "CRO"));
+export type NetworkChain = "ETH" | "CRO" | "BTC" | "SOL";
+
+export function compatibleWalletChains(chain: NetworkChain): NetworkChain[] {
+  return chain === "ETH" || chain === "CRO" ? ["ETH", "CRO"] : [chain];
 }
 
-export function validateAddress(chain: "ETH" | "CRO" | "BTC" | "SOL", address: string): boolean {
+export function isChainCompatible(chain: NetworkChain, walletChain: NetworkChain): boolean {
+  return compatibleWalletChains(chain).includes(walletChain);
+}
+
+export function validateAddress(chain: NetworkChain, address: string): boolean {
   if (chain === "ETH" || chain === "CRO") {
     if (!isAddress(address)) return false;
     if (address !== address.toLowerCase() && address !== getAddress(address)) return false;
