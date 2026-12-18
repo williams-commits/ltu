@@ -442,7 +442,14 @@
   - [x] Add focused tests for successful parsing and empty server responses.
   - [x] Run final lint, typecheck, tests, production build, and diff checks.
   - Acceptance: failed wallet imports no longer show an unhelpful JSON parsing exception; the response failure step and status are visible.
-  - Final result: challenge and invalid-signature endpoints returned JSON in local probes; import-path response parsing now reports the failed endpoint and HTTP status instead of the browser JSON exception. ESLint, TypeScript, all 42 tests, production build, and `git diff --check` pass. A full import was not attempted with a user recovery phrase.
+  - Final result: challenge and invalid-signature endpoints returned JSON in local probes; import-path response parsing now reports the failed endpoint and HTTP status instead of the browser JSON exception. ESLint, TypeScript, all 42 tests, production build, and `git diff --check` pass. Follow-up reproduction confirmed the seeded support sign-in failed because the long-running Next.js process had loaded a Prisma client that predated the `SUPPORT` enum; the admin path still worked.
+- [x] Phase 70: Seeded SUPPORT sign-in runtime fix
+  - [x] Reproduce support and admin sign-in using configured seeds without printing or storing either mnemonic.
+  - [x] Isolate the failure to the Next.js server's stale Prisma runtime (`Value 'SUPPORT' not found in enum 'Role'`); fresh in-process route execution succeeds.
+  - [x] Generate Prisma Client before each new local Next.js dev-server start and document restart requirements after schema changes.
+  - [x] Regenerate Prisma Client and run the complete support/admin sign-in payloads through the live HTTP endpoints; verify JSON responses and session cookies, then remove test challenges/sessions.
+  - Acceptance: after client generation, seeded SUPPORT and ADMIN sign-ins both return JSON plus a session cookie.
+  - Final result: `npm run dev -- --help` verified the startup script generates Prisma Client first. After regeneration, the live server returned HTTP 200 JSON and a session cookie for both seeded roles using the full wallet payload. Test challenges and sessions were cleaned up. ESLint, TypeScript, all 42 tests, and `git diff --check` pass.
 
 ## Baseline Decisions
 

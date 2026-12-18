@@ -19,6 +19,7 @@ npm run worker
 ```
 
 Copy `.env.example` to `.env` before the first run. If `ADMIN_MNEMONIC` is empty, seed prints an admin mnemonic and uses a deterministic local fallback.
+`npm run dev` regenerates the Prisma client before starting Next.js. Restart the dev server after changing the Prisma schema so the running server loads the updated client.
 
 ## Deployment
 
