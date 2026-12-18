@@ -53,6 +53,7 @@ import {
 import { AssetLogo, AssetLogoProvider } from "@/components/asset-logo";
 import { AppHeader, PageHeader, UltBrand } from "@/components/headers";
 import Image from "next/image";
+import { readJsonObjectResponse } from "@/lib/client/auth-response";
 import { validateAddress } from "@/lib/address";
 import {
   AssetList,
@@ -666,23 +667,23 @@ export default function WalletApp() {
       fetch("/api/market-instruments", { cache: "no-store" }),
     ]);
     if (walletResponse.ok) {
-      const data = await walletResponse.json();
-      setBalances(data.balances);
-      setWallets(data.wallets);
-      setTransactions(data.transactions);
+      const data = await readJsonObjectResponse(walletResponse, "Wallet balance refresh");
+      setBalances(data.balances as Record<Asset, string>);
+      setWallets(data.wallets as WalletAddress[]);
+      setTransactions(data.transactions as TransactionRow[]);
     }
     let updatedMarketAssets = emptyMarketAssets();
     if (priceResponse.ok) {
-      const data = await priceResponse.json();
-      setPrices(data.prices);
-      setPriceChanges(data.changes24h ?? NO_PRICE_CHANGES);
-      setPriceSource(data.source);
-      updatedMarketAssets = data.marketAssets ?? emptyMarketAssets();
+      const data = await readJsonObjectResponse(priceResponse, "Market price refresh");
+      setPrices(data.prices as PriceMap);
+      setPriceChanges((data.changes24h as PriceChanges | undefined) ?? NO_PRICE_CHANGES);
+      setPriceSource(data.source as string);
+      updatedMarketAssets = (data.marketAssets as MarketAssetQuote[] | undefined) ?? emptyMarketAssets();
     }
     if (instrumentResponse.ok) {
-      const data = await instrumentResponse.json();
+      const data = await readJsonObjectResponse(instrumentResponse, "Market instrument refresh");
       const instrumentsBySymbol = new Map<string, MarketAssetQuote>(
-        data.assets.map((asset: MarketAssetQuote) => [asset.symbol, asset]),
+        (data.assets as MarketAssetQuote[]).map((asset) => [asset.symbol, asset]),
       );
       updatedMarketAssets = updatedMarketAssets.map((asset) =>
         instrumentsBySymbol.get(asset.symbol) ?? asset,
@@ -947,8 +948,13 @@ export default function WalletApp() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ address: keys.eth.address }),
     });
-    const challenge = await challengeResponse.json();
-    if (!challengeResponse.ok) throw new Error(challenge.error ?? "Could not start wallet sign-in");
+    const challenge = await readJsonObjectResponse(challengeResponse, "Wallet sign-in challenge");
+    if (!challengeResponse.ok) {
+      throw new Error(typeof challenge.error === "string" ? challenge.error : "Could not start wallet sign-in.");
+    }
+    if (typeof challenge.message !== "string") {
+      throw new Error("Wallet sign-in challenge did not include a valid message.");
+    }
     const signature = await new EthersWallet(keys.eth.privateKey).signMessage(challenge.message);
     const response = await fetch("/api/auth/verify", {
       method: "POST",
@@ -970,15 +976,24 @@ export default function WalletApp() {
         },
       }),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error ?? "Wallet sign-in failed");
+    const result = await readJsonObjectResponse(response, "Wallet sign-in verification");
+    if (!response.ok) {
+      throw new Error(typeof result.error === "string" ? result.error : "Wallet sign-in failed.");
+    }
+    if (typeof result.walletId !== "string") {
+      throw new Error("Wallet sign-in response did not include a wallet ID.");
+    }
     setWalletKeys(keys);
     setAuthenticated(true);
     const sessionResponse = await fetch("/api/session/me", { cache: "no-store" });
     if (sessionResponse.ok) {
-      const session = await sessionResponse.json();
-      setRole(session.user.role);
-      setHandle(session.user.handle ?? "");
+      const session = await readJsonObjectResponse(sessionResponse, "Wallet session refresh");
+      if (!session.user || typeof session.user !== "object" || Array.isArray(session.user)) {
+        throw new Error("Wallet session refresh returned an invalid user.");
+      }
+      const user = session.user as Record<string, unknown>;
+      if (typeof user.role === "string") setRole(user.role);
+      if (typeof user.handle === "string") setHandle(user.handle);
     }
     setOnboarding("none");
     setView("home");

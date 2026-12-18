@@ -436,6 +436,13 @@
   - [x] Run final lint, typecheck, tests, production build, and diff checks.
   - Acceptance: the welcome carousel displays the supplied images, and saved-wallet onboarding provides a cyan return action without bypassing wallet unlock.
   - Final result: verified the carousel advances to the supplied images and the `< Ult` action returns to passcode unlock using an isolated preview record; the preview database was cleared. ESLint, TypeScript, all 40 tests, production build, and `git diff --check` pass.
+- [x] Phase 69: Import sign-in response diagnostics
+  - [x] Replace opaque `Response.json()` failures in wallet sign-in with explicit handling for empty, malformed, and incomplete API responses.
+  - [x] Include the failing auth step and HTTP status in the displayed error.
+  - [x] Add focused tests for successful parsing and empty server responses.
+  - [x] Run final lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: failed wallet imports no longer show an unhelpful JSON parsing exception; the response failure step and status are visible.
+  - Final result: challenge and invalid-signature endpoints returned JSON in local probes; import-path response parsing now reports the failed endpoint and HTTP status instead of the browser JSON exception. ESLint, TypeScript, all 42 tests, production build, and `git diff --check` pass. A full import was not attempted with a user recovery phrase.
 
 ## Baseline Decisions
 
