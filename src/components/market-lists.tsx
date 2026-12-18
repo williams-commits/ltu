@@ -201,7 +201,7 @@ function CurrencyPairFlags({
 
 export function CurrencyPairTrendingCarousel({ pairs }: { pairs: readonly CurrencyPairQuote[] }) {
   return (
-    <ul className="market-trending-list currency-trending-list" aria-label="Featured currency pairs">
+    <ul className="market-trending-list" aria-label="Featured currency pairs">
       {pairs.slice(0, 5).map((pair, index) => (
         <li key={pair.symbol}>
           <div className="currency-trending-card" data-tone={index % 4}>
@@ -223,7 +223,7 @@ export function CurrencyPairTrendingCarousel({ pairs }: { pairs: readonly Curren
 
 export function CurrencyPairList({ pairs }: { pairs: readonly CurrencyPairQuote[] }) {
   return (
-    <ul className="market-screen-list currency-pair-list" aria-label="Foreign exchange reference rates">
+    <ul className="market-screen-list" aria-label="Foreign exchange reference rates">
       {pairs.length ? pairs.map((pair) => (
         <li className="market-screen-row" key={pair.symbol}>
           <CurrencyPairFlags base={pair.base} quote={pair.quote} />

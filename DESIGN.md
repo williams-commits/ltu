@@ -69,6 +69,7 @@ Use restrained 160–220 ms opacity/transform transitions; no spring-heavy or de
 
 ## Imagery
 Token marks use validated CoinGecko logo URLs with styled symbol fallbacks. Currency pairs use overlapping emoji country/region flags and provider-backed rates; follow the supplied bright blue/magenta quote-card treatment and compact dark asset rows.
+The signed-out welcome screen uses the centered 430px wallet frame, an accessible carousel of original Ult-colored abstract market scenes, and familiar asset marks; keep onboarding actions local to wallet creation and recovery.
 
 ## Do / Don't
 - Do preserve the near-black monochrome canvas and cyan primary actions.

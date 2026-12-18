@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, FileCode2 } from "lucide-react";
+import { ArrowLeft, FileCode2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,7 +39,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       <main className="wallet-main subpage-main explorer-page">
         <PageHeader title="Transaction details" onBack="/terminal" />
         <Button asChild variant="ghost"><Link href="/terminal"><ArrowLeft size={16} />Back to explorer</Link></Button>
-        <Card className="explorer-not-found"><CardHeader><CardTitle>Transaction not found</CardTitle><CardDescription>The hash is not present on Ult Network.</CardDescription></CardHeader></Card>
+        <Card className="explorer-not-found"><CardHeader><CardTitle>Transaction not found</CardTitle><CardDescription>The hash is not present on ULT Network.</CardDescription></CardHeader></Card>
       </main>
     );
   }
@@ -56,7 +56,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
 
   return (
     <main className="wallet-main subpage-main explorer-page">
-      <PageHeader title="Transaction details" onBack="/terminal" />
+      <PageHeader title="Transaction details" onBack="/" />
 
       <section className="explorer-detail-intro">
         <div>
@@ -67,7 +67,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       </section>
 
       <Card className="explorer-detail-card">
-        <CardHeader><CardTitle>Transaction overview</CardTitle><CardDescription>Recorded on Ult Network.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Transaction overview</CardTitle><CardDescription>Recorded on ULT Network.</CardDescription></CardHeader>
         <CardContent className="explorer-detail-rows">
           <div><span>Transaction hash</span><code>{transaction.simHash}</code></div>
           <div><span>From</span><code>{labelAddress(transaction.from)}</code></div>
@@ -106,8 +106,8 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
         </CardContent>
       </Card>
 
-      <Button asChild variant="secondary"><Link href="/terminal"><ArrowLeft size={16} />Return to explorer<ArrowRight size={16} /></Link></Button>
-      <p className="explorer-disclaimer">ULT NETWORK · This chain identifier is an Ult Network identifier, and on-chain transaction hash.</p>
+      <Button asChild variant="secondary"><Link href="/terminal"><ArrowLeft size={16} />Return to explorer</Link></Button>
+      <p className="explorer-disclaimer">ULT NETWORK · This blockchain is an ULT Explorer Blockchain, and on-chain transaction hash.</p>
     </main>
   );
 }

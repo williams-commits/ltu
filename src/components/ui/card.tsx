@@ -1,7 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+function Card({ className, ...props}: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn("rounded-2xl border border-(--divider) bg-(--surface) text-(--text-primary)", className)} {...props} />;
 }
 
@@ -25,4 +25,16 @@ function CardFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement
   return <div className={cn("flex items-center px-5 pb-5", className)} {...props} />;
 }
 
-export { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle };
+function NoCard ({className, ...props}: React.HTMLAttributes<HTMLDivElement>){
+  return <div className={cn(className)} {...props} />;
+}
+
+function NoCardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn("flex flex-col gap-1.5", className)} {...props} />;
+}
+
+function NoCardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn(className)} {...props} />;
+}
+
+export { Card, NoCard, NoCardHeader, NoCardContent, CardContent, CardDescription, CardFooter, CardHeader, CardTitle };

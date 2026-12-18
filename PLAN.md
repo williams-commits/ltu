@@ -337,6 +337,20 @@
   - [x] Run lint, typecheck, tests, production build, and diff checks.
   - Acceptance: Explore renders six Hot & new pills and three rows in each leaderboard whenever the supported market data is available.
   - Final result: Hot & new uses a six-symbol catalog/fallback set; Top gainers and Top losers always render three supported rows, using ranked fallbacks where live positive/negative subsets are incomplete. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
+- [x] Phase 55: Polish Explore mover alignment
+  - [x] Align each mover's asset mark, symbol, daily change, and quote into one compact row.
+  - [x] Preserve the existing responsive Explore frame and asset navigation behavior.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: mover details read as one horizontal unit with the quote right-aligned, without changing asset selection or market data.
+  - Final result: mover rows use a 72px horizontal layout with a 56px mark and grouped symbol/change identity. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
+- [x] Phase 56: Build the responsive welcome landing page
+  - [x] Add an interactive, reduced-motion-aware carousel with original Ult-themed artwork and accessible slide controls.
+  - [x] Place the welcome screen in the same 430px centered frame as the wallet.
+  - [x] Preserve local wallet creation and recovery-phrase restore; do not add third-party sign-in.
+  - [x] Document the welcome-page layout and visual treatment.
+  - [x] Run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: the welcome screen presents a responsive carousel and the existing wallet actions, stays within the wallet frame on desktop, and has no horizontal overflow on small screens.
+  - Final result: added an accessible, reduced-motion-aware carousel with original Ult-themed scenes and existing asset marks; kept create/restore actions and the 430px frame. Production browser checks at 320×700, 390×844, and 1440×900 confirmed no horizontal overflow and the centered desktop frame. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass; lint retains one unrelated pre-existing unused-import warning in the Explorer transaction page.
 
 ## Baseline Decisions
 

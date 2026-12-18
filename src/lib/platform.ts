@@ -10,6 +10,8 @@ export function getAdminMnemonic(): string {
   return "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 }
 
+// Add for support later
+
 export function getFaucetMnemonic(): string {
   const entropy = createHmac("sha256", getAdminMnemonic())
     .update("ult-demo-1:faucet-treasury:v1")

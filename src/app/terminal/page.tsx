@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Blocks, ExternalLink, RefreshCw, Search, Activity } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, NoCard, NoCardHeader, CardContent, CardDescription, CardHeader, CardTitle, NoCardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ASSET_DECIMALS } from "@/lib/constants";
@@ -139,7 +139,7 @@ export default function TerminalPage() {
   return (
     <main className="wallet-main subpage-main explorer-page">
       <PageHeader
-        title="Ult Explorer"
+        title="ULT Explorer"
         onBack="/"
         right={<Button variant="ghost" size="icon" aria-label="Refresh explorer" onClick={() => void refresh()}><RefreshCw size={17} /></Button>}
         className="explorer-screen-header"
@@ -148,7 +148,7 @@ export default function TerminalPage() {
       <section className="explorer-intro">
         <div>
           <span className="section-eyebrow"><Blocks size={16} /> ULT NETWORK</span>
-          <h2>Ult Explorer</h2>
+          <h2>ULT Explorer</h2>
           <p>Browse network blocks and wallet activity.</p>
         </div>
         <Badge className="explorer-live-badge" variant="muted"><span className="network-dot" /> Live · 5 sec</Badge>
@@ -179,12 +179,12 @@ export default function TerminalPage() {
       </section>
 
       <div className="explorer-columns">
-        <Card className="explorer-block-card">
-          <CardHeader className="explorer-block-header">
+        <NoCard className="explorer-block-card h-full">
+          <NoCardHeader className="explorer-block-header">
             <CardTitle>Latest blocks</CardTitle>
             <CardDescription>Recent ledger blocks across supported asset networks</CardDescription>
-          </CardHeader>
-          <CardContent className="explorer-block-list" aria-label="Latest ledger blocks, scroll horizontally for more" tabIndex={0}>
+          </NoCardHeader>
+          <NoCardContent className="explorer-block-list" aria-label="Latest ledger blocks, scroll horizontally for more" tabIndex={0}>
             {data?.blocks.map((block) => (
               <article className="explorer-block-row" key={block.id}>
                 <AssetLogo symbol={block.chain} size="sm" />
@@ -197,8 +197,8 @@ export default function TerminalPage() {
             ))}
             {loading && !data && <p className="explorer-empty">Loading block data…</p>}
             {!loading && data?.blocks.length === 0 && <p className="explorer-empty">No blocks have been produced yet.</p>}
-          </CardContent>
-        </Card>
+          </NoCardContent>
+        </NoCard>
 
         <Card className="explorer-transactions-card">
           <CardHeader className="explorer-tx-header">
@@ -206,7 +206,7 @@ export default function TerminalPage() {
               <div><CardTitle>Transactions</CardTitle><CardDescription>Search hashes or wallet addresses · {data?.stats.matchingTransactions ?? 0} matching</CardDescription></div>
               <Badge variant="muted">Ult Network</Badge>
             </div>
-            <form className="explorer-search" onSubmit={submitSearch}>
+            <form className="explorer-search" onKeyUpCapture={submitSearch}>
               <label className="explorer-search-input"><Search size={16} /><Input name="q" defaultValue={query} placeholder="Transaction hash or address" aria-label="Search transaction hashes or addresses" /></label>
               <Select value={chain} onValueChange={(value) => { setChain(value); setPage(1); }}>
                 <SelectTrigger aria-label="Filter by chain"><SelectValue /></SelectTrigger>
@@ -262,7 +262,7 @@ export default function TerminalPage() {
           )}
         </Card>
       </div>
-      <p className="explorer-disclaimer">ULT NETWORK · Chain identifiers are Ult Network identifiers, and on-chain transaction hashes.</p>
+      <p className="explorer-disclaimer">ULT NETWORK · This blockchain is an ULT Explorer Blockchain, and on-chain transaction hash.</p>
     </main>
   );
 }

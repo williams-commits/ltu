@@ -553,8 +553,8 @@ function AdminConsole() {
                         {Object.entries(overview?.treasury[kind] ?? {}).map(([symbol, balance]) => (
                           <div className="admin-treasury-item" key={symbol}>
                             <span className="admin-asset-symbol">{symbol}</span>
-                            <strong title={`${balance} base units`}>{formatAssetBalance(balance, symbol)}</strong>
-                            <small>{formatBaseUnits(balance)} base units</small>
+                            <strong className="truncate" title={`${balance} base units`}>{formatAssetBalance(balance, symbol)}</strong>
+                            <small className="truncate">{formatBaseUnits(balance)} base units</small>
                           </div>
                         ))}
                         {!overview && <p className="admin-empty-note">Treasury data is available to the administrator wallet.</p>}

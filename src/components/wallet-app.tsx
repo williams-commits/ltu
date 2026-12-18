@@ -14,6 +14,7 @@ import {
   CheckCheck,
   ChevronDown,
   ChevronRight,
+  ChevronLeft,
   CircleHelp,
   Clock3,
   Copy,
@@ -37,6 +38,8 @@ import {
   Timer,
   Wallet as WalletIcon,
   X,
+  Unlock,
+  Lock
 } from "lucide-react";
 import { Wallet as EthersWallet } from "ethers";
 import * as ecc from "tiny-secp256k1";
@@ -277,6 +280,115 @@ function shortenAddress(address: string): string {
 
 function AssetMark({ asset, size = "md" }: { asset: Asset; size?: "sm" | "md" | "lg" }) {
   return <AssetLogo symbol={asset} size={size} />;
+}
+
+const AUTH_CAROUSEL_SLIDES = [
+  {
+    id: "crypto",
+    category: "DIGITAL ASSETS",
+    title: "A clearer view of crypto",
+    description: "Follow the assets you care about.",
+    symbols: ["BTC", "ETH"],
+  },
+  {
+    id: "markets",
+    category: "MARKET WATCH",
+    title: "See markets in one place",
+    description: "Explore prices across categories.",
+    symbols: ["NVDA", "SOL"],
+  },
+  {
+    id: "commodities",
+    category: "ALTERNATIVE ASSETS",
+    title: "Look beyond crypto",
+    description: "Keep an eye on metals and more.",
+    symbols: ["GOLD", "BTC"],
+  },
+  {
+    id: "wallet",
+    category: "YOUR WALLET",
+    title: "Your keys. Your wallet.",
+    description: "Create or restore on this device.",
+    symbols: ["ETH", "USDC"],
+  },
+  {
+    id: "network",
+    category: "ULT NETWORK",
+    title: "A home for your assets",
+    description: "A focused view of your wallet.",
+    symbols: ["CRO", "SOL"],
+  },
+] as const;
+
+function AuthArtwork({ slide, index }: {
+  slide: (typeof AUTH_CAROUSEL_SLIDES)[number];
+  index: number;
+}) {
+  return (
+    <div className={`auth-artwork auth-artwork-${slide.id}`}>
+      <div className="auth-art-grid" aria-hidden="true" />
+      <div className="auth-art-globe" aria-hidden="true">
+        <span />
+      </div>
+      <svg className="auth-art-chart" viewBox="0 0 280 160" fill="none" aria-hidden="true">
+        <path d="M5 132C36 127 39 91 71 99S113 123 136 89s38-57 64-35 42 17 75-36" />
+      </svg>
+      <span className="auth-art-token auth-art-token-left"><AssetLogo symbol={slide.symbols[0]} size="md" /></span>
+      <span className="auth-art-token auth-art-token-right"><AssetLogo symbol={slide.symbols[1]} size="md" /></span>
+      <div className="auth-art-copy">
+        <span className="auth-art-category">{slide.category}</span>
+        <b>{slide.title}</b>
+        <small>{slide.description}</small>
+      </div>
+      <span className="auth-art-index">{String(index + 1).padStart(2, "0")} / {String(AUTH_CAROUSEL_SLIDES.length).padStart(2, "0")}</span>
+    </div>
+  );
+}
+
+function AuthCarousel() {
+  const [activeIndex, setActiveIndex] = useState(2);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (hovered || focused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setInterval(() => {
+      setActiveIndex((current) => (current + 1) % AUTH_CAROUSEL_SLIDES.length);
+    }, 5600);
+    return () => window.clearInterval(timer);
+  }, [focused, hovered]);
+
+  return (
+    <section
+      className="auth-carousel"
+      aria-label="Ult Wallet highlights"
+      aria-roledescription="carousel"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={() => setFocused(false)}
+    >
+      {AUTH_CAROUSEL_SLIDES.map((slide, index) => {
+        const distance = (index - activeIndex + AUTH_CAROUSEL_SLIDES.length) % AUTH_CAROUSEL_SLIDES.length;
+        const position = distance === 0
+          ? "active"
+          : distance === 1
+            ? "next"
+            : distance === AUTH_CAROUSEL_SLIDES.length - 1
+              ? "previous"
+              : "hidden";
+        return (
+          <div
+            className={`auth-scene-card auth-scene-card-${position}`}
+            aria-hidden={position === "hidden"}
+            key={slide.id}
+          >
+            <AuthArtwork slide={slide} index={index} />
+          </div>
+        );
+      })}
+    </section>
+  );
 }
 
 const ScreenHeader = PageHeader;
@@ -1402,18 +1514,19 @@ export default function WalletApp() {
   if (!authenticated) {
     return (
       <main className="auth-page">
-        <section className="auth-panel">
+        <section className={`auth-panel ${onboarding === "none" ? "auth-panel-welcome" : ""}`}>
+          {onboarding === "none" && <AuthCarousel />}
           <div className="brand-lockup">
             <UltBrand />
-            <p>Your keys. Your wallet.</p>
+            <p>Trade what&apos;s hot.</p>
           </div>
-          <div className="auth-environment-note">ULT NETWORK · WALLET</div>
+          {onboarding !== "none" && <div className="auth-environment-note">ULT NETWORK · WALLET</div>}
           {onboarding === "unlock" ? (
             <div className="auth-form">
               <span className="auth-icon"><LockKeyhole size={22} /></span>
               <h1>Welcome back</h1>
               <p>Unlock your wallet on this device.</p>
-              <label className="field-label" htmlFor="unlock-passcode">6-digit passcode</label>
+              <label className="field-label mb-2" htmlFor="unlock-passcode">6 digit passcode</label>
               <Input
                 id="unlock-passcode"
                 className="wallet-input"
@@ -1425,7 +1538,7 @@ export default function WalletApp() {
                 onChange={(event) => setUnlockPasscode(event.target.value.replace(/\D/g, ""))}
               />
               <button className="primary-button" disabled={busy} onClick={() => void unlockWallet()}>
-                {busy ? "Unlocking…" : "Unlock wallet"}
+                <Unlock size={19} aria-label="Ulock wallet"/> {busy ? "Unlocking…" : "Unlock wallet"}
               </button>
               <button className="text-button centered" onClick={() => { setMessage(""); setOnboarding("restore"); }}>
                 Restore with recovery phrase
@@ -1449,7 +1562,7 @@ export default function WalletApp() {
                   </button>
                   <p className="security-note"><ShieldCheck size={15} /> Never share this phrase. It stays on this device.</p>
                   <button className="primary-button" onClick={() => { setShowBackup(true); setOnboardingStep(2); }}>
-                    I saved my phrase
+                    <Check size={19}/>  I saved my phrase
                   </button>
                 </>
               )}
@@ -1480,7 +1593,7 @@ export default function WalletApp() {
                       } else setMessage("Those words don’t match. Check your saved phrase.");
                     }}
                   >
-                    Verify phrase
+                    <Check size={19}/> Verify phrase
                   </button>
                 </>
               )}
@@ -1501,7 +1614,7 @@ export default function WalletApp() {
                     onChange={(event) => setPasscode(event.target.value.replace(/\D/g, ""))}
                   />
                   <button className="primary-button" disabled={busy} onClick={() => void finishCreate()}>
-                    {busy ? "Securing…" : "Create wallet"}
+                    <Lock size={19}/> {busy ? "Securing…" : "Create wallet"}
                   </button>
                   <p className="security-note"><ShieldCheck size={15} /> Keys are encrypted locally and never sent to the server.</p>
                 </>
@@ -1512,7 +1625,7 @@ export default function WalletApp() {
               <span className="auth-icon"><ArrowDownLeft size={22} /></span>
               <h1>Restore wallet</h1>
               <p>Enter your 12 or 24-word recovery phrase to restore your wallet.</p>
-              <label className="field-label" htmlFor="restore-phrase">Recovery phrase</label>
+              <label className="field-label mb-2" htmlFor="restore-phrase">Recovery phrase</label>
               <Textarea
                 id="restore-phrase"
                 className="wallet-input phrase-input"
@@ -1522,7 +1635,7 @@ export default function WalletApp() {
                 onChange={(event) => setMnemonic(event.target.value)}
                 placeholder="Enter your recovery phrase"
               />
-              <label className="field-label" htmlFor="restore-passcode">New 6-digit passcode</label>
+              <label className="field-label mb-2" htmlFor="restore-passcode">New 6-digit passcode</label>
               <Input
                 id="restore-passcode"
                 className="wallet-input"
@@ -1533,25 +1646,25 @@ export default function WalletApp() {
                 onChange={(event) => setPasscode(event.target.value.replace(/\D/g, ""))}
               />
               <button className="primary-button" disabled={busy} onClick={() => void restoreWallet()}>
-                {busy ? "Restoring…" : "Restore wallet"}
+                <Unlock size={18} aria-label="Restore wallet"/> {busy ? "Restoring…" : "Restore wallet"}
               </button>
               <button className="text-button centered" onClick={() => { setMessage(""); setOnboarding("none"); }}>
-                Back to welcome
+                <ChevronLeft size={19}/> Back
               </button>
             </div>
           ) : (
             <div className="auth-form welcome-actions">
               <button className="primary-button" disabled={busy} onClick={() => void beginCreate()}>
-                <WalletIcon size={19} /> Create Web3 wallet
+                <WalletIcon size={19} /> Create Web3 Wallet
               </button>
               <button className="outline-button" onClick={() => { setMnemonic(""); setOnboarding("restore"); }}>
-                <ArrowDownLeft size={19} /> Restore wallet
+                <WalletIcon size={19} /> Import Web3 Wallet
               </button>
-              <p className="terms-note">Wallet-native sign-in · no email or password</p>
+              <p className="terms-note">Your wallet · Your funds</p>
             </div>
           )}
           {message && <div className="inline-message error-message">{message}</div>}
-          <p className="auth-footnote">Ult Network · Wallet-native access</p>
+          <p className="auth-footnote">ULT Network</p>
         </section>
       </main>
     );
@@ -1790,8 +1903,9 @@ export default function WalletApp() {
       <div className={`wallet-shell ${view === "swap" ? "wallet-shell-swap" : ""} ${view === "asset" || view === "market-asset" ? "wallet-shell-token-detail" : ""} ${view === "receive" ? "wallet-shell-receive" : ""} ${view === "token-management" ? "wallet-shell-token-management" : ""} ${view === "activity" ? "wallet-shell-activity" : ""} ${view === "earn" ? "wallet-shell-earn" : ""} ${view === "support" ? "wallet-shell-support" : ""} ${view === "send-address" || view === "send-amount" || view === "send-review" ? "wallet-shell-send" : ""}`}>
       {view !== "perps" && view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && view !== "support" && view !== "send-address" && view !== "send-amount" && view !== "send-review" && (
       <AppHeader
-        className={`${view === "home" ? "app-header-explore" : ""} ${view === "markets" ? "app-header-markets" : ""}`}
-        brand={<button className="brand-button" onClick={() => setView("home")} aria-label="Ult Wallet home"><UltBrand compact />{view !== "home" && view !== "markets" && <span className="wallet-label">ULT Network <span className="network-dot" /></span>}</button>}
+        className={`${view === "home" ? "app-header-explore" : ""} ${view === "markets" ? "app-header-explore" : ""}`}
+        brand={<button className="brand-button" onClick={() => setView("home")} aria-label="Ult Wallet home">
+          <UltBrand compact /></button>}
         actions={
           view === "home" ? (
             <>
@@ -1822,15 +1936,15 @@ export default function WalletApp() {
             <div className="section-eyebrow">Total value <button className="subtle-icon" aria-label="Toggle balance visibility" onClick={() => setShowBalance((visible) => !visible)}>{showBalance ? <Eye size={16} /> : <EyeOff size={16} />}</button></div>
             <div className="total-value">{showBalance ? formatUsd(totalUsd) : "••••••"}</div>
             <div className="balance-caption" aria-label="24-hour portfolio change unavailable">
-              <span>—</span><span>24h</span><ChevronRight size={18} />
+              <MarketChange value={walletPortfolioChange} />
+              <span>24h</span>
             </div>
-            <p className="ledger-status-caption"><span className="ledger-status-dot" />Ult Network</p>
           </section>
 
           <section className="content-section market-preview explore-movers">
             <div className="section-heading">
               <h2>Top movers</h2>
-              <span className="market-source">{marketSourceLabel}</span>
+              <button className="section-chevron" aria-label="View all assets" onClick={() => setView("markets")}><ChevronRight size={24} /></button>
             </div>
             <div className="market-mover-list">
               {marketOrder.map((asset) => (
@@ -1868,11 +1982,13 @@ export default function WalletApp() {
                     }
                   }}
                 >
-                  <AssetMark asset={symbol as Asset} size="sm" />
-                  <span className="hot-new-copy">
-                    <b>{symbol}</b>
-                    <MarketChange value={change} />
-                  </span>
+                  <div className="flex items-center gap-1 justify-between">
+                    <AssetMark asset={symbol as Asset} size="sm" />
+                    <span className="hot-new-copy">
+                      <b>{symbol}</b>
+                      <MarketChange value={change} />
+                    </span>
+                  </div>
                   <span className="hot-new-price">{price === null ? "—" : formatUsd(price)}</span>
                 </button>
                 );
@@ -1907,7 +2023,10 @@ export default function WalletApp() {
 
           {transactions.length > 0 && (
             <section className="content-section activity-preview">
-              <div className="section-heading"><h2>Recent activity</h2><button className="text-button" onClick={() => setView("activity")}>View all <ArrowRight size={15} /></button></div>
+              <div className="section-heading">
+                <h2>Recent activity</h2>
+                <button className="section-chevron" aria-label="View all activities" onClick={() => setView("activity")}><ChevronRight size={24} /></button>
+              </div>
               <div className="activity-list">{transactions.slice(0, 3).map(renderTransaction)}</div>
             </section>
           )}
@@ -1915,7 +2034,7 @@ export default function WalletApp() {
           <section className="content-section earn-preview">
             <div className="section-heading">
               <h2>Earn</h2>
-              <button className="text-button" onClick={() => setView("earn")}>Explore earn <ArrowRight size={15} /></button>
+              <button className="section-chevron" aria-label="View all earn available" onClick={() => setView("earn")}><ChevronRight size={24} /></button>
             </div>
             <button className="earn-card" onClick={() => setView("earn")}>
               <span className="earn-card-icon">₿</span>
@@ -1976,9 +2095,6 @@ export default function WalletApp() {
               <CurrencyPairTrendingCarousel pairs={currencyPairs} />
               {marketFilterBar}
               {marketSearchField}
-              <div className="currency-pair-table-heading" aria-hidden="true">
-                <span>Currency pair</span><span>Reference rate</span>
-              </div>
               <CurrencyPairList pairs={displayedCurrencyPairs} />
             </TabsContent>
             <TabsContent value="hot" className="market-category-content">
@@ -2001,14 +2117,14 @@ export default function WalletApp() {
             {marketCategory === "fx"
               ? currencyPairSource === "frankfurter"
                 ? `Frankfurter daily reference rates${currencyRateDate ? ` · ${currencyRateDate}` : ""}; not executable quotes.`
-                : "FX reference rates are unavailable; displayed values are not executable quotes."
+                : "ULT market data"
               : marketCategory === "stocks" || marketCategory === "commodities"
-                ? "Yahoo Finance quotes may be delayed. Market listings are read-only."
+                ? "ULT market data"
               : marketCategory === "perps"
-                ? "Perpetual trading is disabled; these listings are read-only market references."
+                ? "ULT market."
                 : marketCategory === "crypto"
-                  ? "CoinGecko market data. Only the five supported wallet assets can be transferred."
-                  : "CoinGecko and Yahoo Finance market references; unsupported assets are read-only."}
+                  ? "ULT market data"
+                  : "ULT makrket data"}
           </p>
         </main>
       )}
@@ -2179,7 +2295,7 @@ export default function WalletApp() {
             <div className="settings-row settings-static"><span><b>External deposits</b><small>Not supported</small></span><CircleHelp size={18} /></div>
           </SettingsGroup>
           <SettingsGroup title="Support">
-            <a className="settings-row" href="/terminal"><span><b>Ult Explorer</b><small>Network activity</small></span><ChevronRight size={20} /></a>
+            <a className="settings-row" href="/terminal"><span><b>ULT Explorer</b><small>Network activity</small></span><ChevronRight size={20} /></a>
             {role === "ADMIN" && <a className="settings-row" href="/admin"><span><b>Admin console</b><small>Restricted admin tools</small></span><ChevronRight size={20} /></a>}
           </SettingsGroup>
           <button className="danger-outline full-button" onClick={() => void lockWallet()}><LockKeyhole size={17} /> Lock wallet</button>
@@ -2235,7 +2351,7 @@ export default function WalletApp() {
                   {SEND_NETWORKS[selectedAsset].label}
                 </span>
               </div>
-              <p className="send-network-note">Transfers are recorded on the Ult Network.</p>
+              {/* <p className="send-network-note">Transfers are recorded on the Ult Network.</p> */}
             </div>
             <label className="field-label" htmlFor="recipient-address">Recipient address</label>
             <div className={`recipient-input-wrap${recipient.trim() && !isRecipientAddressValid ? " recipient-input-invalid" : ""}`}>
@@ -2285,7 +2401,7 @@ export default function WalletApp() {
                   : "Check the address format above"}
             </p>
             <button
-              className="primary-button flow-bottom-button"
+              className="token-detail-buy-button"
               disabled={!isRecipientAddressValid}
               onClick={() => { setMessage(""); setView("send-amount"); }}
             >
@@ -2406,7 +2522,7 @@ export default function WalletApp() {
             </button>
             <p className="receive-warning">This address receives transfers only from same network.</p>
           </div>
-          <button className="primary-button flow-bottom-button receive-share-button" onClick={() => void shareReceiveAddress()}>
+          <button className="token-detail-buy-button" onClick={() => void shareReceiveAddress()}>
             Share
           </button>
           {message && <div className="toast-message"><Check size={15} /> {message}</div>}
@@ -2856,7 +2972,6 @@ export default function WalletApp() {
               <button className="perps-open-position" type="button" disabled>Open position</button>
             </div>
           </div>
-          <p className="perps-disclaimer"><ShieldCheck size={14} /> Illustrative chart and non-executable order preview. Perps trading is disabled.</p>
         </main>
       )}
 
