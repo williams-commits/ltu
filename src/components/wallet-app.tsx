@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowDownLeft,
@@ -18,10 +18,10 @@ import {
   CircleHelp,
   Clock3,
   Copy,
+  Delete,
   Download,
   Eye,
   EyeOff,
-  Fingerprint,
   Headphones,
   LockKeyhole,
   Leaf,
@@ -40,7 +40,6 @@ import {
   Wallet as WalletIcon,
   X,
   Unlock,
-  Lock
 } from "lucide-react";
 import { Wallet as EthersWallet } from "ethers";
 import * as ecc from "tiny-secp256k1";
@@ -397,6 +396,71 @@ function AuthCarousel() {
   );
 }
 
+function PasscodeEntryScreen({
+  title,
+  subtitle,
+  value,
+  confirming,
+  status,
+  busy,
+  content,
+  footer,
+  onDigit,
+  onDelete,
+  onReset,
+  onBack,
+}: {
+  title: string;
+  subtitle: string;
+  value: string;
+  confirming: boolean;
+  status: string;
+  busy: boolean;
+  content?: ReactNode;
+  footer?: ReactNode;
+  onDigit: (digit: string) => void;
+  onDelete: () => void;
+  onReset: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <div className="passcode-entry">
+      <header className="passcode-topbar">
+        <button type="button" className="passcode-back" onClick={onBack}>
+          <ChevronLeft size={20} aria-hidden="true" />
+          <span>Ult</span>
+        </button>
+        <button type="button" className="passcode-reset" onClick={onReset} disabled={busy}>Reset</button>
+      </header>
+      <div className="passcode-heading">
+        <h1>{title}</h1>
+        <p>{subtitle}</p>
+      </div>
+      <div className="passcode-indicators" role="group" aria-label={`Passcode: ${value.length} of 6 digits entered`}>
+        {Array.from({ length: 6 }, (_, index) => (
+          <span className={index < value.length ? "is-filled" : ""} key={index} aria-hidden="true" />
+        ))}
+      </div>
+      {confirming && <p className="passcode-confirm-prompt">Enter your passcode again to confirm</p>}
+      {status && <p className="passcode-status" role="alert">{status}</p>}
+      {content}
+      <div className="passcode-keypad" aria-label="Passcode keypad">
+        {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => (
+          <button type="button" key={digit} onClick={() => onDigit(digit)} disabled={busy} aria-label={`Digit ${digit}`}>
+            {digit}
+          </button>
+        ))}
+        <span aria-hidden="true" />
+        <button type="button" onClick={() => onDigit("0")} disabled={busy} aria-label="Digit 0">0</button>
+        <button type="button" onClick={onDelete} disabled={busy || value.length === 0} aria-label="Delete last digit">
+          <Delete size={27} aria-hidden="true" />
+        </button>
+      </div>
+      {footer}
+    </div>
+  );
+}
+
 const ScreenHeader = PageHeader;
 
 export default function WalletApp() {
@@ -412,6 +476,7 @@ export default function WalletApp() {
   const [earnDepositAmount, setEarnDepositAmount] = useState("0");
   const [onboarding, setOnboarding] = useState<"none" | "create" | "passcode-create" | "restore" | "unlock">("none");
   const [onboardingStep, setOnboardingStep] = useState(1);
+  const [passcodeStage, setPasscodeStage] = useState<"set" | "confirm">("set");
   const [walletCreationMethod, setWalletCreationMethod] = useState<"mnemonic" | "passcode">("mnemonic");
   const [confirmPasscode, setConfirmPasscode] = useState("");
   const [localWalletRecords, setLocalWalletRecords] = useState<LocalWalletRecord[]>([]);
@@ -419,8 +484,6 @@ export default function WalletApp() {
   const [deleteWalletId, setDeleteWalletId] = useState<string | null>(null);
   const [walletMenuId, setWalletMenuId] = useState<string | null>(null);
   const [showMnemonic, setShowMnemonic] = useState(false);
-  const [showPasscode, setShowPasscode] = useState(false);
-  const [showConfirmPasscode, setShowConfirmPasscode] = useState(false);
   const [mnemonic, setMnemonic] = useState("");
   const [walletKeys, setWalletKeys] = useState<DerivedWallet | null>(null);
   const [quizPrompts, setQuizPrompts] = useState<Array<{ index: number; word: string }>>([]);
@@ -690,6 +753,7 @@ export default function WalletApp() {
     setMnemonic("");
     setPasscode("");
     setUnlockPasscode("");
+    setMessage("");
     setSendPasscode("");
     setRevealPasscode("");
     setOnboarding("unlock");
@@ -890,6 +954,7 @@ export default function WalletApp() {
         setWalletKeys(keys);
         setPasscode("");
         setConfirmPasscode("");
+        setPasscodeStage("set");
         setOnboarding("passcode-create");
         return;
       }
@@ -902,6 +967,9 @@ export default function WalletApp() {
       setQuizAnswers(["", "", ""]);
       setShowBackup(false);
       setOnboardingStep(1);
+      setPasscode("");
+      setConfirmPasscode("");
+      setPasscodeStage("set");
       setOnboarding("create");
     } catch (error) {
       showError(error);
@@ -910,12 +978,13 @@ export default function WalletApp() {
     }
   }
 
-  async function finishCreate() {
-    if (!/^\d{6}$/.test(passcode)) {
+  async function finishCreate(passcodeToSave = passcode, confirmation = confirmPasscode) {
+    if (!/^\d{6}$/.test(passcodeToSave)) {
       setMessage("Choose a 6-digit passcode.");
       return;
     }
-    if (onboarding === "passcode-create" && passcode !== confirmPasscode) {
+    const needsConfirmation = onboarding === "passcode-create" || (onboarding === "create" && onboardingStep === 3);
+    if (needsConfirmation && passcodeToSave !== confirmation) {
       setMessage("Passcodes must match.");
       return;
     }
@@ -923,7 +992,7 @@ export default function WalletApp() {
     setBusy(true);
     try {
       await saveLocalKeystore(
-        await encryptKeystore(passcode, { mnemonic, derived: walletKeys }),
+        await encryptKeystore(passcodeToSave, { mnemonic, derived: walletKeys }),
         { walletId: walletKeys.walletId, name: `Ult wallet ${walletKeys.walletId.slice(0, 6)}` },
       );
       await authenticate(walletKeys);
@@ -958,7 +1027,7 @@ export default function WalletApp() {
     }
   }
 
-  async function unlockWallet() {
+  async function unlockWallet(passcodeToUse = unlockPasscode) {
     setBusy(true);
     setMessage("");
     try {
@@ -966,7 +1035,7 @@ export default function WalletApp() {
       if (selected) await selectLocalWallet(selected);
       const keystore = await loadLocalKeystore();
       if (!keystore) throw new Error("No wallet is saved on this device.");
-      const content = (await decryptKeystore(unlockPasscode, keystore)) as {
+      const content = (await decryptKeystore(passcodeToUse, keystore)) as {
         mnemonic: string;
         derived: DerivedWallet;
       };
@@ -974,6 +1043,7 @@ export default function WalletApp() {
       await authenticate(content.derived);
     } catch {
       setMessage("Could not unlock this wallet. Check your passcode or restore with your recovery phrase.");
+      setUnlockPasscode("");
     } finally {
       setBusy(false);
     }
@@ -1653,6 +1723,160 @@ export default function WalletApp() {
   }
 
   if (!authenticated) {
+    const creatingPasscode = onboarding === "passcode-create" || (onboarding === "create" && onboardingStep === 3);
+    if (onboarding === "unlock" || creatingPasscode) {
+      const unlocking = onboarding === "unlock";
+      const currentPasscode = unlocking
+        ? unlockPasscode
+        : passcodeStage === "set"
+          ? passcode
+          : confirmPasscode;
+
+      return (
+        <main className="auth-page auth-page-passcode">
+          <section className="auth-panel auth-panel-passcode">
+            <PasscodeEntryScreen
+              title={unlocking ? "Enter passcode" : "Set passcode"}
+              subtitle={unlocking ? "Enter your 6-digit passcode to unlock your wallet." : "Your personal security layer"}
+              value={currentPasscode}
+              confirming={!unlocking && passcodeStage === "confirm"}
+              status={busy ? (unlocking ? "Unlocking wallet…" : "Securing wallet…") : message}
+              busy={busy}
+              content={unlocking && (
+                <>
+                  {localWalletRecords.length > 1 && (
+                    <div className="local-wallet-switcher passcode-wallet-switcher" aria-label="Saved wallets">
+                      {localWalletRecords.map((record) => (
+                        <div className={`local-wallet-option ${selectedLocalWalletId === record.id ? "is-selected" : ""}`} key={record.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedLocalWalletId(record.id);
+                              setUnlockPasscode("");
+                              setMessage("");
+                            }}
+                          >
+                            <b>{record.name}</b>
+                            <small>{record.id.slice(0, 10)}…</small>
+                          </button>
+                          <button
+                            type="button"
+                            className="local-wallet-delete"
+                            aria-label={`Delete ${record.name}`}
+                            onClick={() => setDeleteWalletId(record.id)}
+                          >
+                            <X size={15} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {deleteWalletId && (
+                    <div className="wallet-delete-confirm passcode-delete-confirm" role="alertdialog" aria-label="Delete saved wallet">
+                      <b>Delete this wallet from this browser?</b>
+                      <p>This removes the local encrypted backup. Use your recovery phrase if you need to restore it later.</p>
+                      <div>
+                        <button type="button" className="outline-button" onClick={() => setDeleteWalletId(null)}>Cancel</button>
+                        <button type="button" className="danger-outline" onClick={() => void confirmDeleteLocalWallet()}>Delete wallet</button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+              footer={unlocking && (
+                <button
+                  type="button"
+                  className="passcode-restore-link"
+                  onClick={() => {
+                    setMessage("");
+                    setUnlockPasscode("");
+                    setOnboarding("restore");
+                  }}
+                >
+                  Restore with recovery phrase
+                </button>
+              )}
+              onDigit={(digit) => {
+                if (busy) return;
+                if (unlocking) {
+                  if (unlockPasscode.length >= 6) return;
+                  const nextPasscode = `${unlockPasscode}${digit}`;
+                  setUnlockPasscode(nextPasscode);
+                  setMessage("");
+                  if (nextPasscode.length === 6) void unlockWallet(nextPasscode);
+                  return;
+                }
+
+                const current = passcodeStage === "set" ? passcode : confirmPasscode;
+                if (current.length >= 6) return;
+                const nextPasscode = `${current}${digit}`;
+                if (passcodeStage === "set") {
+                  setPasscode(nextPasscode);
+                  setMessage("");
+                  if (nextPasscode.length === 6) {
+                    setConfirmPasscode("");
+                    setPasscodeStage("confirm");
+                  }
+                  return;
+                }
+
+                setConfirmPasscode(nextPasscode);
+                if (nextPasscode.length === 6) {
+                  if (nextPasscode === passcode) {
+                    setMessage("");
+                    void finishCreate(nextPasscode, nextPasscode);
+                  } else {
+                    setConfirmPasscode("");
+                    setMessage("Passcodes don’t match. Try again.");
+                  }
+                } else {
+                  setMessage("");
+                }
+              }}
+              onDelete={() => {
+                if (unlocking) {
+                  setUnlockPasscode((current) => current.slice(0, -1));
+                } else if (passcodeStage === "set") {
+                  setPasscode((current) => current.slice(0, -1));
+                } else {
+                  setConfirmPasscode((current) => current.slice(0, -1));
+                }
+                setMessage("");
+              }}
+              onReset={() => {
+                setMessage("");
+                if (unlocking) {
+                  setUnlockPasscode("");
+                } else {
+                  setPasscode("");
+                  setConfirmPasscode("");
+                  setPasscodeStage("set");
+                }
+              }}
+              onBack={() => {
+                setMessage("");
+                if (unlocking) {
+                  setUnlockPasscode("");
+                  setOnboarding("none");
+                } else if (onboarding === "passcode-create") {
+                  setPasscode("");
+                  setConfirmPasscode("");
+                  setMnemonic("");
+                  setWalletKeys(null);
+                  setOnboarding("none");
+                } else {
+                  setPasscode("");
+                  setConfirmPasscode("");
+                  setPasscodeStage("set");
+                  setOnboardingStep(2);
+                }
+              }}
+            />
+          </section>
+        </main>
+      );
+    }
+
     return (
       <main className="auth-page">
         <section className={`auth-panel ${onboarding === "none" ? "auth-panel-welcome" : ""}`}>
@@ -1662,66 +1886,7 @@ export default function WalletApp() {
             <p>Trade what&apos;s hot.</p>
           </div>
           {onboarding !== "none" && <div className="auth-environment-note">ULT NETWORK · WALLET</div>}
-          {onboarding === "unlock" ? (
-            <div className="auth-form">
-              <span className="auth-icon"><LockKeyhole size={22} /></span>
-              <h1>Welcome back</h1>
-              <p>Unlock your wallet on this device.</p>
-              {localWalletRecords.length > 1 && (
-                <div className="local-wallet-switcher" aria-label="Saved wallets">
-                  {localWalletRecords.map((record) => (
-                    <div className={`local-wallet-option ${selectedLocalWalletId === record.id ? "is-selected" : ""}`} key={record.id}>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedLocalWalletId(record.id)}
-                      >
-                        <b>{record.name}</b>
-                        <small>{record.id.slice(0, 10)}…</small>
-                      </button>
-                      <button
-                        type="button"
-                        className="local-wallet-delete"
-                        aria-label={`Delete ${record.name}`}
-                        onClick={() => setDeleteWalletId(record.id)}
-                      >
-                        <X size={15} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {deleteWalletId && (
-                <div className="wallet-delete-confirm" role="alertdialog" aria-label="Delete saved wallet">
-                  <b>Delete this wallet from this browser?</b>
-                  <p>This removes the local encrypted backup. Use your recovery phrase if you need to restore it later.</p>
-                  <div>
-                    <button type="button" className="outline-button" onClick={() => setDeleteWalletId(null)}>Cancel</button>
-                    <button type="button" className="danger-outline" onClick={() => void confirmDeleteLocalWallet()}>Delete wallet</button>
-                  </div>
-                </div>
-              )}
-              <label className="field-label mb-2" htmlFor="unlock-passcode">6 digit passcode</label>
-              <Input
-                id="unlock-passcode"
-                className="wallet-input"
-                autoComplete="one-time-code"
-                inputMode="numeric"
-                maxLength={6}
-                type={showPasscode ? "text" : "password"}
-                value={unlockPasscode}
-                onChange={(event) => setUnlockPasscode(event.target.value.replace(/\D/g, ""))}
-              />
-              <button type="button" className="auth-passcode-toggle" onClick={() => setShowPasscode((visible) => !visible)}>
-                {showPasscode ? <EyeOff size={16} /> : <Eye size={16} />} {showPasscode ? "Hide passcode" : "Show passcode"}
-              </button>
-              <button className="primary-button" disabled={busy} onClick={() => void unlockWallet()}>
-                <Unlock size={19} aria-label="Ulock wallet"/> {busy ? "Unlocking…" : "Unlock wallet"}
-              </button>
-              <button className="text-button centered" onClick={() => { setMessage(""); setOnboarding("restore"); }}>
-                Restore with recovery phrase
-              </button>
-            </div>
-          ) : onboarding === "create" ? (
+          {onboarding === "create" ? (
             <div className="auth-form">
               <div className="progress-caption"><span>STEP {onboardingStep} OF 3</span><span>{onboardingStep === 1 ? "BACKUP" : onboardingStep === 2 ? "VERIFY" : "SECURE"}</span></div>
               <div className="progress-track"><div style={{ width: `${(onboardingStep / 3) * 100}%` }} /></div>
@@ -1778,6 +1943,9 @@ export default function WalletApp() {
                       if (correct) {
                         setMessage("");
                         setOnboardingStep(3);
+                        setPasscode("");
+                        setConfirmPasscode("");
+                        setPasscodeStage("set");
                       } else setMessage("Those words don’t match. Check your saved phrase.");
                     }}
                   >
@@ -1785,68 +1953,6 @@ export default function WalletApp() {
                   </button>
                 </>
               )}
-              {onboardingStep === 3 && (
-                <>
-                  <span className="auth-icon"><Fingerprint size={24} /></span>
-                  <h1>Secure your wallet</h1>
-                  <p>Your passcode encrypts the wallet stored in this browser.</p>
-                  <label className="field-label" htmlFor="create-passcode">Choose a 6-digit passcode</label>
-                  <Input
-                    id="create-passcode"
-                    className="wallet-input"
-                    autoComplete="new-password"
-                    inputMode="numeric"
-                    maxLength={6}
-                    type="password"
-                    value={passcode}
-                    onChange={(event) => setPasscode(event.target.value.replace(/\D/g, ""))}
-                  />
-                  <button className="primary-button" disabled={busy} onClick={() => void finishCreate()}>
-                    <Lock size={19}/> {busy ? "Securing…" : "Create wallet"}
-                  </button>
-                  <p className="security-note"><ShieldCheck size={15} /> Keys are encrypted locally and never sent to the server.</p>
-                </>
-              )}
-            </div>
-          ) : onboarding === "passcode-create" ? (
-            <div className="auth-form auth-passcode-form">
-              <span className="auth-icon"><Fingerprint size={24} /></span>
-              <h1>Create with passcode</h1>
-              <p>A new wallet is generated and encrypted on this device. No recovery-phrase quiz is required.</p>
-              <label className="field-label" htmlFor="create-passcode-confirm">Choose a 6-digit passcode</label>
-              <Input
-                id="create-passcode-confirm"
-                className="wallet-input"
-                autoComplete="new-password"
-                inputMode="numeric"
-                maxLength={6}
-                type={showPasscode ? "text" : "password"}
-                value={passcode}
-                onChange={(event) => setPasscode(event.target.value.replace(/\D/g, ""))}
-              />
-              <button type="button" className="auth-passcode-toggle" onClick={() => setShowPasscode((visible) => !visible)}>
-                {showPasscode ? <EyeOff size={16} /> : <Eye size={16} />} {showPasscode ? "Hide passcode" : "Show passcode"}
-              </button>
-              <label className="field-label" htmlFor="confirm-passcode">Confirm passcode</label>
-              <Input
-                id="confirm-passcode"
-                className="wallet-input"
-                autoComplete="new-password"
-                inputMode="numeric"
-                maxLength={6}
-                type={showConfirmPasscode ? "text" : "password"}
-                value={confirmPasscode}
-                onChange={(event) => setConfirmPasscode(event.target.value.replace(/\D/g, ""))}
-              />
-              <button type="button" className="auth-passcode-toggle" onClick={() => setShowConfirmPasscode((visible) => !visible)}>
-                {showConfirmPasscode ? <EyeOff size={16} /> : <Eye size={16} />} {showConfirmPasscode ? "Hide confirmation" : "Show confirmation"}
-              </button>
-              <button className="primary-button" disabled={busy || passcode.length !== 6 || passcode !== confirmPasscode} onClick={() => void finishCreate()}>
-                {busy ? "Creating…" : "Create wallet"}
-              </button>
-              <button className="text-button centered" onClick={() => { setOnboarding("none"); setConfirmPasscode(""); setPasscode(""); }}>
-                Back to welcome
-              </button>
             </div>
           ) : onboarding === "restore" ? (
             <div className="auth-form">

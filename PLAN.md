@@ -402,6 +402,13 @@
   - [x] Align the splash panel to the same 430 px maximum width and 16 px mobile side inset used by wallet content.
   - Acceptance: splash and wallet content share a consistent responsive content width without changing the existing splash colors, logo, or vertical placement.
   - Final result: responsive panel width follows `min(100% - 32px, 430px)`; verified at the current 420 px browser viewport.
+- [x] Phase 64: Screenshot-led passcode creation and lock screens
+  - [x] Replace passcode creation and unlock forms with a shared six-digit keypad and hexagon progress display.
+  - [x] Confirm passcodes during wallet creation, auto-submit on unlock, and retain reset, wallet selection/deletion, and recovery actions.
+  - [x] Visually verify creation and confirmation screens; verify mismatch and reset behavior without saving a wallet.
+  - [x] Run final production build and diff checks.
+  - Acceptance: both creation and lock flows use the supplied passcode-screen language while preserving secure keystore behavior and existing recovery/management paths.
+  - Final result: creation and confirmation screens were visually verified at mobile size; keypad mismatch/reset behavior passed without persisting a wallet. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
 
 ## Baseline Decisions
 

@@ -539,6 +539,30 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .auth-form .field-label { margin-top: 18px; }
 .auth-form .primary-button { margin-top: 17px; }
 .auth-passcode-form { max-width: 360px; margin: 0 auto; }
+.auth-page-passcode { display: block; overflow: auto; background: var(--background); }
+.auth-panel-passcode { display: block; min-height: 100dvh; padding: 0; }
+.passcode-entry { display: flex; width: 100%; min-height: 100dvh; flex-direction: column; padding: max(22px, env(safe-area-inset-top)) 24px max(61px, env(safe-area-inset-bottom)); background: #111111; }
+.passcode-topbar { display: flex; min-height: 34px; align-items: center; justify-content: space-between; }
+.passcode-back, .passcode-reset { display: inline-flex; min-height: 40px; align-items: center; border: 0; background: transparent; font-size: 16px; }
+.passcode-back { gap: 1px; margin-left: -5px; padding: 0 5px 0 0; color: var(--text-primary); font-weight: 600; }
+.passcode-back svg { margin-left: -2px; }
+.passcode-reset { padding: 0; color: var(--accent); font-size: 16px; }
+.passcode-heading { margin-top: 12px; }
+.passcode-heading h1 { margin: 0; color: var(--text-primary); font-size: clamp(32px, 8vw, 40px); font-weight: 450; letter-spacing: -1.6px; line-height: 1.1; }
+.passcode-heading p { margin: 8px 0 0; color: #e6e6e8; font-size: clamp(16px, 4.4vw, 19px); line-height: 1.35; }
+.passcode-indicators { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: center; justify-items: center; margin-top: clamp(60px, 7dvh, 80px); }
+.passcode-indicators span { width: 21px; height: 19px; background: #29292d; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.passcode-indicators span.is-filled { background: var(--accent); }
+.passcode-confirm-prompt { margin: 32px 0 0; color: #e9e9eb; font-size: 17px; line-height: 1.4; text-align: center; }
+.passcode-status { margin: 18px 0 0; color: var(--accent); font-size: 13px; line-height: 1.45; text-align: center; }
+.passcode-wallet-switcher { max-height: 160px; margin-top: 26px; overflow-y: auto; }
+.passcode-delete-confirm { margin-top: 10px; }
+.passcode-keypad { display: grid; width: 100%; height: clamp(280px, 30dvh, 320px); flex: 0 0 auto; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); column-gap: 4px; row-gap: 5px; margin-top: auto; padding-top: 20px; }
+.passcode-keypad button { display: grid; min-width: 0; min-height: 0; place-items: center; border: 0; border-radius: 10px; background: transparent; color: #f7f7f8; font-size: clamp(28px, 8vw, 36px); font-weight: 400; }
+.passcode-keypad button:active { background: #ffffff12;}
+.passcode-keypad button:disabled { opacity: .48; }
+.passcode-keypad button svg { color: #f7f7f8; }
+.passcode-restore-link { display: block; min-height: 42px; margin: 7px auto 0; padding: 0 12px; border: 0; background: transparent; color: var(--accent); font-size: 13px; font-weight: 600; }
 .local-wallet-switcher { display: grid; gap: 8px; margin: 14px 0; }
 .local-wallet-switcher button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 12px; border: 1px solid var(--divider); border-radius: 14px; background: var(--surface-raised); text-align: left; }
 .local-wallet-switcher button.is-selected { border-color: #42d5eb80; background: #42d5eb12; }
