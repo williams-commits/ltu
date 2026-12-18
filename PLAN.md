@@ -409,6 +409,11 @@
   - [x] Run final production build and diff checks.
   - Acceptance: both creation and lock flows use the supplied passcode-screen language while preserving secure keystore behavior and existing recovery/management paths.
   - Final result: creation and confirmation screens were visually verified at mobile size; keypad mismatch/reset behavior passed without persisting a wallet. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
+- [x] Phase 65: Remove wallet list from locked state
+  - [x] Remove wallet selection and deletion controls from the locked passcode screen.
+  - [x] Keep wallet selection and deletion in the authenticated wallet sheet opened by the brand logo; selecting a different wallet locks and switches to it before unlock.
+  - Acceptance: wallet list is absent while locked, with switching still available from the authenticated brand/logo entry point.
+  - Final result: locked UI now shows only passcode entry and recovery; wallet selection remains in the logged-in logo sheet. Lint, typecheck, all 39 tests, production build, and diff checks pass.
 
 ## Baseline Decisions
 

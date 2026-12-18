@@ -403,7 +403,6 @@ function PasscodeEntryScreen({
   confirming,
   status,
   busy,
-  content,
   footer,
   onDigit,
   onDelete,
@@ -416,7 +415,6 @@ function PasscodeEntryScreen({
   confirming: boolean;
   status: string;
   busy: boolean;
-  content?: ReactNode;
   footer?: ReactNode;
   onDigit: (digit: string) => void;
   onDelete: () => void;
@@ -443,7 +441,6 @@ function PasscodeEntryScreen({
       </div>
       {confirming && <p className="passcode-confirm-prompt">Enter your passcode again to confirm</p>}
       {status && <p className="passcode-status" role="alert">{status}</p>}
-      {content}
       <div className="passcode-keypad" aria-label="Passcode keypad">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => (
           <button type="button" key={digit} onClick={() => onDigit(digit)} disabled={busy} aria-label={`Digit ${digit}`}>
@@ -1742,47 +1739,6 @@ export default function WalletApp() {
               confirming={!unlocking && passcodeStage === "confirm"}
               status={busy ? (unlocking ? "Unlocking wallet…" : "Securing wallet…") : message}
               busy={busy}
-              content={unlocking && (
-                <>
-                  {localWalletRecords.length > 1 && (
-                    <div className="local-wallet-switcher passcode-wallet-switcher" aria-label="Saved wallets">
-                      {localWalletRecords.map((record) => (
-                        <div className={`local-wallet-option ${selectedLocalWalletId === record.id ? "is-selected" : ""}`} key={record.id}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedLocalWalletId(record.id);
-                              setUnlockPasscode("");
-                              setMessage("");
-                            }}
-                          >
-                            <b>{record.name}</b>
-                            <small>{record.id.slice(0, 10)}…</small>
-                          </button>
-                          <button
-                            type="button"
-                            className="local-wallet-delete"
-                            aria-label={`Delete ${record.name}`}
-                            onClick={() => setDeleteWalletId(record.id)}
-                          >
-                            <X size={15} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {deleteWalletId && (
-                    <div className="wallet-delete-confirm passcode-delete-confirm" role="alertdialog" aria-label="Delete saved wallet">
-                      <b>Delete this wallet from this browser?</b>
-                      <p>This removes the local encrypted backup. Use your recovery phrase if you need to restore it later.</p>
-                      <div>
-                        <button type="button" className="outline-button" onClick={() => setDeleteWalletId(null)}>Cancel</button>
-                        <button type="button" className="danger-outline" onClick={() => void confirmDeleteLocalWallet()}>Delete wallet</button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
               footer={unlocking && (
                 <button
                   type="button"
