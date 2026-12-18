@@ -1646,9 +1646,8 @@ export default function WalletApp() {
 
   if (booting) {
     return (
-      <main className="boot-screen">
-        <UltBrand compact />
-        <div className="loading-dot" />
+      <main className="boot-screen" role="status" aria-label="Loading Ult Wallet" aria-busy="true">
+        <UltBrand/>
       </main>
     );
   }

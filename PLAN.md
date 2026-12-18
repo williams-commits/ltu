@@ -392,6 +392,16 @@
   - [x] Validate Compose configuration, build the image, smoke-test HTTP, and run tests/lint/typecheck/build.
   - Acceptance: a VPS operator can configure secrets, run the app/worker behind TLS, persist PostgreSQL data, and apply migrations without exposing Postgres publicly.
   - Final result: production image built successfully and ran as UID 1001; the root route returned HTTP 200; Compose configuration and all 39 tests, lint, typecheck, and Next build pass. `npm audit --omit=dev` still reports four high-severity Prisma CLI transitive advisories; a Prisma major upgrade is not included.
+- [x] Phase 62: Screenshot-matched loading splash
+  - [x] Replace the dark spinner screen with the supplied cyan loading panel and narrow dark gutters.
+  - [x] Use the dark Ult logo at the reference's centered, slightly-raised position and remove the separate spinner.
+  - [x] Capture the loading state at the reference viewport and run lint, typecheck, tests, and production build.
+  - Acceptance: the initial loading state matches the screenshot's cyan inset canvas, monochrome brand mark, and vertical placement without horizontal overflow.
+  - Final result: visually verified at 768×2048 with matching inset gutters and logo placement. Lint, typecheck, all 39 tests, and production build pass.
+- [x] Phase 63: Loading splash width consistency
+  - [x] Align the splash panel to the same 430 px maximum width and 16 px mobile side inset used by wallet content.
+  - Acceptance: splash and wallet content share a consistent responsive content width without changing the existing splash colors, logo, or vertical placement.
+  - Final result: responsive panel width follows `min(100% - 32px, 430px)`; verified at the current 420 px browser viewport.
 
 ## Baseline Decisions
 
@@ -406,6 +416,7 @@
 - If an authenticated wallet is already available, visually verify the Swap entry sheet, swap preview, and Advanced settings without creating persistent wallet state.
 - If an authenticated wallet is already available, visually verify the Perps screen and pair sheet without creating persistent wallet state.
 - If an authenticated wallet is available, visually verify the token detail page, token selector sheet, and Explore leaderboard against the supplied screenshots.
+- Re-check the loading splash on a physical mobile device if safe-area/browser chrome behavior needs confirmation.
 - If an authenticated wallet is available, visually verify Receive and the shared picker from Receive, Swap, and token details against the supplied screenshot.
 - If an authenticated wallet is available, visually verify Token management against the supplied screenshot; do not create a wallet solely for verification.
 - If an authenticated wallet is available, visually verify Past Activity against the supplied screenshot; do not create a wallet solely for verification.
@@ -420,3 +431,4 @@
 - If an authenticated wallet is available, visually verify Recovery phrase, Export encrypted keystore, and Change passcode open only their slide-up sheets; do not create a wallet solely for verification.
 - If an authenticated wallet is available, verify switching and confirmed deletion across multiple saved wallets; do not alter or delete an existing wallet solely for verification.
 - Choose a VPS/domain, create production-only secrets, and review the Prisma 7 migration needed to resolve current runtime dependency advisories before public launch.
+- Re-check the loading splash on a physical mobile device if safe-area/browser chrome behavior needs confirmation.

@@ -513,9 +513,11 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .assets-nav-item { flex: 0 0 88px; width: 88px; height: 88px; border: 1px solid #ffffff29; border-radius: 50%; background: linear-gradient(145deg, #344c50ee, #29272ff2 62%, #302946ee); box-shadow: 0 10px 28px #0008, inset 0 1px #ffffff18; backdrop-filter: blur(18px); }
 .card { background: var(--surface); border: 1px solid var(--divider); border-radius: 20px; }
 .ledger-disclosure-badge { position: fixed; z-index: 55; right: max(15px, calc((100vw - 430px) / 2 + 15px)); bottom: 14px; padding: 7px 10px; border: 1px solid #ffffff12; border-radius: 999px; background: #18181ae8; color: #c3c4c9; font-size: 9px; font-weight: 650; letter-spacing: .05em; }
-.boot-screen { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 28px; background: var(--background); }
-.loading-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite alternate; }
-@keyframes pulse { from { opacity: .3; transform: scale(.8); } to { opacity: 1; transform: scale(1.25); } }
+.boot-screen { display: grid; width: min(calc(100% - 32px), 430px); min-height: calc(100dvh - 4px); place-items: center; margin: 2px auto; background: #53d9f1; }
+.boot-screen .ult-brand-lockup { transform: translateY(-6dvh); }
+.boot-screen .ult-brand-word-crop img { clip-path: none !important; }
+.boot-screen .ult-brand-word { width: clamp(90px, 23.5vw, 180px); filter: brightness(0); }
+.boot-screen .ult-brand-flame { width: 0 !important; height: 0 !important; margin-left: clamp(-40px, -5vw, -20px); filter: brightness(0) !important; }
 .auth-page { width: min(100%, 430px); min-height: 100dvh; display: grid; place-items: center; margin: 0 auto; overflow: hidden; background: radial-gradient(ellipse at 50% 0%, #16323845, transparent 42%), var(--background); }
 .auth-panel { display: flex; width: 100%; min-height: 100dvh; flex-direction: column; justify-content: center; padding: 28px 24px; }
 .auth-panel-welcome { justify-content: center; gap: 14px; }
