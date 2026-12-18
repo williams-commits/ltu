@@ -2,7 +2,7 @@ import "dotenv/config";
 import { PrismaClient, Asset, Chain } from "@prisma/client";
 import { deriveWallet } from "../src/lib/crypto/derivation";
 import { DRIPS, ASSET_DECIMALS } from "../src/lib/constants";
-import { getAdminMnemonic } from "../src/lib/platform";
+import { getAdminMnemonic, getSupportMnemonic } from "../src/lib/platform";
 import { simulatedTransactionHash } from "../src/lib/ledger";
 
 const prisma = new PrismaClient();
@@ -43,6 +43,30 @@ async function main() {
       where: { address: wallet.address },
       update: { walletId: admin.walletId, chain: wallet.chain, derivationPath: wallet.path, publicKey: wallet.publicKey },
       create: { walletId: admin.walletId, chain: wallet.chain, address: wallet.address, derivationPath: wallet.path, publicKey: wallet.publicKey },
+    });
+  }
+
+  const supportMnemonic = getSupportMnemonic();
+  if (!process.env.SUPPORT_MNEMONIC) {
+    console.warn("\n[ULT DEMO] Generated SUPPORT_MNEMONIC (save it for support-agent login):");
+    console.warn(supportMnemonic);
+  }
+  const support = await deriveWallet(supportMnemonic);
+  await prisma.user.upsert({
+    where: { walletId: support.walletId },
+    update: { role: "SUPPORT" },
+    create: { walletId: support.walletId, role: "SUPPORT" },
+  });
+  for (const wallet of [
+    { chain: "ETH" as Chain, address: support.eth.address, path: support.eth.path, publicKey: support.eth.publicKey },
+    { chain: "CRO" as Chain, address: support.cro.address, path: support.cro.path, publicKey: support.cro.publicKey },
+    { chain: "BTC" as Chain, address: support.btc.address, path: support.btc.path, publicKey: support.btc.publicKey },
+    { chain: "SOL" as Chain, address: support.sol.address, path: support.sol.path, publicKey: support.sol.publicKey },
+  ]) {
+    await prisma.wallet.upsert({
+      where: { address: wallet.address },
+      update: { walletId: support.walletId, chain: wallet.chain, derivationPath: wallet.path, publicKey: wallet.publicKey },
+      create: { walletId: support.walletId, chain: wallet.chain, address: wallet.address, derivationPath: wallet.path, publicKey: wallet.publicKey },
     });
   }
 

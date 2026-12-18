@@ -10,7 +10,14 @@ export function getAdminMnemonic(): string {
   return "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 }
 
-// Add for support later
+export function getSupportMnemonic(): string {
+  if (process.env.SUPPORT_MNEMONIC?.trim()) return process.env.SUPPORT_MNEMONIC.trim();
+  const entropy = createHmac("sha256", getAdminMnemonic())
+    .update("ult-demo-1:support-access:v1")
+    .digest()
+    .subarray(0, 16);
+  return bip39.entropyToMnemonic(entropy);
+}
 
 export function getFaucetMnemonic(): string {
   const entropy = createHmac("sha256", getAdminMnemonic())

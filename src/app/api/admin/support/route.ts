@@ -6,7 +6,7 @@ import { getSupportActor } from "@/lib/support-auth";
 
 export async function GET() {
   const actor = await getSupportActor();
-  if (actor?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (actor?.role !== "ADMIN" && actor?.role !== "SUPPORT") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const conversations = await prisma.supportConversation.findMany({
     orderBy: { updatedAt: "desc" },
@@ -26,7 +26,7 @@ export async function GET() {
 
 export async function PATCH(request: NextRequest) {
   const actor = await getSupportActor();
-  if (actor?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (actor?.role !== "ADMIN" && actor?.role !== "SUPPORT") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   let input: unknown;
   try {

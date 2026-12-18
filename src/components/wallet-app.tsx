@@ -64,9 +64,14 @@ import {
 } from "@/components/market-lists";
 import {
   decryptKeystore,
+  deleteLocalWallet,
   encryptKeystore,
+  getActiveLocalWalletId,
+  listLocalWallets,
   loadLocalKeystore,
   saveLocalKeystore,
+  selectLocalWallet,
+  type LocalWalletRecord,
 } from "@/lib/client/keystore";
 import { ASSET_DECIMALS, FEES, NETWORK } from "@/lib/constants";
 import {
@@ -398,13 +403,22 @@ export default function WalletApp() {
   const [authenticated, setAuthenticated] = useState(false);
   const [role, setRole] = useState("USER");
   const [view, setView] = useState<View>("home");
+  const viewHistoryRef = useRef<View[]>(["home"]);
   const [activityFilter, setActivityFilter] = useState<"All" | Asset>("All");
   const [earnCategory, setEarnCategory] = useState("Stablecoins");
   const [earnSearch, setEarnSearch] = useState("");
   const [earnDepositAsset, setEarnDepositAsset] = useState<Asset | null>(null);
   const [earnDepositAmount, setEarnDepositAmount] = useState("0");
-  const [onboarding, setOnboarding] = useState<"none" | "create" | "restore" | "unlock">("none");
+  const [onboarding, setOnboarding] = useState<"none" | "create" | "passcode-create" | "restore" | "unlock">("none");
   const [onboardingStep, setOnboardingStep] = useState(1);
+  const [walletCreationMethod, setWalletCreationMethod] = useState<"mnemonic" | "passcode">("mnemonic");
+  const [confirmPasscode, setConfirmPasscode] = useState("");
+  const [localWalletRecords, setLocalWalletRecords] = useState<LocalWalletRecord[]>([]);
+  const [selectedLocalWalletId, setSelectedLocalWalletId] = useState<string | null>(null);
+  const [deleteWalletId, setDeleteWalletId] = useState<string | null>(null);
+  const [showMnemonic, setShowMnemonic] = useState(false);
+  const [showPasscode, setShowPasscode] = useState(false);
+  const [showConfirmPasscode, setShowConfirmPasscode] = useState(false);
   const [mnemonic, setMnemonic] = useState("");
   const [walletKeys, setWalletKeys] = useState<DerivedWallet | null>(null);
   const [quizPrompts, setQuizPrompts] = useState<Array<{ index: number; word: string }>>([]);
@@ -416,7 +430,6 @@ export default function WalletApp() {
   const [exportPasscode, setExportPasscode] = useState("");
   const [currentPasscode, setCurrentPasscode] = useState("");
   const [newPasscode, setNewPasscode] = useState("");
-  const [confirmPasscode, setConfirmPasscode] = useState("");
   const [showBackup, setShowBackup] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
   const [balances, setBalances] = useState<Record<Asset, string>>({
@@ -464,6 +477,8 @@ export default function WalletApp() {
   const swapAdvancedDialogRef = useRef<HTMLDialogElement>(null);
   const tokenPickerDialogRef = useRef<HTMLDialogElement>(null);
   const earnDepositDialogRef = useRef<HTMLDialogElement>(null);
+  const settingsSheetDialogRef = useRef<HTMLDialogElement>(null);
+  const [settingsSheet, setSettingsSheet] = useState<"recovery" | "export" | "passcode" | "handle" | null>(null);
   const [selectedAssetSearch, setSelectedAssetSearch] = useState("");
   const [marketSearchOpen, setMarketSearchOpen] = useState(false);
   const [tokenSearch, setTokenSearch] = useState("");
@@ -644,6 +659,31 @@ export default function WalletApp() {
     else if (!earnDepositAsset && dialog.open) dialog.close();
   }, [earnDepositAsset]);
 
+  useEffect(() => {
+    const dialog = settingsSheetDialogRef.current;
+    if (!dialog) return;
+    if (settingsSheet && !dialog.open) dialog.showModal();
+    else if (!settingsSheet && dialog.open) dialog.close();
+  }, [settingsSheet]);
+
+  useEffect(() => {
+    if (typeof document === "undefined" || !document.referrer) return;
+    try {
+      const referrerUrl = new URL(document.referrer);
+      if (referrerUrl.origin === window.location.origin) {
+        window.sessionStorage.setItem("ult-referrer", `${referrerUrl.pathname}${referrerUrl.search}${referrerUrl.hash}`);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const history = viewHistoryRef.current;
+    if (history[history.length - 1] !== view) {
+      history.push(view);
+      if (history.length > 12) history.shift();
+    }
+  }, [view]);
+
   const lockWallet = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setAuthenticated(false);
@@ -666,6 +706,16 @@ export default function WalletApp() {
     let active = true;
     void (async () => {
       try {
+        const configResponse = await fetch("/api/auth/config", { cache: "no-store" }).catch(() => null);
+        if (configResponse?.ok) {
+          const config = await configResponse.json();
+          setWalletCreationMethod(config.walletCreationMethod === "passcode" ? "passcode" : "mnemonic");
+        }
+        const records = await listLocalWallets();
+        if (active) {
+          setLocalWalletRecords(records);
+          setSelectedLocalWalletId(await getActiveLocalWalletId());
+        }
         const response = await fetch("/api/session/me", { cache: "no-store" });
         if (!active) return;
         if (response.ok) {
@@ -836,6 +886,14 @@ export default function WalletApp() {
     try {
       const phrase = createMnemonic();
       const keys = await deriveWallet(phrase);
+      if (walletCreationMethod === "passcode") {
+        setMnemonic(phrase);
+        setWalletKeys(keys);
+        setPasscode("");
+        setConfirmPasscode("");
+        setOnboarding("passcode-create");
+        return;
+      }
       const words = phrase.split(" ");
       const indexes = new Set<number>();
       while (indexes.size < 3) indexes.add(Math.floor(Math.random() * words.length));
@@ -858,10 +916,17 @@ export default function WalletApp() {
       setMessage("Choose a 6-digit passcode.");
       return;
     }
+    if (onboarding === "passcode-create" && passcode !== confirmPasscode) {
+      setMessage("Passcodes must match.");
+      return;
+    }
     if (!walletKeys) return;
     setBusy(true);
     try {
-      await saveLocalKeystore(await encryptKeystore(passcode, { mnemonic, derived: walletKeys }));
+      await saveLocalKeystore(
+        await encryptKeystore(passcode, { mnemonic, derived: walletKeys }),
+        { walletId: walletKeys.walletId, name: `Ult wallet ${walletKeys.walletId.slice(0, 6)}` },
+      );
       await authenticate(walletKeys);
     } catch (error) {
       showError(error);
@@ -882,7 +947,10 @@ export default function WalletApp() {
     setBusy(true);
     try {
       const keys = await deriveWallet(mnemonic);
-      await saveLocalKeystore(await encryptKeystore(passcode, { mnemonic: keys.mnemonic, derived: keys }));
+      await saveLocalKeystore(
+        await encryptKeystore(passcode, { mnemonic: keys.mnemonic, derived: keys }),
+        { walletId: keys.walletId, name: `Ult wallet ${keys.walletId.slice(0, 6)}` },
+      );
       await authenticate(keys);
     } catch (error) {
       showError(error);
@@ -895,6 +963,8 @@ export default function WalletApp() {
     setBusy(true);
     setMessage("");
     try {
+      const selected = localWalletRecords.find((record) => record.id === selectedLocalWalletId);
+      if (selected) await selectLocalWallet(selected);
       const keystore = await loadLocalKeystore();
       if (!keystore) throw new Error("No wallet is saved on this device.");
       const content = (await decryptKeystore(unlockPasscode, keystore)) as {
@@ -970,7 +1040,14 @@ export default function WalletApp() {
     }
     try {
       const plaintext = await decryptKeystore(currentPasscode, keystore);
-      await saveLocalKeystore(await encryptKeystore(newPasscode, plaintext));
+      const content = plaintext as { derived?: DerivedWallet };
+      await saveLocalKeystore(
+        await encryptKeystore(newPasscode, plaintext),
+        content.derived?.walletId ? {
+          walletId: content.derived.walletId,
+          name: `Ult wallet ${content.derived.walletId.slice(0, 6)}`,
+        } : undefined,
+      );
       setCurrentPasscode("");
       setNewPasscode("");
       setConfirmPasscode("");
@@ -1029,7 +1106,7 @@ export default function WalletApp() {
       const quoteResponse = await fetch("/api/transfers/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ from: walletKey.address, to: recipient.trim(), asset: selectedAsset }),
+        body: JSON.stringify({ from: walletKey.address, to: recipient.trim(), asset: selectedAsset, amount }),
       });
       const quote = await quoteResponse.json();
       if (!quoteResponse.ok) throw new Error(quote.error ?? "Could not prepare transfer");
@@ -1063,6 +1140,7 @@ export default function WalletApp() {
           payload,
           signature,
           idempotencyKey: `send:${keys.walletId}:${selectedAsset}:${payload.nonce}`,
+          amount,
         }),
       });
       const result = await response.json();
@@ -1292,6 +1370,21 @@ export default function WalletApp() {
 
   function navigateBack() {
     setMessage("");
+    const history = viewHistoryRef.current;
+    if (history.length > 1) {
+      history.pop();
+      const previous = history[history.length - 1] ?? "home";
+      if (previous !== view) {
+        setView(previous);
+        return;
+      }
+    }
+    const referral = typeof window !== "undefined" ? window.sessionStorage.getItem("ult-referrer") : null;
+    if (view !== "home" && referral && window.location.pathname === "/" && !referral.startsWith("/send")) {
+      window.sessionStorage.removeItem("ult-referrer");
+      window.history.back();
+      return;
+    }
     if (view === "send-review") setView("send-amount");
     else if (view === "send-amount") setView("send-address");
     else if (view === "perps") setView("home");
@@ -1526,6 +1619,45 @@ export default function WalletApp() {
               <span className="auth-icon"><LockKeyhole size={22} /></span>
               <h1>Welcome back</h1>
               <p>Unlock your wallet on this device.</p>
+              {localWalletRecords.length > 1 && (
+                <div className="local-wallet-switcher" aria-label="Saved wallets">
+                  {localWalletRecords.map((record) => (
+                    <div className={`local-wallet-option ${selectedLocalWalletId === record.id ? "is-selected" : ""}`} key={record.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLocalWalletId(record.id)}
+                      >
+                        <b>{record.name}</b>
+                        <small>{record.id.slice(0, 10)}…</small>
+                      </button>
+                      <button
+                        type="button"
+                        className="local-wallet-delete"
+                        aria-label={`Delete ${record.name}`}
+                        onClick={() => setDeleteWalletId(record.id)}
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {deleteWalletId && (
+                <div className="wallet-delete-confirm" role="alertdialog" aria-label="Delete saved wallet">
+                  <b>Delete this wallet from this browser?</b>
+                  <p>This removes the local encrypted backup. Use your recovery phrase if you need to restore it later.</p>
+                  <div>
+                    <button type="button" className="outline-button" onClick={() => setDeleteWalletId(null)}>Cancel</button>
+                    <button type="button" className="danger-outline" onClick={async () => {
+                      await deleteLocalWallet(deleteWalletId);
+                      setLocalWalletRecords((records) => records.filter((record) => record.id !== deleteWalletId));
+                      setSelectedLocalWalletId(null);
+                      setDeleteWalletId(null);
+                      setMessage("Wallet removed from this browser.");
+                    }}>Delete wallet</button>
+                  </div>
+                </div>
+              )}
               <label className="field-label mb-2" htmlFor="unlock-passcode">6 digit passcode</label>
               <Input
                 id="unlock-passcode"
@@ -1533,10 +1665,13 @@ export default function WalletApp() {
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 maxLength={6}
-                type="password"
+                type={showPasscode ? "text" : "password"}
                 value={unlockPasscode}
                 onChange={(event) => setUnlockPasscode(event.target.value.replace(/\D/g, ""))}
               />
+              <button type="button" className="auth-passcode-toggle" onClick={() => setShowPasscode((visible) => !visible)}>
+                {showPasscode ? <EyeOff size={16} /> : <Eye size={16} />} {showPasscode ? "Hide passcode" : "Show passcode"}
+              </button>
               <button className="primary-button" disabled={busy} onClick={() => void unlockWallet()}>
                 <Unlock size={19} aria-label="Ulock wallet"/> {busy ? "Unlocking…" : "Unlock wallet"}
               </button>
@@ -1552,7 +1687,18 @@ export default function WalletApp() {
                 <>
                   <h1>Your recovery phrase</h1>
                   <p>Write these 12 words down in order. Anyone with this phrase can access your wallet.</p>
-                  <button className={`mnemonic-grid ${showBackup ? "is-revealed" : ""}`} onClick={() => setShowBackup((visible) => !visible)}>
+                  <div className="auth-mnemonic-tools">
+                    <button type="button" className="text-button" onClick={() => { setShowMnemonic((visible) => !visible); setShowBackup((visible) => !visible); }}>
+                      {showMnemonic ? <EyeOff size={16} /> : <Eye size={16} />} {showMnemonic ? "Hide" : "Show"}
+                    </button>
+                    <button type="button" className="text-button" onClick={async () => {
+                      await navigator.clipboard.writeText(mnemonic);
+                      setMessage("Recovery phrase copied.");
+                    }}>
+                      <Copy size={16} /> Copy
+                    </button>
+                  </div>
+                  <button className={`mnemonic-grid ${showBackup ? "is-revealed" : ""}`} onClick={() => { setShowMnemonic(true); setShowBackup((visible) => !visible); }}>
                     {mnemonic.split(" ").map((word, index) => (
                       <span className="mnemonic-word" key={`${word}-${index}`}>
                         <small>{String(index + 1).padStart(2, "0")}</small>
@@ -1619,6 +1765,46 @@ export default function WalletApp() {
                   <p className="security-note"><ShieldCheck size={15} /> Keys are encrypted locally and never sent to the server.</p>
                 </>
               )}
+            </div>
+          ) : onboarding === "passcode-create" ? (
+            <div className="auth-form auth-passcode-form">
+              <span className="auth-icon"><Fingerprint size={24} /></span>
+              <h1>Create with passcode</h1>
+              <p>A new wallet is generated and encrypted on this device. No recovery-phrase quiz is required.</p>
+              <label className="field-label" htmlFor="create-passcode-confirm">Choose a 6-digit passcode</label>
+              <Input
+                id="create-passcode-confirm"
+                className="wallet-input"
+                autoComplete="new-password"
+                inputMode="numeric"
+                maxLength={6}
+                type={showPasscode ? "text" : "password"}
+                value={passcode}
+                onChange={(event) => setPasscode(event.target.value.replace(/\D/g, ""))}
+              />
+              <button type="button" className="auth-passcode-toggle" onClick={() => setShowPasscode((visible) => !visible)}>
+                {showPasscode ? <EyeOff size={16} /> : <Eye size={16} />} {showPasscode ? "Hide passcode" : "Show passcode"}
+              </button>
+              <label className="field-label" htmlFor="confirm-passcode">Confirm passcode</label>
+              <Input
+                id="confirm-passcode"
+                className="wallet-input"
+                autoComplete="new-password"
+                inputMode="numeric"
+                maxLength={6}
+                type={showConfirmPasscode ? "text" : "password"}
+                value={confirmPasscode}
+                onChange={(event) => setConfirmPasscode(event.target.value.replace(/\D/g, ""))}
+              />
+              <button type="button" className="auth-passcode-toggle" onClick={() => setShowConfirmPasscode((visible) => !visible)}>
+                {showConfirmPasscode ? <EyeOff size={16} /> : <Eye size={16} />} {showConfirmPasscode ? "Hide confirmation" : "Show confirmation"}
+              </button>
+              <button className="primary-button" disabled={busy || passcode.length !== 6 || passcode !== confirmPasscode} onClick={() => void finishCreate()}>
+                {busy ? "Creating…" : "Create wallet"}
+              </button>
+              <button className="text-button centered" onClick={() => { setOnboarding("none"); setConfirmPasscode(""); setPasscode(""); }}>
+                Back to welcome
+              </button>
             </div>
           ) : onboarding === "restore" ? (
             <div className="auth-form">
@@ -2264,23 +2450,43 @@ export default function WalletApp() {
             <b>{handle || "Wallet 1"}</b>
             <small>{shortenAddress(wallets.find((wallet) => wallet.chain === "ETH")?.address ?? "")}</small>
           </div>
+          {localWalletRecords.length > 0 && (
+            <SettingsGroup title="Wallets">
+              {localWalletRecords.map((record) => (
+                <div className="settings-row settings-wallet-row" key={record.id}>
+                  <button type="button" onClick={async () => {
+                    await selectLocalWallet(record);
+                    await lockWallet();
+                    setSelectedLocalWalletId(record.id);
+                    setUnlockPasscode("");
+                    setOnboarding("unlock");
+                  }}>
+                    <span><b>{record.name}</b><small>{record.id === selectedLocalWalletId ? "Selected · " : ""}{record.id.slice(0, 10)}…</small></span>
+                  </button>
+                  <button type="button" className="settings-wallet-delete" aria-label={`Delete ${record.name}`} onClick={() => setDeleteWalletId(record.id)}>
+                    <X size={16} />
+                  </button>
+                </div>
+              ))}
+            </SettingsGroup>
+          )}
           <SettingsGroup title="Security">
-            <button className="settings-row" onClick={() => { setRevealPasscode(""); setRevealedMnemonic(""); setShowRevealControl(true); }}>
+            <button className="settings-row" onClick={() => { setRevealPasscode(""); setRevealedMnemonic(""); setShowRevealControl(true); setSettingsSheet("recovery"); }}>
               <span><b>Recovery phrase</b><small>Passcode protected</small></span><ChevronRight size={20} />
             </button>
-            <button className="settings-row" onClick={() => { setExportPasscode(""); setShowExportControl(true); }}>
+            <button className="settings-row" onClick={() => { setExportPasscode(""); setShowExportControl(true); setSettingsSheet("export"); }}>
               <span><b>Export encrypted keystore</b><small>Encrypted backup file</small></span><ChevronRight size={20} />
             </button>
-            <button className="settings-row" onClick={() => setShowPasscodeControl((visible) => !visible)}>
+            <button className="settings-row" onClick={() => { setShowPasscodeControl(true); setSettingsSheet("passcode"); }}>
               <span><b>Change passcode</b><small>Update local wallet encryption</small></span><ChevronRight size={20} />
             </button>
           </SettingsGroup>
           <SettingsGroup title="Profile">
             <div className="settings-handle-field">
-                <label htmlFor="public-handle">Public handle</label>
-                <Input id="public-handle" className="wallet-input" value={handle} onChange={(event) => setHandle(event.target.value)} placeholder="Choose a handle" />
-              <button className="text-button" onClick={() => void setProfileHandle()}>Save handle</button>
-              </div>
+              <button className="settings-row" onClick={() => setSettingsSheet("handle")}>
+                <span><b>Public handle</b><small>{handle || "Choose a handle"}</small></span><ChevronRight size={20} />
+              </button>
+            </div>
           </SettingsGroup>
           <SettingsGroup title="Assets">
             <button className="settings-row" onClick={() => setView("token-management")}>
@@ -2297,8 +2503,24 @@ export default function WalletApp() {
           <SettingsGroup title="Support">
             <a className="settings-row" href="/terminal"><span><b>ULT Explorer</b><small>Network activity</small></span><ChevronRight size={20} /></a>
             {role === "ADMIN" && <a className="settings-row" href="/admin"><span><b>Admin console</b><small>Restricted admin tools</small></span><ChevronRight size={20} /></a>}
+            {(role === "ADMIN" || role === "SUPPORT") && <a className="settings-row" href="/admin?tab=support"><span><b>Support workspace</b><small>{role === "SUPPORT" ? "Support-only access" : "Support inbox"}</small></span><ChevronRight size={20} /></a>}
           </SettingsGroup>
           <button className="danger-outline full-button" onClick={() => void lockWallet()}><LockKeyhole size={17} /> Lock wallet</button>
+          {deleteWalletId && (
+            <div className="wallet-delete-confirm" role="alertdialog" aria-label="Delete saved wallet">
+              <b>Delete this wallet from this browser?</b>
+              <p>This removes the local encrypted backup.</p>
+              <div>
+                <button type="button" className="outline-button" onClick={() => setDeleteWalletId(null)}>Cancel</button>
+                <button type="button" className="danger-outline" onClick={async () => {
+                  await deleteLocalWallet(deleteWalletId);
+                  setLocalWalletRecords((records) => records.filter((record) => record.id !== deleteWalletId));
+                  setDeleteWalletId(null);
+                  setMessage("Wallet removed from this browser.");
+                }}>Delete wallet</button>
+              </div>
+            </div>
+          )}
           <div className="inline-message" hidden={!showExportControl}>
             <div className="reveal-controls">
               <b>Confirm export</b>
@@ -2480,7 +2702,7 @@ export default function WalletApp() {
             <ReviewLine label="Fee" value={`${formatBase(FEES[selectedAsset], selectedAsset)} ${selectedAsset}`} />
             <ReviewLine label="Total" value={`${formatBase((BigInt(amountToBase(amount, selectedAsset)) + BigInt(FEES[selectedAsset])).toString(), selectedAsset)} ${selectedAsset}`} strong />
           </div>
-          <div className="ledger-disclosure-card"><ShieldCheck size={17} /><span>Ult Network transfer. This transaction is recorded in the Ult ledger and is sent on-chain.</span></div>
+          <div className="ledger-disclosure-card"><ShieldCheck size={17} /><span>ULT Network transfer. This transaction is recorded in the ULT ledger and is sent on-chain.</span></div>
           <div className="send-review-actions">
             <label className="field-label" htmlFor="send-confirm-passcode">Confirm with your 6-digit passcode</label>
             <Input id="send-confirm-passcode" className="wallet-input passcode-field" type="password" inputMode="numeric" maxLength={6} value={sendPasscode} onChange={(event) => setSendPasscode(event.target.value.replace(/\D/g, ""))} />
@@ -3247,6 +3469,61 @@ export default function WalletApp() {
               </button>
             </div>
           </>
+        )}
+      </dialog>
+
+      <dialog
+        ref={settingsSheetDialogRef}
+        className="settings-sheet-dialog"
+        aria-labelledby="settings-sheet-title"
+        onClose={() => setSettingsSheet(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setSettingsSheet(null);
+        }}
+      >
+        <div className="settings-sheet-header">
+          <h2 id="settings-sheet-title">
+            {settingsSheet === "recovery" ? "Recovery phrase" :
+              settingsSheet === "export" ? "Export keystore" :
+                settingsSheet === "passcode" ? "Change passcode" : "Public handle"}
+          </h2>
+          <button type="button" aria-label="Close settings" onClick={() => setSettingsSheet(null)}><X size={21} /></button>
+        </div>
+        {settingsSheet === "recovery" && (
+          !revealedMnemonic ? (
+            <div className="settings-sheet-content">
+              <p>Enter the passcode for this saved wallet.</p>
+              <Input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={revealPasscode} onChange={(event) => setRevealPasscode(event.target.value.replace(/\D/g, ""))} placeholder="6-digit passcode" />
+              <button className="primary-button" onClick={() => void revealRecoveryPhrase()}>Reveal phrase</button>
+            </div>
+          ) : (
+            <div className="settings-sheet-content revealed-phrase">
+              <div className="reveal-heading"><b>Recovery phrase</b><button type="button" className="text-button" onClick={async () => { await navigator.clipboard.writeText(revealedMnemonic); setMessage("Recovery phrase copied."); }}><Copy size={16} /> Copy</button></div>
+              <div className="revealed-words">{revealedMnemonic.split(" ").map((word, index) => <span key={`${word}-${index}`}><small>{index + 1}</small>{word}</span>)}</div>
+            </div>
+          )
+        )}
+        {settingsSheet === "export" && (
+          <div className="settings-sheet-content">
+            <p>Enter your passcode to export the encrypted keystore file.</p>
+            <Input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={exportPasscode} onChange={(event) => setExportPasscode(event.target.value.replace(/\D/g, ""))} placeholder="6-digit passcode" />
+            <button className="primary-button" onClick={() => void exportEncryptedKeystore()}>Export keystore</button>
+          </div>
+        )}
+        {settingsSheet === "passcode" && (
+          <div className="settings-sheet-content">
+            <Input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={currentPasscode} onChange={(event) => setCurrentPasscode(event.target.value.replace(/\D/g, ""))} placeholder="Current passcode" />
+            <Input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={newPasscode} onChange={(event) => setNewPasscode(event.target.value.replace(/\D/g, ""))} placeholder="New passcode" />
+            <Input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={confirmPasscode} onChange={(event) => setConfirmPasscode(event.target.value.replace(/\D/g, ""))} placeholder="Confirm new passcode" />
+            <button className="primary-button" onClick={() => void updatePasscode()}>Save passcode</button>
+          </div>
+        )}
+        {settingsSheet === "handle" && (
+          <div className="settings-sheet-content">
+            <label htmlFor="public-handle-sheet">Public handle</label>
+            <Input id="public-handle-sheet" className="wallet-input" value={handle} onChange={(event) => setHandle(event.target.value)} placeholder="Choose a handle" />
+            <button className="primary-button" onClick={() => { void setProfileHandle(); setSettingsSheet(null); }}>Save handle</button>
+          </div>
         )}
       </dialog>
 

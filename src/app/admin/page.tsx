@@ -36,10 +36,10 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { decryptKeystore, loadLocalKeystore } from "@/lib/client/keystore";
+import { decryptKeystore, listLocalWallets, loadLocalKeystore } from "@/lib/client/keystore";
 import { ASSET_DECIMALS } from "@/lib/constants";
 
-const ADMIN_TAB_VALUES = ["overview", "support", "treasury", "access"] as const;
+const ADMIN_TAB_VALUES = ["overview", "support", "treasury", "wallets", "access"] as const;
 type AdminTab = (typeof ADMIN_TAB_VALUES)[number];
 
 function isAdminTab(value: string | null): value is AdminTab {
@@ -54,6 +54,14 @@ type AdminOverview = {
   treasuryAddresses: Record<"ETH" | "CRO" | "BTC" | "SOL", string>;
 };
 type ReconcileResult = { asset: string; ok: boolean };
+type AdminWalletRow = {
+  walletId: string;
+  handle: string | null;
+  createdAt: string;
+  frozen: boolean;
+  addresses: Record<string, string>;
+  balances: Record<string, string>;
+};
 type AuditEntry = {
   id: string;
   actorWalletId: string;
@@ -141,6 +149,13 @@ function AdminConsole() {
   const requestedTab = searchParams.get("tab");
   const activeTab = isAdminTab(requestedTab) ? requestedTab : "overview";
   const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [adminWallets, setAdminWallets] = useState<AdminWalletRow[]>([]);
+  const [transferLocked, setTransferLocked] = useState(false);
+  const [walletCreationMethod, setWalletCreationMethod] = useState<"mnemonic" | "passcode">("mnemonic");
+  const [accessRole, setAccessRole] = useState<"ADMIN" | "SUPPORT" | "USER" | null>(null);
+  const [recoveryWalletId, setRecoveryWalletId] = useState<string | null>(null);
+  const [recoveryPasscode, setRecoveryPasscode] = useState("");
+  const [revealedWalletMnemonic, setRevealedWalletMnemonic] = useState("");
   const [reconcile, setReconcile] = useState<{ pass: boolean; results: ReconcileResult[] } | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [auditError, setAuditError] = useState("");
@@ -179,11 +194,17 @@ function AdminConsole() {
       { response: overviewResponse, data: overviewData },
       { response: auditResponse, data: auditData },
       { response: supportResponse, data: supportData },
+      { response: walletsResponse, data: walletsData },
+      { response: settingsResponse, data: settingsData },
+      { response: sessionResponse, data: sessionData },
     ] =
       await Promise.all([
         fetch("/api/admin/overview").then(readApi),
         fetch("/api/admin/audit").then(readApi),
         fetch("/api/admin/support").then(readApi),
+        fetch("/api/admin/wallets").then(readApi),
+        fetch("/api/admin/settings").then(readApi),
+        fetch("/api/session/me").then(readApi),
       ]);
     if (overviewResponse.ok) setOverview(overviewData as unknown as AdminOverview);
     else setOverview(null);
@@ -207,12 +228,35 @@ function AdminConsole() {
       setSupportThreads([]);
       setSupportChatError(String(supportData.error ?? "Could not load support inbox."));
     }
+    if (walletsResponse.ok && Array.isArray(walletsData.wallets)) {
+      setAdminWallets(walletsData.wallets as AdminWalletRow[]);
+    } else {
+      setAdminWallets([]);
+    }
+    if (settingsResponse.ok) {
+      setTransferLocked(Boolean(settingsData.transferLocked));
+      setWalletCreationMethod(settingsData.walletCreationMethod === "passcode" ? "passcode" : "mnemonic");
+    }
+    if (sessionResponse.ok && sessionData.user && typeof sessionData.user === "object") {
+      const role = (sessionData.user as { role?: string }).role;
+      setAccessRole(role === "ADMIN" || role === "SUPPORT" || role === "USER" ? role : null);
+    } else {
+      setAccessRole(null);
+    }
   }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void refresh(), 0);
     return () => window.clearTimeout(timer);
   }, [refresh]);
+
+  useEffect(() => {
+    if (accessRole === "SUPPORT" && activeTab !== "support") {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("tab", "support");
+      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    }
+  }, [accessRole, activeTab, pathname, router, searchParams]);
 
   useEffect(() => {
     if (!overview) return;
@@ -369,6 +413,89 @@ function AdminConsole() {
     }
   }
 
+  async function updatePlatformSettings(nextLocked: boolean, nextMethod: "mnemonic" | "passcode") {
+    setBusy(true);
+    setMessage("");
+    try {
+      const { response, data } = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transferLocked: nextLocked, walletCreationMethod: nextMethod }),
+      }).then(readApi);
+      if (!response.ok) throw new Error(String(data.error ?? "Settings update failed."));
+      setTransferLocked(nextLocked);
+      setWalletCreationMethod(nextMethod);
+      setMessage("Platform settings updated.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Settings update failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revealAdminWalletMnemonic(walletId: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const records = await listLocalWallets();
+      const record = records.find((item) => item.id === walletId);
+      if (!record) throw new Error("This wallet's encrypted keystore is not stored in this browser.");
+      const content = await decryptKeystore(recoveryPasscode, record.keystore) as { mnemonic?: string };
+      if (!content.mnemonic) throw new Error("Recovery phrase is unavailable.");
+      setRevealedWalletMnemonic(content.mnemonic);
+      setMessage("Recovery phrase revealed.");
+    } catch {
+      setMessage("Incorrect passcode or keystore unavailable.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resetWalletBalance(walletId: string, asset: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const { response, data } = await fetch("/api/admin/wallet-reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetWalletId: walletId, asset }),
+      }).then(readApi);
+      if (!response.ok) throw new Error(String(data.error ?? "Balance reset failed."));
+      setMessage(`${asset} balance reset.`);
+      await refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Balance reset failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function fundAdminWallet(asset: "ETH" | "BTC" | "SOL" | "CRO" | "USDC") {
+    setBusy(true);
+    setMessage("");
+    try {
+      const baseAmounts = {
+        ETH: "1000000000000000000",
+        BTC: "100000000",
+        SOL: "10000000000",
+        CRO: "100000000000000000000",
+        USDC: "1000000",
+      };
+      const { response, data } = await fetch("/api/admin/self-fund", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ asset, amountBase: baseAmounts[asset] }),
+      }).then(readApi);
+      if (!response.ok) throw new Error(String(data.error ?? "Admin funding failed."));
+      setMessage(`${asset} funding added to your wallet.`);
+      await refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Admin funding failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function reconcileSupply() {
     setBusy(true);
     setMessage("");
@@ -489,15 +616,16 @@ function AdminConsole() {
 
       <Tabs value={activeTab} onValueChange={changeAdminTab}>
         <TabsList aria-label="Admin workspace sections" className="admin-tabs-list">
-          <TabsTrigger value="overview"><LayoutDashboard size={16} />Overview</TabsTrigger>
+          {accessRole !== "SUPPORT" && <TabsTrigger value="overview"><LayoutDashboard size={16} />Overview</TabsTrigger>}
           <TabsTrigger value="support">
             <MessageSquareText size={16} />Support
             {supportThreads.some((thread) => thread.status === "OPEN") && (
               <span className="admin-tab-count">{supportThreads.filter((thread) => thread.status === "OPEN").length}</span>
             )}
           </TabsTrigger>
-          <TabsTrigger value="treasury"><Landmark size={16} />Treasury</TabsTrigger>
-          <TabsTrigger value="access"><ShieldCheck size={16} />Access &amp; audit</TabsTrigger>
+          {accessRole !== "SUPPORT" && <TabsTrigger value="treasury"><Landmark size={16} />Treasury</TabsTrigger>}
+          {accessRole !== "SUPPORT" && <TabsTrigger value="wallets"><WalletCards size={16} />Wallets</TabsTrigger>}
+          {accessRole !== "SUPPORT" && <TabsTrigger value="access"><ShieldCheck size={16} />Access &amp; audit</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="overview">
@@ -828,6 +956,133 @@ function AdminConsole() {
                     <Send size={16} /> Sign bulk airdrop
                   </Button>
                 </form>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="wallets">
+          <div className="admin-section-intro">
+            <div>
+              <span className="admin-kicker">WALLET DIRECTORY</span>
+              <h2>Created wallets</h2>
+              <p>Review wallet balances, freeze access, reset balances, or fund the administrator wallet.</p>
+            </div>
+          </div>
+          <div className="admin-overview-grid">
+            <Card>
+              <CardHeader>
+                <CardTitle>Wallet management</CardTitle>
+                <CardDescription>Wallet-specific actions apply to the selected internal ledger wallet.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {adminWallets.length === 0 ? (
+                  <p className="admin-empty-note">{overview ? "No created wallets yet." : "Admin access required."}</p>
+                ) : (
+                  <div className="admin-wallet-list">
+                    {adminWallets.map((row) => (
+                      <article className="admin-wallet-row" key={row.walletId}>
+                        <div className="admin-wallet-identity">
+                          <b>{row.handle ?? formatWalletLabel(row.walletId)}</b>
+                          <small>{formatWalletLabel(row.walletId)} · {row.frozen ? "Frozen" : "Active"}</small>
+                        </div>
+                        <div className="admin-wallet-recovery">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setRecoveryWalletId(row.walletId);
+                              setRecoveryPasscode("");
+                              setRevealedWalletMnemonic("");
+                            }}
+                          >
+                            View recovery phrase
+                          </Button>
+                          {recoveryWalletId === row.walletId && (
+                            revealedWalletMnemonic ? (
+                              <code>{revealedWalletMnemonic}</code>
+                            ) : (
+                              <div>
+                                <Input
+                                  value={recoveryPasscode}
+                                  onChange={(event) => setRecoveryPasscode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                                  placeholder="Local wallet passcode"
+                                  type="password"
+                                  inputMode="numeric"
+                                  maxLength={6}
+                                />
+                                <Button type="button" size="sm" disabled={busy || !/^\d{6}$/.test(recoveryPasscode)} onClick={() => void revealAdminWalletMnemonic(row.walletId)}>
+                                  Reveal
+                                </Button>
+                              </div>
+                            )
+                          )}
+                        </div>
+                        <div className="admin-wallet-balances">
+                          {["ETH", "BTC", "SOL", "CRO", "USDC"].map((asset) => (
+                            <span key={asset}>
+                              <b>{asset}</b>
+                              <small>{formatAssetBalance(row.balances[asset] ?? "0", asset)}</small>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => void resetWalletBalance(row.walletId, asset)}
+                              >
+                                Reset
+                              </Button>
+                            </span>
+                          ))}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Platform controls</CardTitle>
+                <CardDescription>Lock transfers or choose the default wallet-creation method.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="admin-form-grid">
+                  <div className="admin-field admin-field-wide">
+                    <label htmlFor="transfer-lock">Wallet transfers</label>
+                    <Select
+                      value={transferLocked ? "locked" : "open"}
+                      onValueChange={(value) => void updatePlatformSettings(value === "locked", walletCreationMethod)}
+                    >
+                      <SelectTrigger id="transfer-lock" className="admin-select"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="open">Transfers enabled</SelectItem>
+                        <SelectItem value="locked">Transfers locked</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="admin-field admin-field-wide">
+                    <label htmlFor="creation-method">Wallet creation</label>
+                    <Select
+                      value={walletCreationMethod}
+                      onValueChange={(value) => void updatePlatformSettings(transferLocked, value as "mnemonic" | "passcode")}
+                    >
+                      <SelectTrigger id="creation-method" className="admin-select"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="mnemonic">Recovery phrase challenge</SelectItem>
+                        <SelectItem value="passcode">Passcode only</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="admin-funding-actions">
+                  {(["ETH", "BTC", "SOL", "CRO", "USDC"] as const).map((symbol) => (
+                    <Button key={symbol} type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void fundAdminWallet(symbol)}>
+                      Fund {symbol}
+                    </Button>
+                  ))}
+                </div>
               </CardContent>
             </Card>
           </div>

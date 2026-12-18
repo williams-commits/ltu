@@ -27,22 +27,23 @@ export async function POST(
     where: { id: conversationId },
     select: { id: true, userWalletId: true, status: true },
   });
-  if (!conversation || (actor.role !== "ADMIN" && conversation.userWalletId !== actor.walletId)) {
+  const isSupportAgent = actor.role === "ADMIN" || actor.role === "SUPPORT";
+  if (!conversation || (!isSupportAgent && conversation.userWalletId !== actor.walletId)) {
     return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
   }
-  if (actor.role === "ADMIN" && conversation.status !== "OPEN") {
+  if (isSupportAgent && conversation.status !== "OPEN") {
     return NextResponse.json({ error: "This conversation is closed" }, { status: 409 });
   }
   if (!consumeRateLimit(`support-message:${actor.walletId}`, 30, 60_000)) {
     return NextResponse.json({ error: "Message limit reached. Try again shortly." }, { status: 429 });
   }
 
-  const senderRole = actor.role === "ADMIN" ? SupportSenderRole.ADMIN : SupportSenderRole.USER;
+  const senderRole = isSupportAgent ? SupportSenderRole.ADMIN : SupportSenderRole.USER;
   const message = await prisma.$transaction(async (tx) => {
     const updated = await tx.supportConversation.updateMany({
       where: {
         id: conversationId,
-        ...(actor.role === "ADMIN"
+        ...(isSupportAgent
           ? { status: "OPEN" as const }
           : { userWalletId: actor.walletId }),
       },

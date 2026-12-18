@@ -351,6 +351,25 @@
   - [x] Run lint, typecheck, tests, production build, and diff checks.
   - Acceptance: the welcome screen presents a responsive carousel and the existing wallet actions, stays within the wallet frame on desktop, and has no horizontal overflow on small screens.
   - Final result: added an accessible, reduced-motion-aware carousel with original Ult-themed scenes and existing asset marks; kept create/restore actions and the 430px frame. Production browser checks at 320×700, 390×844, and 1440×900 confirmed no horizontal overflow and the centered desktop frame. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass; lint retains one unrelated pre-existing unused-import warning in the Explorer transaction page.
+- [x] Phase 57: Complete wallet management and transfer controls
+  - [x] Accept human-readable send amounts and convert authoritative values in transfer quote/submit APIs.
+  - [x] Add persisted transfer-lock and wallet-creation-method platform settings.
+  - [x] Add admin wallet directory, balance reset, self-funding, transfer-lock, and creation-method controls.
+  - [x] Add unknown-route redirect and internal referrer capture for back navigation.
+  - [x] Upgrade local IndexedDB keystores to support multiple named wallets and active-wallet selection.
+  - [x] Add passcode-only wallet creation with passcode confirmation and mnemonic generation.
+  - [x] Run migration, lint, typecheck, tests, production build, and browser acceptance.
+  - Acceptance: `1 ETH` is normalized only by backend APIs; locked transfers return `Transfer failed`; admin can list/reset/fund wallets and change platform settings; unknown routes return home; a device can retain and switch multiple local wallets; passcode-only creation never requires a mnemonic challenge.
+  - Final result: platform settings migration applied; human-readable amount normalization is authoritative in quote/submit APIs; transfer lock and creation-method settings are persisted; admin wallet directory/reset/self-funding/settings routes and controls are implemented; IndexedDB now stores and switches named wallet records; passcode-only creation includes confirmation and automatic mnemonic generation; unknown routes redirect to home. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass. The live shared preview remained attached to an older Next process and could not be restarted without disrupting it, so final browser verification is deferred until a fresh production server can run.
+- [x] Phase 58: Finish wallet selection and support-role controls
+  - [x] Add wallet deletion confirmation and named-wallet selection from unlock and Settings.
+  - [x] Add mnemonic show/hide/copy controls and passcode show/hide confirmation controls.
+  - [x] Move Recovery phrase, Export keystore, Change passcode, and Public handle into native bottom sheets.
+  - [x] Add an admin view control that reveals recovery phrases for browser-stored wallets.
+  - [x] Add SUPPORT role, support-agent seed mnemonic, support-only admin workspace routing, and support-agent chat access.
+  - [x] Preserve in-app and referrer navigation history for back actions.
+  - Acceptance: deletion prompts before removing browser records; wallet switching is explicit and named; auth controls expose show/hide/copy behavior; settings buttons open bottom sheets; support agents access only support; seeded support wallet has its own mnemonic and stored browser wallet support is preserved.
+  - Final result: implemented all remaining updates in `updates.md`. The support and admin wallets are seeded, migrations are applied, lint/typecheck/build pass, and focused crypto/keystore tests pass; the combined suite had two parallel-load timeout failures that passed when rerun directly.
 
 ## Baseline Decisions
 

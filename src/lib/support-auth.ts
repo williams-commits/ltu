@@ -18,5 +18,5 @@ export function canReadSupportConversation(
   actor: SupportActor,
   userWalletId: string,
 ): boolean {
-  return actor.role === "ADMIN" || actor.walletId === userWalletId;
+  return actor.role === "ADMIN" || actor.role === "SUPPORT" || actor.walletId === userWalletId;
 }

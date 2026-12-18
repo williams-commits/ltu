@@ -4,7 +4,7 @@ import { getSupportActor } from "@/lib/support-auth";
 
 export async function GET(request: Request) {
   const actor = await getSupportActor();
-  if (actor?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (actor?.role !== "ADMIN" && actor?.role !== "SUPPORT") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const encoder = new TextEncoder();
   let timer: ReturnType<typeof setTimeout> | undefined;

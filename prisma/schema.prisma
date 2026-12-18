@@ -10,6 +10,7 @@ datasource db {
 enum Role {
   USER
   ADMIN
+  SUPPORT
 }
 
 enum Chain {
@@ -223,5 +224,11 @@ model SupportMessage {
 model PriceCache {
   id        String   @id
   prices    Json
+  updatedAt DateTime @updatedAt
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     String
   updatedAt DateTime @updatedAt
 }

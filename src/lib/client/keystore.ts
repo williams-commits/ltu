@@ -8,6 +8,12 @@ export type EncryptedKeystore = {
   ciphertext: string;
 };
 
+export type LocalWalletRecord = {
+  id: string;
+  name: string;
+  keystore: EncryptedKeystore;
+};
+
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -65,16 +71,22 @@ export async function decryptKeystore(passcode: string, keystore: EncryptedKeyst
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("ult-wallet", 1);
+    const request = indexedDB.open("ult-wallet", 2);
     request.onupgradeneeded = () => {
-      request.result.createObjectStore("keystores");
+      const db = request.result;
+      if (!db.objectStoreNames.contains("keystores")) db.createObjectStore("keystores");
+      if (!db.objectStoreNames.contains("walletRecords")) db.createObjectStore("walletRecords");
+      if (!db.objectStoreNames.contains("walletState")) db.createObjectStore("walletState");
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
-export async function saveLocalKeystore(keystore: EncryptedKeystore): Promise<void> {
+export async function saveLocalKeystore(
+  keystore: EncryptedKeystore,
+  options?: { walletId?: string; name?: string },
+): Promise<void> {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction("keystores", "readwrite");
@@ -82,6 +94,20 @@ export async function saveLocalKeystore(keystore: EncryptedKeystore): Promise<vo
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+  if (options?.walletId) {
+    const walletId = options.walletId;
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["walletRecords", "walletState"], "readwrite");
+      tx.objectStore("walletRecords").put({
+        id: walletId,
+        name: options.name ?? `Ult wallet ${walletId.slice(0, 6)}`,
+        keystore,
+      } satisfies LocalWalletRecord, walletId);
+      tx.objectStore("walletState").put(walletId, "activeWalletId");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
   db.close();
 }
 
@@ -95,4 +121,53 @@ export async function loadLocalKeystore(): Promise<EncryptedKeystore | null> {
   });
   db.close();
   return result ?? null;
+}
+
+export async function listLocalWallets(): Promise<LocalWalletRecord[]> {
+  const db = await openDb();
+  const result = await new Promise<LocalWalletRecord[]>((resolve, reject) => {
+    const tx = db.transaction("walletRecords", "readonly");
+    const request = tx.objectStore("walletRecords").getAll();
+    request.onsuccess = () => resolve(request.result as LocalWalletRecord[]);
+    request.onerror = () => reject(request.error);
+  });
+  db.close();
+  return result;
+}
+
+export async function getActiveLocalWalletId(): Promise<string | null> {
+  const db = await openDb();
+  const result = await new Promise<string | undefined>((resolve, reject) => {
+    const tx = db.transaction("walletState", "readonly");
+    const request = tx.objectStore("walletState").get("activeWalletId");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  db.close();
+  return result ?? null;
+}
+
+export async function selectLocalWallet(record: LocalWalletRecord): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(["keystores", "walletState"], "readwrite");
+    tx.objectStore("keystores").put(record.keystore, "current");
+    tx.objectStore("walletState").put(record.id, "activeWalletId");
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+export async function deleteLocalWallet(walletId: string): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(["walletRecords", "walletState", "keystores"], "readwrite");
+    tx.objectStore("walletRecords").delete(walletId);
+    tx.objectStore("walletState").delete("activeWalletId");
+    tx.objectStore("keystores").delete("current");
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
 }
