@@ -9,6 +9,7 @@ import { FEES, NETWORK } from "@/lib/constants";
 import { getAdminMnemonic } from "@/lib/platform";
 import { signTreasuryPayload, treasuryAddress } from "@/lib/treasury";
 import { isChainCompatible, validateAddress } from "@/lib/address";
+import { humanAmountToBase } from "@/lib/amount";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -17,9 +18,15 @@ export async function POST(request: NextRequest) {
   const body = z.object({
     to: z.string(),
     asset: z.enum(["ETH", "BTC", "SOL", "CRO", "USDC"]),
-    amountBase: z.string(),
+    amount: z.string(),
   }).safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  let amountBase: string;
+  try {
+    amountBase = humanAmountToBase(body.data.amount, body.data.asset);
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid amount" }, { status: 400 });
+  }
   const recipient = await prisma.wallet.findUnique({ where: { address: body.data.to } });
   if (!recipient) return NextResponse.json({ error: "Recipient is not registered on the internal ledger. External transfers are not supported." }, { status: 404 });
   if (recipient.frozen) return NextResponse.json({ error: "Recipient wallet is frozen" }, { status: 403 });
@@ -38,7 +45,7 @@ export async function POST(request: NextRequest) {
     from,
     to: recipient.address,
     asset: body.data.asset,
-    amountBase: body.data.amountBase,
+    amountBase,
     feeBase: FEES[body.data.asset],
     nonce,
     ts: new Date().toISOString(),
@@ -54,12 +61,12 @@ export async function POST(request: NextRequest) {
         asset: body.data.asset,
         nonce,
         to: recipient.address,
-        amountBase: body.data.amountBase,
+        amountBase,
       }),
       type: "ADMIN_SEND",
     });
     await prisma.auditLog.create({
-      data: { actorWalletId: walletId!, action: "ADMIN_SEND", meta: { asset: body.data.asset, to: recipient.address, simHash: result.simHash } },
+      data: { actorWalletId: walletId!, action: "ADMIN_SEND", meta: { asset: body.data.asset, amount: body.data.amount, amountBase, to: recipient.address, simHash: result.simHash } },
     });
     return NextResponse.json(result);
   } catch (error) {

@@ -56,6 +56,7 @@ function transferBody(chain: "BTC" | "SOL") {
     },
     signature: "test-signature",
     idempotencyKey: `${chain.toLowerCase()}-send-1`,
+    amount: chain === "BTC" ? "0.001" : "0.0001",
   };
 }
 

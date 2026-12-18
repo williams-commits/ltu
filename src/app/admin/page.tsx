@@ -69,7 +69,7 @@ type AuditEntry = {
   meta: unknown;
   createdAt: string;
 };
-type AirdropRow = { address: string; asset: string; amountBase: string };
+type AirdropRow = { address: string; asset: string; amount: string };
 type SupportMessage = {
   id: string;
   senderRole: "USER" | "ADMIN";
@@ -98,26 +98,30 @@ async function readApi(response: Response): Promise<ApiResult> {
 
 function parseAirdropCsv(value: string): AirdropRow[] {
   const rows = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  if (rows[0]?.toLowerCase().replace(/\s/g, "") === "address,asset,amountbase") rows.shift();
+  const header = rows[0]?.toLowerCase().replace(/\s/g, "");
+  if (header === "address,asset,amountbase") {
+    throw new Error("Use human-readable amounts in the CSV `amount` column, not base units.");
+  }
+  if (header === "address,asset,amount") rows.shift();
   if (rows.length === 0) throw new Error("Add at least one recipient row.");
   return rows.map((row, index) => {
-    const [address, asset, amountBase, ...extra] = row.split(",").map((field) => field.trim());
-    if (extra.length > 0 || !address || !asset || !amountBase) {
-      throw new Error(`CSV row ${index + 1} must contain address, asset, and amountBase.`);
+    const [address, asset, amount, ...extra] = row.split(",").map((field) => field.trim());
+    if (extra.length > 0 || !address || !asset || !amount) {
+      throw new Error(`CSV row ${index + 1} must contain address, asset, and amount.`);
     }
     if (!["ETH", "BTC", "SOL", "CRO", "USDC"].includes(asset)) {
       throw new Error(`CSV row ${index + 1} has an unsupported asset.`);
     }
-    if (!/^\d+$/.test(amountBase) || BigInt(amountBase) <= 0n) {
-      throw new Error(`CSV row ${index + 1} must use a positive integer base-unit amount.`);
+    if (!/^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(amount) || !/[1-9]/.test(amount)) {
+      throw new Error(`CSV row ${index + 1} must use a positive human-readable amount.`);
     }
-    return { address, asset, amountBase };
+    return { address, asset, amount };
   });
 }
 
-function formatBaseUnits(value: string): string {
-  return /^-?\d+$/.test(value) ? BigInt(value).toLocaleString("en-US") : value;
-}
+// function formatBaseUnits(value: string): string {
+//   return /^-?\d+$/.test(value) ? BigInt(value).toLocaleString("en-US") : value;
+// }
 
 function formatAssetBalance(value: string, asset: string): string {
   if (!/^-?\d+$/.test(value) || !(asset in ASSET_DECIMALS)) return value;
@@ -353,7 +357,7 @@ function AdminConsole() {
       const { response, data } = await fetch("/api/admin/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: address, asset, amountBase: amount }),
+        body: JSON.stringify({ to: address, asset, amount }),
       }).then(readApi);
       if (response.ok && typeof data.simHash !== "string") {
         setMessage("Asset send returned an invalid response.");
@@ -695,7 +699,7 @@ function AdminConsole() {
                           <div className="admin-treasury-item" key={symbol}>
                             <span className="admin-asset-symbol">{symbol}</span>
                             <strong className="truncate" title={`${balance} base units`}>{formatAssetBalance(balance, symbol)}</strong>
-                            <small className="truncate">{formatBaseUnits(balance)} base units</small>
+                            {/* <small className="truncate">{formatBaseUnits(balance)} base units</small> */}
                           </div>
                         ))}
                         {!overview && <p className="admin-empty-note">Treasury data is available to the administrator wallet.</p>}
@@ -919,7 +923,7 @@ function AdminConsole() {
             <Card>
               <CardHeader>
                 <CardTitle>Send assets</CardTitle>
-                <CardDescription>Transfer assets to one wallet. Confirm the recipient before signing.</CardDescription>
+                <CardDescription>Enter a human-readable amount, such as 1 or 0.5. The asset’s units are converted on submission.</CardDescription>
               </CardHeader>
               <CardContent>
                 <form className="admin-form-grid" onSubmit={(event) => { event.preventDefault(); void send(); }}>
@@ -939,8 +943,8 @@ function AdminConsole() {
                   <label className="admin-field admin-field-wide">Recipient wallet
                     <Input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Paste a registered wallet address" autoComplete="off" />
                   </label>
-                  <label className="admin-field">Amount in base units
-                    <Input value={amount} onChange={(event) => setAmount(event.target.value.replace(/\D/g, ""))} placeholder="Positive integer" inputMode="numeric" />
+                  <label className="admin-field">Amount ({asset})
+                    <Input value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="e.g. 1 or 0.5" inputMode="decimal" />
                   </label>
                   <label className="admin-field">Admin passcode
                     <Input value={passcode} onChange={(event) => setPasscode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="6-digit passcode" type="password" inputMode="numeric" maxLength={6} autoComplete="current-password" />
@@ -954,13 +958,13 @@ function AdminConsole() {
             <Card>
               <CardHeader>
                 <CardTitle>Bulk airdrop</CardTitle>
-                <CardDescription>Distribute internal ledger balances to multiple wallets with one signed CSV batch.</CardDescription>
+                <CardDescription>Distribute human-readable asset amounts to multiple wallets with one signed CSV batch.</CardDescription>
               </CardHeader>
               <CardContent>
                 <form className="admin-form-grid" onSubmit={(event) => { event.preventDefault(); void submitAirdrop(); }}>
-                  <p className="admin-form-hint admin-field-wide">One row per wallet. Amounts must be positive integer base units.</p>
-                  <label className="admin-field admin-field-wide" htmlFor="airdrop-csv">CSV · address, asset, amountBase
-                    <Textarea id="airdrop-csv" value={airdropCsv} onChange={(event) => setAirdropCsv(event.target.value)} placeholder={"address,asset,amountBase\n0x...,ETH,1000000000000000000"} />
+                  <p className="admin-form-hint admin-field-wide">One row per wallet. Enter coin amounts directly; for example, 1 ETH or 0.5 SOL.</p>
+                  <label className="admin-field admin-field-wide" htmlFor="airdrop-csv">CSV · address, asset, amount
+                    <Textarea id="airdrop-csv" value={airdropCsv} onChange={(event) => setAirdropCsv(event.target.value)} placeholder={"address,asset,amount\n0x...,ETH,1\n0x...,SOL,0.5"} />
                   </label>
                   <label className="admin-field admin-field-wide">Admin passcode
                     <Input value={passcode} onChange={(event) => setPasscode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="6-digit passcode" type="password" inputMode="numeric" maxLength={6} autoComplete="current-password" />

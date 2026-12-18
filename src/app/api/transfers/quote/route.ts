@@ -4,18 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionWallet } from "@/lib/session";
 import { getNextNonce } from "@/lib/ledger-engine";
 import { FEES } from "@/lib/constants";
-import { ASSET_DECIMALS } from "@/lib/constants";
-
-function humanAmountToBase(value: string, asset: keyof typeof ASSET_DECIMALS): string {
-  const normalized = value.trim().replace(",", ".");
-  if (!/^\d+(?:\.\d+)?$/.test(normalized)) throw new Error("Enter a valid amount");
-  const [whole, fraction = ""] = normalized.split(".");
-  const decimals = ASSET_DECIMALS[asset];
-  if (fraction.length > decimals) throw new Error(`Maximum ${decimals} decimal places`);
-  const base = `${whole}${fraction.padEnd(decimals, "0")}`.replace(/^0+(?=\d)/, "");
-  if (BigInt(base) <= 0n) throw new Error("Amount must be positive");
-  return base;
-}
+import { humanAmountToBase } from "@/lib/amount";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();

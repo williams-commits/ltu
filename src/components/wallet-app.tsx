@@ -1424,7 +1424,6 @@ export default function WalletApp() {
       setWalletKeys(keys);
       const chain = SEND_NETWORKS[selectedAsset].chain;
       const walletKey = chain === "ETH" ? keys.eth : chain === "CRO" ? keys.cro : chain === "BTC" ? keys.btc : keys.sol;
-      const amountBase = amountToBase(amount, selectedAsset);
       const quoteResponse = await fetch("/api/transfers/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1432,6 +1431,10 @@ export default function WalletApp() {
       });
       const quote = await quoteResponse.json();
       if (!quoteResponse.ok) throw new Error(quote.error ?? "Could not prepare transfer");
+      if (typeof quote.amountBase !== "string" || !/^[1-9]\d*$/.test(quote.amountBase)) {
+        throw new Error("Transfer quote returned an invalid amount.");
+      }
+      const amountBase = quote.amountBase;
       const payload: SignedPayload = {
         network: NETWORK,
         chain,

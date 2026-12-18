@@ -480,6 +480,12 @@
   - [x] Verify the slide-up, search input, filtered result, and asset selection in the browser.
   - Acceptance: activating global search opens the searchable token sheet; selecting a result opens that asset's detail without changing wallet balances.
   - Final result: the global search opens the shared token picker with its focused search field; typing `BTC` filters the list, and selecting Bitcoin opens its existing detail screen. Lint, TypeScript, all 44 tests, and `git diff --check` pass.
+- [x] Phase 76: Human-readable admin transfer amounts
+  - [x] Accept coin-denominated amounts in admin single-send and bulk-airdrop forms.
+  - [x] Convert human amounts to exact asset base units on the server before signing or recording.
+  - [x] Use the backend quote amount for user-signed transfers and add conversion regression tests.
+  - Acceptance: `1` maps to 1 ETH, 1 USDC, or 1 SOL; `0.5` maps to 0.5 SOL; fractional values never require entry of base-unit integers.
+  - Final result: admin send and airdrop now accept human-readable amounts, and server routes convert with exact bigint precision. User transfer payloads use the base-unit amount returned by the backend quote and are validated against the submitted human amount. Conversion tests cover ETH, USDC, SOL, BTC, CRO, fractional amounts, precision limits, and invalid values. ESLint, TypeScript, all 53 tests, and `git diff --check` pass.
 
 ## Baseline Decisions
 
