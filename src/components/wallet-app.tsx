@@ -290,38 +290,107 @@ function AssetMark({ asset, size = "md" }: { asset: Asset; size?: "sm" | "md" | 
   return <AssetLogo symbol={asset} size={size} />;
 }
 
-const AUTH_CAROUSEL_SLIDES = [
+type AuthCarouselToken = {
+  image: string;
+  left?: number;
+  right?: number;
+  top: number;
+  size: number;
+  rotation: number;
+  delay: number;
+  floatDelay: number;
+};
+
+type AuthCarouselSpark = {
+  left?: number;
+  right?: number;
+  top: number;
+  size: number;
+  delay: number;
+};
+
+type AuthCarouselSlide = {
+  id: string;
+  image: string;
+  alt: string;
+  tokens: AuthCarouselToken[];
+  sparks: AuthCarouselSpark[];
+};
+
+const AUTH_CAROUSEL_SLIDES: AuthCarouselSlide[] = [
   {
     id: "bitcoin",
     image: "/row/auth-card-bitcoin-hd.webp",
     alt: "Bitcoin and digital assets",
+    tokens: [
+      { image: "/row/smalls/bitcoin-coin-v2.png", left: 25, top: 57, size: 102, rotation: -10, delay: 0.08, floatDelay: -0.6 },
+      { image: "/row/smalls/ethereum-coin-v2.png", right: 20, top: 306, size: 116, rotation: 9, delay: 0.18, floatDelay: -1.4 },
+    ],
+    sparks: [
+      { left: 35, top: 282, size: 24, delay: 0.24 },
+      { right: 30, top: 126, size: 31, delay: 0.3 },
+    ],
   },
   {
     id: "world",
     image: "/row/auth-card-world-hd.webp",
     alt: "Markets and world events",
+    tokens: [
+      { image: "/row/smalls/invesco-coin-v2.png", left: 34, top: 76, size: 88, rotation: -12, delay: 0.08, floatDelay: -1.1 },
+      { image: "/row/smalls/sp500-coin-v2.png", right: 35, top: 318, size: 84, rotation: 10, delay: 0.18, floatDelay: -0.2 },
+    ],
+    sparks: [
+      { right: 31, top: 123, size: 31, delay: 0.26 },
+      { left: 49, top: 304, size: 20, delay: 0.32 },
+    ],
   },
   {
     id: "gold",
     image: "/row/auth-card-gold-hd.webp",
     alt: "Gold and alternative assets",
+    tokens: [
+      { image: "/row/smalls/oil-coin-v2.png", left: 32, top: 174, size: 92, rotation: -10, delay: 0.08, floatDelay: -0.8 },
+      { image: "/row/smalls/gold-coin-v2.png", right: 36, top: 316, size: 88, rotation: 9, delay: 0.18, floatDelay: -1.5 },
+    ],
+    sparks: [
+      { left: 32, top: 74, size: 31, delay: 0.25 },
+      { right: 28, top: 283, size: 23, delay: 0.31 },
+    ],
   },
   {
     id: "markets",
     image: "/row/auth-card-markets-hd.webp",
     alt: "Live market charts",
+    tokens: [
+      { image: "/row/smalls/tesla-coin-v2.png", left: 33, top: 268, size: 90, rotation: -11, delay: 0.08, floatDelay: -0.3 },
+      { image: "/row/smalls/nvidia-coin-v2.png", right: 29, top: 286, size: 102, rotation: 9, delay: 0.18, floatDelay: -1.2 },
+    ],
+    sparks: [
+      { right: 28, top: 128, size: 31, delay: 0.25 },
+      { left: 30, top: 352, size: 23, delay: 0.31 },
+    ],
   },
   {
     id: "sports",
     image: "/row/auth-card-sports-hd.webp",
     alt: "Sports and predictions",
+    tokens: [
+      { image: "/row/smalls/soccer-coin-v2.png", left: 33, top: 96, size: 91, rotation: -10, delay: 0.08, floatDelay: -1.5 },
+      { image: "/row/smalls/american-football-v2.png", right: 25, top: 194, size: 103, rotation: 9, delay: 0.15, floatDelay: -0.6 },
+      { image: "/row/smalls/basketball-coin-v2.png", right: 47, top: 330, size: 82, rotation: 6, delay: 0.22, floatDelay: -1 },
+    ],
+    sparks: [
+      { right: 28, top: 110, size: 29, delay: 0.28 },
+      { left: 27, top: 291, size: 27, delay: 0.34 },
+    ],
   },
-] as const;
+];
 
 function AuthCarousel() {
   const [activeIndex, setActiveIndex] = useState(2);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const activeSlide = AUTH_CAROUSEL_SLIDES[activeIndex];
 
   useEffect(() => {
     if (hovered || focused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -367,6 +436,57 @@ function AuthCarousel() {
           </div>
         );
       })}
+      <div className="auth-carousel-decorations" aria-hidden="true" key={activeSlide.id}>
+        {activeSlide.tokens.map((token) => (
+          <span
+            className="auth-float-token"
+            key={token.image}
+            style={{
+              left: token.left,
+              right: token.right,
+              top: token.top,
+              width: token.size,
+              height: token.size,
+              animationDelay: `${token.delay}s`,
+            }}
+          >
+            <span className="auth-float-token-inner" style={{ transform: `rotate(${token.rotation}deg)` }}>
+              <Image
+                className="auth-float-token-image"
+                src={token.image}
+                alt=""
+                fill
+                sizes={`${token.size}px`}
+                draggable={false}
+                style={{ animationDelay: `${token.floatDelay}s` }}
+              />
+            </span>
+          </span>
+        ))}
+        {activeSlide.sparks.map((spark, index) => (
+          <span
+            className="auth-carousel-spark"
+            key={`${spark.top}-${index}`}
+            style={{
+              left: spark.left,
+              right: spark.right,
+              top: spark.top,
+              width: spark.size,
+              height: spark.size,
+              animationDelay: `${spark.delay}s`,
+            }}
+          >
+            <Image
+              className="auth-carousel-spark-image"
+              src="/row/smalls/sparks/spark-cyan-v2.png"
+              alt=""
+              fill
+              sizes={`${spark.size}px`}
+              draggable={false}
+            />
+          </span>
+        ))}
+      </div>
     </section>
   );
 }

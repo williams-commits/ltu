@@ -456,6 +456,12 @@
   - [x] Add regression coverage proving SUPPORT can load the inbox and reply/change conversation status.
   - Acceptance: a SUPPORT wallet reaches the support workspace and can attend conversations, while treasury, access, and other admin-only functions remain unavailable.
   - Final result: SUPPORT now lands directly on the Support workspace; inbox events and conversation loading no longer depend on admin overview access. Regression tests confirm SUPPORT can list, reply to, and change conversation status, while the admin overview remains forbidden. ESLint, TypeScript, all 23 focused authorization/support tests, and `git diff --check` pass.
+- [x] Phase 72: Welcome carousel asset overlays
+  - [x] Map each supplied coin image and cyan spark to its matching carousel scene.
+  - [x] Add responsive, accessible, reduced-motion-aware floating and sparkle overlays without changing carousel behavior.
+  - [x] Validate slide-to-asset mapping and run the focused project checks.
+  - Acceptance: Bitcoin, world, gold, markets, and sports slides show their matching supplied coin artwork; each slide has two cyan sparks and sports has three coins.
+  - Final result: Bitcoin/Ethereum, Invesco/S&P 500, oil/gold, Tesla/Nvidia, and soccer/football/basketball artwork is mapped to the matching slides, with two supplied cyan sparks per slide. Overlays float and glow, remain decorative to assistive technology, and stop animating for reduced-motion users. All 12 asset URLs returned HTTP 200; ESLint, TypeScript, all 44 tests, and `git diff --check` pass.
 
 ## Baseline Decisions
 
@@ -483,6 +489,7 @@
 - Start `npm run worker` in a separate terminal when you want new simulated blocks to appear in the explorer.
 - Support is an internal admin/support-operated chat; no external support provider or email delivery is configured.
 - If a seeded SUPPORT wallet is available, visually verify `/admin?tab=support` shows the inbox and reply/status controls without admin-only tabs.
+- If a signed-out browser context is available, visually verify the carousel artwork at a mobile viewport against the supplied screenshot.
 - If an authenticated wallet is available, visually verify Recovery phrase, Export encrypted keystore, and Change passcode open only their slide-up sheets; do not create a wallet solely for verification.
 - If an authenticated wallet is available, verify switching and confirmed deletion across multiple saved wallets; do not alter or delete an existing wallet solely for verification.
 - Choose a VPS/domain, create production-only secrets, and review the Prisma 7 migration needed to resolve current runtime dependency advisories before public launch.

@@ -39,7 +39,7 @@ The supplied Explore screenshot is the authoritative color and surface reference
 - Inputs: charcoal surface, 1 px border, cyan focus border; large, readable labels.
 - Asset row: circular token color mark, name/symbol left, amount and USD value right.
 - App shell: mobile-first wallet in a 430 px phone-width frame, centered on desktop, with its bottom navigation centered to the same frame.
-- Onboarding welcome carousel uses the five supplied portrait images from `/public/row/`, with the active image centered and neighboring slides previewed. When a saved wallet is present, show a cyan `< ULT` return action that leads back to passcode unlock.
+- Onboarding welcome carousel uses the five supplied portrait images from `/public/row/`, with the active image centered and neighboring slides previewed. Overlay the matching supplied coin artwork from `/public/row/smalls/` and cyan sparks from `/public/row/smalls/sparks/`; keep these decorations outside the clipped cards so they can overlap the artwork. When a saved wallet is present, show a cyan `< ULT` return action that leads back to passcode unlock.
 - Loading splash follows the supplied reference: cyan inset panel aligned to the 430 px wallet frame with the same 16 px mobile side insets, a monochrome Ult lockup centered horizontally and raised to 44% of viewport height, and no separate spinner.
 - Passcode creation and wallet lock use a full-height near-black screen with a compact Ult/Reset header, large left-aligned title, six cyan hexagon progress marks, and a bottom-aligned 3×4 numeric keypad. Creation confirms the six-digit code on a second entry; locking submits after six digits. Wallet switching, renaming, and deletion are accessed from the authenticated wallet sheet opened by the brand logo; show a saved wallet even when it is the only one and keep recovery available without listing wallets on the locked screen.
 - Wallet import starts with that same keypad to set and confirm a new passcode, then uses a full-height phrase-entry screen with a large rounded multiline field, concise spacing guidance, and a safe-area-aware bottom Continue button. Normalize and validate the recovery phrase before encrypting and saving the imported wallet locally.
@@ -73,7 +73,7 @@ Use restrained 160–220 ms opacity/transform transitions; no spring-heavy or de
 
 ## Imagery
 Token marks use validated CoinGecko logo URLs with styled symbol fallbacks. Currency pairs use overlapping emoji country/region flags and provider-backed rates; follow the supplied bright blue/magenta quote-card treatment and compact dark asset rows.
-The signed-out welcome screen uses the centered 430px wallet frame, an accessible carousel of original Ult-colored abstract market scenes, and familiar asset marks; keep onboarding actions local to wallet creation and recovery.
+The signed-out welcome screen uses the centered 430px wallet frame, an accessible carousel of the five supplied market scenes, their matching floating coin artwork and cyan sparks, and familiar asset marks; keep onboarding actions local to wallet creation and recovery.
 
 ## Do / Don't
 - Do preserve the near-black monochrome canvas and cyan primary actions.

@@ -608,7 +608,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .wallet-selection-copy b { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .wallet-selection-copy small { color: var(--text-secondary); font-size: 10px; }
 .wallet-selection-menu, .wallet-selection-check { display: grid; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 50%; background: var(--surface-raised); color: var(--text-secondary); }
-.wallet-selection-check { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #071114; }
+.wallet-selection-check { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #071114; }
 .wallet-selection-menu-actions { position: absolute; z-index: 2; top: calc(100% - 8px); right: 12px; display: grid; min-width: 150px; overflow: hidden; border: 1px solid var(--divider); border-radius: 12px; background: #29292c; box-shadow: 0 8px 24px #0008; }
 .wallet-selection-menu-actions button { padding: 11px 13px; border: 0; background: transparent; color: var(--text-primary); font-size: 13px; text-align: left; }
 .wallet-selection-menu-actions button + button { border-top: 1px solid var(--divider); }
@@ -649,8 +649,21 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .auth-scene-card-previous { transform: translateX(-140%) scale(.91); }
 .auth-scene-card-next { transform: translateX(40%) scale(.91); }
 .auth-scene-card-hidden { z-index: 0; transform: translateX(-50%) scale(.78); opacity: 0; visibility: hidden; pointer-events: none; }
+.auth-carousel-decorations { position: absolute; z-index: 5; inset: 0; pointer-events: none; }
+.auth-float-token, .auth-carousel-spark { position: absolute; display: block; animation-fill-mode: both; }
+.auth-float-token { animation-name: auth-token-enter; animation-duration: .42s; animation-timing-function: ease-out; }
+.auth-float-token-inner { position: relative; display: block; width: 100%; height: 100%; filter: drop-shadow(0 9px 11px #0009); }
+.auth-float-token-image { object-fit: contain; user-select: none; animation: auth-token-float 4.4s ease-in-out infinite; }
+.auth-carousel-spark { animation-name: auth-spark-enter; animation-duration: .3s; animation-timing-function: ease-out; filter: drop-shadow(0 0 7px #42d5ebcc); }
+.auth-carousel-spark-image { object-fit: contain; user-select: none; animation: auth-spark-twinkle 2.8s ease-in-out infinite; }
+@keyframes auth-token-enter { from { opacity: 0; transform: scale(.72); } to { opacity: 1; transform: scale(1); } }
+@keyframes auth-token-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes auth-spark-enter { from { opacity: 0; transform: scale(.35) rotate(-35deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes auth-spark-twinkle { 0%, 100% { opacity: .8; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .auth-scene-card { transition: none; }
+  .auth-float-token, .auth-float-token-image, .auth-carousel-spark, .auth-carousel-spark-image { animation: none; }
+  .auth-float-token, .auth-carousel-spark { opacity: 1; transform: none; }
 }
 .row-selected { background: #42d5eb0d; }
 
@@ -1235,6 +1248,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .auth-panel-welcome { gap: 12px; padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   .auth-panel-welcome .auth-carousel { height: clamp(245px, 38dvh, 300px); }
   .auth-panel-welcome .auth-carousel { margin-bottom: clamp(24px, 5dvh, 40px); }
+  .auth-panel-welcome .auth-carousel-decorations { transform: scale(.68); transform-origin: center top; }
   .auth-panel-welcome .brand-lockup p { margin-top: 2px; font-size: 19px; }
   .auth-panel-welcome .terms-note { margin-top: 10px !important; }
 }
