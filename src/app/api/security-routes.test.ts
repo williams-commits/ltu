@@ -28,6 +28,7 @@ vi.mock("@/lib/ledger", async (importOriginal) => {
 });
 
 import { POST as freezeWallet } from "./admin/freeze/route";
+import { GET as adminOverview } from "./admin/overview/route";
 import { POST as claimFaucet } from "./faucet/claim/route";
 import { POST as submitTransfer } from "./transfers/submit/route";
 
@@ -91,6 +92,15 @@ describe("protected API routes", () => {
     expect(mocks.auditCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ action: "ADMIN_FREEZE" }),
     }));
+  });
+
+  it("does not grant SUPPORT access to the admin overview", async () => {
+    mocks.getSessionWallet.mockResolvedValue("support-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "SUPPORT" });
+
+    const response = await adminOverview();
+
+    expect(response.status).toBe(403);
   });
 
   it("keeps the user faucet disabled", async () => {

@@ -147,12 +147,14 @@ function AdminConsole() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const requestedTab = searchParams.get("tab");
-  const activeTab = isAdminTab(requestedTab) ? requestedTab : "overview";
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [adminWallets, setAdminWallets] = useState<AdminWalletRow[]>([]);
   const [transferLocked, setTransferLocked] = useState(false);
   const [walletCreationMethod, setWalletCreationMethod] = useState<"mnemonic" | "passcode">("mnemonic");
   const [accessRole, setAccessRole] = useState<"ADMIN" | "SUPPORT" | "USER" | null>(null);
+  const isSupportAgent = accessRole === "SUPPORT";
+  const hasSupportAccess = accessRole === "ADMIN" || isSupportAgent;
+  const activeTab = isSupportAgent ? "support" : isAdminTab(requestedTab) ? requestedTab : "overview";
   const [recoveryWalletId, setRecoveryWalletId] = useState<string | null>(null);
   const [recoveryPasscode, setRecoveryPasscode] = useState("");
   const [revealedWalletMnemonic, setRevealedWalletMnemonic] = useState("");
@@ -169,7 +171,7 @@ function AdminConsole() {
   const [supportThreadLive, setSupportThreadLive] = useState(false);
   const [supportThreadRetry, setSupportThreadRetry] = useState(0);
   const supportThreadLoading = Boolean(
-    overview && selectedSupportId && selectedSupport?.id !== selectedSupportId && !supportChatError,
+    hasSupportAccess && selectedSupportId && selectedSupport?.id !== selectedSupportId && !supportChatError,
   );
   const supportMessagesRef = useRef<HTMLDivElement>(null);
   const [asset, setAsset] = useState("ETH");
@@ -243,7 +245,18 @@ function AdminConsole() {
     } else {
       setAccessRole(null);
     }
-  }, []);
+  }, [
+    setOverview,
+    setAdminWallets,
+    setTransferLocked,
+    setWalletCreationMethod,
+    setAccessRole,
+    setAuditLogs,
+    setAuditError,
+    setSupportThreads,
+    setSelectedSupportId,
+    setSupportChatError,
+  ]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void refresh(), 0);
@@ -251,15 +264,15 @@ function AdminConsole() {
   }, [refresh]);
 
   useEffect(() => {
-    if (accessRole === "SUPPORT" && activeTab !== "support") {
+    if (isSupportAgent && requestedTab !== "support") {
       const params = new URLSearchParams(searchParams.toString());
       params.set("tab", "support");
       router.replace(`${pathname}?${params.toString()}`, { scroll: false });
     }
-  }, [accessRole, activeTab, pathname, router, searchParams]);
+  }, [isSupportAgent, pathname, requestedTab, router, searchParams]);
 
   useEffect(() => {
-    if (!overview) return;
+    if (!hasSupportAccess) return;
     const source = new EventSource("/api/admin/support/events");
     source.onopen = () => setSupportInboxLive(true);
     source.onmessage = (event) => {
@@ -272,10 +285,10 @@ function AdminConsole() {
     };
     source.onerror = () => setSupportInboxLive(false);
     return () => source.close();
-  }, [overview]);
+  }, [hasSupportAccess]);
 
   useEffect(() => {
-    if (!overview || !selectedSupportId) return;
+    if (!hasSupportAccess || !selectedSupportId) return;
     let active = true;
     let source: EventSource | null = null;
     void (async () => {
@@ -305,7 +318,7 @@ function AdminConsole() {
       active = false;
       source?.close();
     };
-  }, [overview, selectedSupportId, supportThreadRetry]);
+  }, [hasSupportAccess, selectedSupportId, supportThreadRetry]);
 
   useEffect(() => {
     const messages = supportMessagesRef.current;
@@ -595,9 +608,9 @@ function AdminConsole() {
           <Link href="/"><ArrowLeft size={16} /> Wallet</Link>
         </Button>
         <div className="admin-title-block">
-          <span className="admin-kicker">OPERATIONS</span>
-          <h1>Admin workspace</h1>
-          <p>Manage treasury, access controls, and support from one place.</p>
+          <span className="admin-kicker">{isSupportAgent ? "SUPPORT" : "OPERATIONS"}</span>
+          <h1>{isSupportAgent ? "Support workspace" : "Admin workspace"}</h1>
+          <p>{isSupportAgent ? "Respond to user wallet conversations." : "Manage treasury, access controls, and support from one place."}</p>
         </div>
         <div className="admin-topbar-status">
           <Badge><span className="admin-badge-dot" /> ULT NETWORK</Badge>
@@ -606,16 +619,16 @@ function AdminConsole() {
           </span>
         </div>
       </header>
-      {!overview && (
+      {!overview && !isSupportAgent && (
         <div className="admin-access-notice" role="status">
           <ShieldCheck size={18} />
-          <span>Administrator access required. Restore and sign in with the administrator wallet.</span>
+          <span>{accessRole === null ? "Checking workspace access…" : "Administrator access required. Restore and sign in with the administrator wallet."}</span>
         </div>
       )}
       {message && <p className="admin-feedback" role="status">{message}</p>}
 
       <Tabs value={activeTab} onValueChange={changeAdminTab}>
-        <TabsList aria-label="Admin workspace sections" className="admin-tabs-list">
+        <TabsList aria-label={isSupportAgent ? "Support workspace sections" : "Admin workspace sections"} className="admin-tabs-list">
           {accessRole !== "SUPPORT" && <TabsTrigger value="overview"><LayoutDashboard size={16} />Overview</TabsTrigger>}
           <TabsTrigger value="support">
             <MessageSquareText size={16} />Support
@@ -766,7 +779,7 @@ function AdminConsole() {
               <div className="admin-support-layout">
                 <nav className="admin-support-threads" aria-label="Support conversations">
                   {supportThreads.length === 0
-                    ? <p>{overview ? "No support chats yet." : "Admin access required."}</p>
+                    ? <p>{hasSupportAccess ? "No support chats yet." : "Support access required."}</p>
                     : supportThreads.map((thread) => (
                       <button
                         type="button"
@@ -863,7 +876,7 @@ function AdminConsole() {
                         <b>Opening support chat</b>
                         <span>Loading the full conversation and connecting live updates.</span>
                       </>
-                    ) : overview && selectedSupportId ? (
+                    ) : hasSupportAccess && selectedSupportId ? (
                       <>
                         <MessageSquareText size={22} />
                         <b>Chat could not be opened</b>
@@ -882,8 +895,8 @@ function AdminConsole() {
                     ) : (
                       <>
                         <MessageSquareText size={22} />
-                        <b>{overview ? "Select a support chat" : "Admin access required"}</b>
-                        <span>{overview ? "Choose a wallet conversation to view its history and reply." : "Sign in with the administrator wallet to open the inbox."}</span>
+                        <b>{hasSupportAccess ? "Select a support chat" : "Support access required"}</b>
+                        <span>{hasSupportAccess ? "Choose a wallet conversation to view its history and reply." : "Sign in with an authorized support or administrator wallet to open the inbox."}</span>
                       </>
                     )}
                   </div>

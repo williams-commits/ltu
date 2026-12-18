@@ -450,6 +450,12 @@
   - [x] Regenerate Prisma Client and run the complete support/admin sign-in payloads through the live HTTP endpoints; verify JSON responses and session cookies, then remove test challenges/sessions.
   - Acceptance: after client generation, seeded SUPPORT and ADMIN sign-ins both return JSON plus a session cookie.
   - Final result: `npm run dev -- --help` verified the startup script generates Prisma Client first. After regeneration, the live server returned HTTP 200 JSON and a session cookie for both seeded roles using the full wallet payload. Test challenges and sessions were cleaned up. ESLint, TypeScript, all 42 tests, and `git diff --check` pass.
+- [x] Phase 71: SUPPORT inbox access
+  - [x] Remove admin-overview dependencies from SUPPORT inbox loading, conversation loading, and live updates.
+  - [x] Show support-appropriate workspace messaging while keeping admin-only tabs and APIs restricted.
+  - [x] Add regression coverage proving SUPPORT can load the inbox and reply/change conversation status.
+  - Acceptance: a SUPPORT wallet reaches the support workspace and can attend conversations, while treasury, access, and other admin-only functions remain unavailable.
+  - Final result: SUPPORT now lands directly on the Support workspace; inbox events and conversation loading no longer depend on admin overview access. Regression tests confirm SUPPORT can list, reply to, and change conversation status, while the admin overview remains forbidden. ESLint, TypeScript, all 23 focused authorization/support tests, and `git diff --check` pass.
 
 ## Baseline Decisions
 
@@ -475,7 +481,8 @@
 - Keep all six requested market categories, including Stocks, Hot & new, and Perps, aligned to the latest screenshot set.
 - Keep the Markets header free of continuous price tickers; use screenshot-style quote cards within each category.
 - Start `npm run worker` in a separate terminal when you want new simulated blocks to appear in the explorer.
-- Support is an internal admin-operated chat; no external support provider or email delivery is configured.
+- Support is an internal admin/support-operated chat; no external support provider or email delivery is configured.
+- If a seeded SUPPORT wallet is available, visually verify `/admin?tab=support` shows the inbox and reply/status controls without admin-only tabs.
 - If an authenticated wallet is available, visually verify Recovery phrase, Export encrypted keystore, and Change passcode open only their slide-up sheets; do not create a wallet solely for verification.
 - If an authenticated wallet is available, verify switching and confirmed deletion across multiple saved wallets; do not alter or delete an existing wallet solely for verification.
 - Choose a VPS/domain, create production-only secrets, and review the Prisma 7 migration needed to resolve current runtime dependency advisories before public launch.

@@ -306,4 +306,67 @@ describe("support chat APIs", () => {
       data: expect.objectContaining({ action: "SUPPORT_STATUS_CHANGE" }),
     }));
   });
+
+  it("allows SUPPORT staff to read the inbox, reply, and change conversation status", async () => {
+    mocks.getSessionWallet.mockResolvedValue("support-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "SUPPORT" });
+    mocks.conversationFindMany.mockResolvedValue([{
+      id: "conversation-1",
+      userWalletId: "user-wallet",
+      status: "OPEN",
+      updatedAt: new Date(),
+      user: { handle: "alice" },
+      messages: [],
+      _count: { messages: 0 },
+    }]);
+
+    const inbox = await adminInbox();
+    expect(inbox.status).toBe(200);
+    expect((await inbox.json()).conversations).toHaveLength(1);
+
+    mocks.conversationFindUnique.mockResolvedValue({
+      id: "conversation-1",
+      userWalletId: "user-wallet",
+      status: "OPEN",
+    });
+    mocks.conversationUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.messageCreate.mockResolvedValue({
+      id: "support-message-1",
+      conversationId: "conversation-1",
+      senderWalletId: "support-wallet",
+      senderRole: "ADMIN",
+      body: "How can we help?",
+      createdAt: new Date(),
+    });
+    mocks.transaction.mockImplementationOnce(async (callback) => callback({
+      supportConversation: { updateMany: mocks.conversationUpdateMany },
+      supportMessage: { create: mocks.messageCreate },
+    }));
+
+    const reply = await postMessage(
+      request("/api/support/conversations/conversation-1/messages", "POST", { body: "How can we help?" }),
+      context(),
+    );
+    expect(reply.status).toBe(201);
+    expect(mocks.messageCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ senderWalletId: "support-wallet", senderRole: "ADMIN" }),
+    }));
+
+    mocks.conversationFindUnique.mockResolvedValue({ id: "conversation-1" });
+    mocks.conversationUpdate.mockResolvedValue({ id: "conversation-1", status: "CLOSED" });
+    mocks.auditCreate.mockResolvedValue({});
+    mocks.transaction.mockImplementationOnce(async (callback) => callback({
+      supportConversation: { update: mocks.conversationUpdate },
+      auditLog: { create: mocks.auditCreate },
+    }));
+
+    const status = await updateSupportStatus(request("/api/admin/support", "PATCH", {
+      conversationId: "conversation-1",
+      status: "CLOSED",
+    }));
+    expect(status.status).toBe(200);
+    expect(mocks.auditCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ actorWalletId: "support-wallet", action: "SUPPORT_STATUS_CHANGE" }),
+    }));
+  });
 });
