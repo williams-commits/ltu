@@ -39,7 +39,6 @@ import {
   Timer,
   Wallet as WalletIcon,
   X,
-  Unlock,
 } from "lucide-react";
 import { Wallet as EthersWallet } from "ethers";
 import * as ecc from "tiny-secp256k1";
@@ -67,10 +66,13 @@ import {
   deleteLocalWallet,
   encryptKeystore,
   getActiveLocalWalletId,
+  getNextLocalWalletName,
   listLocalWallets,
   loadLocalKeystore,
+  renameLocalWallet,
   saveLocalKeystore,
   selectLocalWallet,
+  type EncryptedKeystore,
   type LocalWalletRecord,
 } from "@/lib/client/keystore";
 import { ASSET_DECIMALS, FEES, NETWORK } from "@/lib/constants";
@@ -458,6 +460,57 @@ function PasscodeEntryScreen({
   );
 }
 
+function RestoreImportScreen({
+  mnemonic,
+  message,
+  busy,
+  onMnemonicChange,
+  onContinue,
+  onBack,
+}: {
+  mnemonic: string;
+  message: string;
+  busy: boolean;
+  onMnemonicChange: (value: string) => void;
+  onContinue: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <div className="restore-import-entry">
+      <header className="passcode-topbar">
+        <button type="button" className="passcode-back" onClick={onBack}>
+          <ChevronLeft size={20} aria-hidden="true" />
+          <span>Ult</span>
+        </button>
+      </header>
+      <div className="restore-import-heading">
+        <h1>Import wallet</h1>
+        <p>Enter your 12, 18 or 24-word recovery phrase</p>
+      </div>
+      <Textarea
+        id="restore-phrase"
+        aria-label="Recovery phrase"
+        className="restore-import-phrase"
+        autoComplete="off"
+        spellCheck={false}
+        value={mnemonic}
+        onChange={(event) => onMnemonicChange(event.target.value)}
+        placeholder="bread fruit camel …"
+      />
+      <p className="restore-import-hint">Separate words with spaces. You can paste the full phrase.</p>
+      {message && <p className="restore-import-error" role="alert">{message}</p>}
+      <button
+        type="button"
+        className="restore-import-continue"
+        disabled={busy || !mnemonic.trim()}
+        onClick={onContinue}
+      >
+        {busy ? "Importing…" : "Continue"}
+      </button>
+    </div>
+  );
+}
+
 const ScreenHeader = PageHeader;
 
 export default function WalletApp() {
@@ -474,11 +527,15 @@ export default function WalletApp() {
   const [onboarding, setOnboarding] = useState<"none" | "create" | "passcode-create" | "restore" | "unlock">("none");
   const [onboardingStep, setOnboardingStep] = useState(1);
   const [passcodeStage, setPasscodeStage] = useState<"set" | "confirm">("set");
+  const [restoreStep, setRestoreStep] = useState<1 | 2 | 3>(1);
+  const [restoreReturnTo, setRestoreReturnTo] = useState<"none" | "unlock">("none");
   const [walletCreationMethod, setWalletCreationMethod] = useState<"mnemonic" | "passcode">("mnemonic");
   const [confirmPasscode, setConfirmPasscode] = useState("");
   const [localWalletRecords, setLocalWalletRecords] = useState<LocalWalletRecord[]>([]);
   const [selectedLocalWalletId, setSelectedLocalWalletId] = useState<string | null>(null);
   const [deleteWalletId, setDeleteWalletId] = useState<string | null>(null);
+  const [renameWalletId, setRenameWalletId] = useState<string | null>(null);
+  const [walletNameDraft, setWalletNameDraft] = useState("");
   const [walletMenuId, setWalletMenuId] = useState<string | null>(null);
   const [showMnemonic, setShowMnemonic] = useState(false);
   const [mnemonic, setMnemonic] = useState("");
@@ -896,6 +953,22 @@ export default function WalletApp() {
     setMessage(error instanceof Error ? error.message : "Something went wrong. Please try again.");
   }
 
+  async function refreshLocalWalletRecords() {
+    const [records, activeWalletId] = await Promise.all([listLocalWallets(), getActiveLocalWalletId()]);
+    setLocalWalletRecords(records);
+    setSelectedLocalWalletId(activeWalletId);
+  }
+
+  async function persistLocalWallet(walletId: string, keystore: EncryptedKeystore) {
+    const records = await listLocalWallets();
+    const existing = records.find((record) => record.id === walletId);
+    await saveLocalKeystore(keystore, {
+      walletId,
+      name: existing?.name ?? getNextLocalWalletName(records),
+    });
+    await refreshLocalWalletRecords();
+  }
+
   async function authenticate(keys: DerivedWallet) {
     const challengeResponse = await fetch("/api/auth/challenge", {
       method: "POST",
@@ -988,9 +1061,9 @@ export default function WalletApp() {
     if (!walletKeys) return;
     setBusy(true);
     try {
-      await saveLocalKeystore(
+      await persistLocalWallet(
+        walletKeys.walletId,
         await encryptKeystore(passcodeToSave, { mnemonic, derived: walletKeys }),
-        { walletId: walletKeys.walletId, name: `Ult wallet ${walletKeys.walletId.slice(0, 6)}` },
       );
       await authenticate(walletKeys);
     } catch (error) {
@@ -1000,21 +1073,34 @@ export default function WalletApp() {
     }
   }
 
+  function startRestoreWallet(returnTo: "none" | "unlock") {
+    setRestoreReturnTo(returnTo);
+    setRestoreStep(1);
+    setPasscodeStage("set");
+    setPasscode("");
+    setUnlockPasscode("");
+    setConfirmPasscode("");
+    setMnemonic("");
+    setMessage("");
+    setOnboarding("restore");
+  }
+
   async function restoreWallet() {
-    if (!validateMnemonic(mnemonic)) {
-      setMessage("Enter a valid 12 or 24 word recovery phrase.");
+    const normalizedMnemonic = mnemonic.trim().toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+    if (!validateMnemonic(normalizedMnemonic)) {
+      setMessage("Enter a valid 12, 18, or 24-word recovery phrase.");
       return;
     }
-    if (!/^\d{6}$/.test(passcode)) {
-      setMessage("Choose a 6-digit passcode.");
+    if (!/^\d{6}$/.test(passcode) || passcode !== confirmPasscode) {
+      setMessage("Confirm your 6-digit passcode before importing.");
       return;
     }
     setBusy(true);
     try {
-      const keys = await deriveWallet(mnemonic);
-      await saveLocalKeystore(
+      const keys = await deriveWallet(normalizedMnemonic);
+      await persistLocalWallet(
+        keys.walletId,
         await encryptKeystore(passcode, { mnemonic: keys.mnemonic, derived: keys }),
-        { walletId: keys.walletId, name: `Ult wallet ${keys.walletId.slice(0, 6)}` },
       );
       await authenticate(keys);
     } catch (error) {
@@ -1057,6 +1143,20 @@ export default function WalletApp() {
       await selectLocalWallet(record);
       setSelectedLocalWalletId(record.id);
       setUnlockPasscode("");
+    } catch (error) {
+      showError(error);
+    }
+  }
+
+  async function saveWalletName() {
+    if (!renameWalletId) return;
+    const name = walletNameDraft.trim();
+    if (!name) return;
+    try {
+      await renameLocalWallet(renameWalletId, name);
+      await refreshLocalWalletRecords();
+      setRenameWalletId(null);
+      setWalletNameDraft("");
     } catch (error) {
       showError(error);
     }
@@ -1157,13 +1257,12 @@ export default function WalletApp() {
     try {
       const plaintext = await decryptKeystore(currentPasscode, keystore);
       const content = plaintext as { derived?: DerivedWallet };
-      await saveLocalKeystore(
-        await encryptKeystore(newPasscode, plaintext),
-        content.derived?.walletId ? {
-          walletId: content.derived.walletId,
-          name: `Ult wallet ${content.derived.walletId.slice(0, 6)}`,
-        } : undefined,
-      );
+      const encryptedKeystore = await encryptKeystore(newPasscode, plaintext);
+      if (content.derived?.walletId) {
+        await persistLocalWallet(content.derived.walletId, encryptedKeystore);
+      } else {
+        await saveLocalKeystore(encryptedKeystore);
+      }
       setCurrentPasscode("");
       setNewPasscode("");
       setConfirmPasscode("");
@@ -1720,8 +1819,34 @@ export default function WalletApp() {
   }
 
   if (!authenticated) {
+    if (onboarding === "restore" && restoreStep === 3) {
+      return (
+        <main className="auth-page auth-page-passcode">
+          <section className="auth-panel auth-panel-passcode">
+            <RestoreImportScreen
+              mnemonic={mnemonic}
+              message={message}
+              busy={busy}
+              onMnemonicChange={(value) => {
+                setMnemonic(value);
+                setMessage("");
+              }}
+              onContinue={() => void restoreWallet()}
+              onBack={() => {
+                setMessage("");
+                setConfirmPasscode("");
+                setPasscodeStage("confirm");
+                setRestoreStep(2);
+              }}
+            />
+          </section>
+        </main>
+      );
+    }
+
     const creatingPasscode = onboarding === "passcode-create" || (onboarding === "create" && onboardingStep === 3);
-    if (onboarding === "unlock" || creatingPasscode) {
+    const restoringPasscode = onboarding === "restore" && restoreStep < 3;
+    if (onboarding === "unlock" || creatingPasscode || restoringPasscode) {
       const unlocking = onboarding === "unlock";
       const currentPasscode = unlocking
         ? unlockPasscode
@@ -1744,9 +1869,7 @@ export default function WalletApp() {
                   type="button"
                   className="passcode-restore-link"
                   onClick={() => {
-                    setMessage("");
-                    setUnlockPasscode("");
-                    setOnboarding("restore");
+                    startRestoreWallet("unlock");
                   }}
                 >
                   Restore with recovery phrase
@@ -1772,6 +1895,7 @@ export default function WalletApp() {
                   if (nextPasscode.length === 6) {
                     setConfirmPasscode("");
                     setPasscodeStage("confirm");
+                    if (onboarding === "restore") setRestoreStep(2);
                   }
                   return;
                 }
@@ -1780,7 +1904,11 @@ export default function WalletApp() {
                 if (nextPasscode.length === 6) {
                   if (nextPasscode === passcode) {
                     setMessage("");
-                    void finishCreate(nextPasscode, nextPasscode);
+                    if (onboarding === "restore") {
+                      setRestoreStep(3);
+                    } else {
+                      void finishCreate(nextPasscode, nextPasscode);
+                    }
                   } else {
                     setConfirmPasscode("");
                     setMessage("Passcodes don’t match. Try again.");
@@ -1807,6 +1935,7 @@ export default function WalletApp() {
                   setPasscode("");
                   setConfirmPasscode("");
                   setPasscodeStage("set");
+                  if (onboarding === "restore") setRestoreStep(1);
                 }
               }}
               onBack={() => {
@@ -1814,6 +1943,23 @@ export default function WalletApp() {
                 if (unlocking) {
                   setUnlockPasscode("");
                   setOnboarding("none");
+                } else if (onboarding === "restore") {
+                  setMessage("");
+                  if (restoreStep === 3) {
+                    setConfirmPasscode("");
+                    setPasscodeStage("confirm");
+                    setRestoreStep(2);
+                  } else if (restoreStep === 2) {
+                    setPasscode("");
+                    setConfirmPasscode("");
+                    setPasscodeStage("set");
+                    setRestoreStep(1);
+                  } else {
+                    setPasscode("");
+                    setConfirmPasscode("");
+                    setMnemonic("");
+                    setOnboarding(restoreReturnTo);
+                  }
                 } else if (onboarding === "passcode-create") {
                   setPasscode("");
                   setConfirmPasscode("");
@@ -1910,44 +2056,12 @@ export default function WalletApp() {
                 </>
               )}
             </div>
-          ) : onboarding === "restore" ? (
-            <div className="auth-form">
-              <span className="auth-icon"><ArrowDownLeft size={22} /></span>
-              <h1>Restore wallet</h1>
-              <p>Enter your 12 or 24-word recovery phrase to restore your wallet.</p>
-              <label className="field-label mb-2" htmlFor="restore-phrase">Recovery phrase</label>
-              <Textarea
-                id="restore-phrase"
-                className="wallet-input phrase-input"
-                autoComplete="off"
-                spellCheck={false}
-                value={mnemonic}
-                onChange={(event) => setMnemonic(event.target.value)}
-                placeholder="Enter your recovery phrase"
-              />
-              <label className="field-label mb-2" htmlFor="restore-passcode">New 6-digit passcode</label>
-              <Input
-                id="restore-passcode"
-                className="wallet-input"
-                inputMode="numeric"
-                maxLength={6}
-                type="password"
-                value={passcode}
-                onChange={(event) => setPasscode(event.target.value.replace(/\D/g, ""))}
-              />
-              <button className="primary-button" disabled={busy} onClick={() => void restoreWallet()}>
-                <Unlock size={18} aria-label="Restore wallet"/> {busy ? "Restoring…" : "Restore wallet"}
-              </button>
-              <button className="text-button centered" onClick={() => { setMessage(""); setOnboarding("none"); }}>
-                <ChevronLeft size={19}/> Back
-              </button>
-            </div>
           ) : (
             <div className="auth-form welcome-actions">
               <button className="primary-button" disabled={busy} onClick={() => void beginCreate()}>
                 <WalletIcon size={19} /> Create Web3 Wallet
               </button>
-              <button className="outline-button" onClick={() => { setMnemonic(""); setOnboarding("restore"); }}>
+              <button className="outline-button" onClick={() => startRestoreWallet("none")}>
                 <WalletIcon size={19} /> Import Web3 Wallet
               </button>
               <p className="terms-note">Your wallet · Your funds</p>
@@ -3516,12 +3630,16 @@ export default function WalletApp() {
           setSettingsSheet(null);
           setWalletMenuId(null);
           setDeleteWalletId(null);
+          setRenameWalletId(null);
+          setWalletNameDraft("");
         }}
         onClick={(event) => {
           if (event.target === event.currentTarget) {
             setSettingsSheet(null);
             setWalletMenuId(null);
             setDeleteWalletId(null);
+            setRenameWalletId(null);
+            setWalletNameDraft("");
           }
         }}
       >
@@ -3532,11 +3650,14 @@ export default function WalletApp() {
               settingsSheet === "export" ? "Export keystore" :
                 settingsSheet === "passcode" ? "Change passcode" : "Public handle"}
           </h2>
-          <button type="button" aria-label="Close settings" onClick={() => { setSettingsSheet(null); setWalletMenuId(null); setDeleteWalletId(null); }}><X size={21} /></button>
+          <button type="button" aria-label="Close settings" onClick={() => { setSettingsSheet(null); setWalletMenuId(null); setDeleteWalletId(null); setRenameWalletId(null); setWalletNameDraft(""); }}><X size={21} /></button>
         </div>
         {settingsSheet === "wallets" && (
           <div className="settings-sheet-content wallet-selection-sheet">
             <div className="wallet-selection-list">
+              {localWalletRecords.length === 0 && (
+                <p className="wallet-selection-empty">No saved wallets on this device.</p>
+              )}
               {localWalletRecords.map((record) => (
                 <div className={`wallet-selection-row${record.id === selectedLocalWalletId ? " is-selected" : ""}`} key={record.id}>
                   <button type="button" className="wallet-selection-main" onClick={() => void switchLocalWallet(record)}>
@@ -3548,19 +3669,60 @@ export default function WalletApp() {
                     className="wallet-selection-menu"
                     aria-label={`Wallet options for ${record.name}`}
                     aria-expanded={walletMenuId === record.id}
-                    onClick={() => { setDeleteWalletId(null); setWalletMenuId((current) => current === record.id ? null : record.id); }}
+                    onClick={() => {
+                      setDeleteWalletId(null);
+                      setRenameWalletId(null);
+                      setWalletNameDraft("");
+                      setWalletMenuId((current) => current === record.id ? null : record.id);
+                    }}
                   >
-                    <MoreHorizontal size={22} />
+                    <MoreHorizontal size={19} />
                   </button>
                   {record.id === selectedLocalWalletId && <span className="wallet-selection-check" aria-label="Selected wallet"><Check size={19} /></span>}
                   {walletMenuId === record.id && (
-                    <button type="button" className="wallet-selection-delete-action" onClick={() => { setWalletMenuId(null); setDeleteWalletId(record.id); }}>
-                      Delete wallet
-                    </button>
+                    <div className="wallet-selection-menu-actions">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWalletMenuId(null);
+                          setDeleteWalletId(null);
+                          setRenameWalletId(record.id);
+                          setWalletNameDraft(record.name);
+                        }}
+                      >
+                        Rename wallet
+                      </button>
+                      <button
+                        type="button"
+                        className="wallet-selection-menu-delete"
+                        onClick={() => {
+                          setWalletMenuId(null);
+                          setRenameWalletId(null);
+                          setDeleteWalletId(record.id);
+                        }}
+                      >
+                        Delete wallet
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}
             </div>
+            {renameWalletId && (
+              <div className="wallet-rename-editor" role="group" aria-label="Rename wallet">
+                <Input
+                  className="wallet-input"
+                  aria-label="Wallet name"
+                  maxLength={32}
+                  value={walletNameDraft}
+                  onChange={(event) => setWalletNameDraft(event.target.value)}
+                />
+                <div>
+                  <button type="button" className="outline-button" onClick={() => { setRenameWalletId(null); setWalletNameDraft(""); }}>Cancel</button>
+                  <button type="button" className="primary-button" disabled={!walletNameDraft.trim()} onClick={() => void saveWalletName()}>Save name</button>
+                </div>
+              </div>
+            )}
             {deleteWalletId && (
               <div className="wallet-delete-confirm" role="alertdialog" aria-label="Delete saved wallet">
                 <b>Delete this wallet from this browser?</b>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decryptKeystore, encryptKeystore } from "./keystore";
+import { decryptKeystore, encryptKeystore, getNextLocalWalletName } from "./keystore";
 
 describe("encrypted local keystore", () => {
   it("supports passcode verification and re-encryption without changing wallet secrets", async () => {
@@ -13,4 +13,13 @@ describe("encrypted local keystore", () => {
     expect(await decryptKeystore("654321", updated)).toEqual(secret);
     await expect(decryptKeystore("123456", updated)).rejects.toThrow();
   }, 15_000);
+
+  it("numbers new local wallets after the highest existing main-wallet number", () => {
+    expect(getNextLocalWalletName([])).toBe("ULT-Main-1");
+    expect(getNextLocalWalletName([
+      { name: "ULT-Main-1" },
+      { name: "Custom wallet" },
+      { name: "ULT-Main-3" },
+    ])).toBe("ULT-Main-4");
+  });
 });

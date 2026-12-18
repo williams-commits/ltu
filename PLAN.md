@@ -414,6 +414,21 @@
   - [x] Keep wallet selection and deletion in the authenticated wallet sheet opened by the brand logo; selecting a different wallet locks and switches to it before unlock.
   - Acceptance: wallet list is absent while locked, with switching still available from the authenticated brand/logo entry point.
   - Final result: locked UI now shows only passcode entry and recovery; wallet selection remains in the logged-in logo sheet. Lint, typecheck, all 39 tests, production build, and diff checks pass.
+- [x] Phase 66: Passcode-first wallet import workflow
+  - [x] Require a new passcode and confirmation through the shared keypad before asking for the recovery phrase.
+  - [x] Replace the old restore form with the screenshot-matched Import wallet phrase screen and bottom Continue action.
+  - [x] Normalize and validate the phrase, encrypt the imported wallet with the confirmed passcode, and preserve back navigation across steps.
+  - [x] Visually verify the three-step path, validation feedback, and navigation without persisting an imported wallet.
+  - [x] Run final lint, typecheck, test, production-build, and diff checks.
+  - Acceptance: restore/import follows the provided three-screen workflow; valid phrases restore only after passcode confirmation, while invalid phrases remain editable and report an error.
+  - Final result: visually verified set → confirm → phrase entry, invalid-phrase feedback, and navigation back to confirmation; no wallet was imported during verification. Lint, typecheck, all 39 tests, production build, and `git diff --check` pass.
+- [x] Phase 67: Wallet sheet names and single-wallet visibility
+  - [x] Refresh the saved-wallet list after create, import, and passcode changes so the slide-up includes the active wallet immediately.
+  - [x] Name newly created/imported wallets sequentially as ULT-Main-1, ULT-Main-2, and so on, preserving an existing wallet name on re-import.
+  - [x] Add per-wallet rename actions and persist updated names so the wallet sheet reflects edits.
+  - [x] Keep the wallet list visible for one saved wallet and show an explicit empty state if no saved wallets exist.
+  - Acceptance: the brand-logo wallet sheet always shows saved wallets, generated names are sequential, and a renamed wallet displays its saved name.
+  - Final result: ESLint, TypeScript, all 40 tests (including wallet-name sequencing), production build, and `git diff --check` pass. The shared browser was not unlocked or modified during verification.
 
 ## Baseline Decisions
 

@@ -14,6 +14,14 @@ export type LocalWalletRecord = {
   keystore: EncryptedKeystore;
 };
 
+export function getNextLocalWalletName(records: Pick<LocalWalletRecord, "name">[]): string {
+  const lastNumber = records.reduce((highest, record) => {
+    const match = /^ULT-Main-(\d+)$/i.exec(record.name);
+    return match ? Math.max(highest, Number(match[1])) : highest;
+  }, 0);
+  return `ULT-Main-${lastNumber + 1}`;
+}
+
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -157,6 +165,33 @@ export async function selectLocalWallet(record: LocalWalletRecord): Promise<void
     tx.onerror = () => reject(tx.error);
   });
   db.close();
+}
+
+export async function renameLocalWallet(walletId: string, name: string): Promise<void> {
+  const normalizedName = name.trim();
+  if (!normalizedName) throw new Error("Wallet name cannot be empty.");
+
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("walletRecords", "readwrite");
+      const store = tx.objectStore("walletRecords");
+      const request = store.get(walletId);
+      request.onsuccess = () => {
+        const record = request.result as LocalWalletRecord | undefined;
+        if (!record) {
+          tx.abort();
+          return;
+        }
+        store.put({ ...record, name: normalizedName }, walletId);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error("Could not rename the saved wallet."));
+    });
+  } finally {
+    db.close();
+  }
 }
 
 export async function deleteLocalWallet(walletId: string): Promise<void> {
