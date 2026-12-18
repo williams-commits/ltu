@@ -2434,18 +2434,6 @@ export default function WalletApp() {
               <div className="activity-list">{transactions.slice(0, 3).map(renderTransaction)}</div>
             </section>
           )}
-
-          <section className="content-section earn-preview">
-            <div className="section-heading">
-              <h2>Earn</h2>
-              <button className="section-chevron" aria-label="View all earn available" onClick={() => setView("earn")}><ChevronRight size={24} /></button>
-            </div>
-            <button className="earn-card" onClick={() => setView("earn")}>
-              <span className="earn-card-icon">₿</span>
-              <span><b>Earn preview</b><small>Earn pools are not configured</small></span>
-              <b className="earn-apy">Unavailable</b>
-            </button>
-          </section>
         </main>
       )}
 
