@@ -8,8 +8,23 @@ This application currently records transfers on its internal ledger. It does not
 
 - Create an Ubuntu LTS VPS. For an initial small deployment, 2 vCPU and 4 GB RAM is a practical starting point; monitor memory and disk and resize as needed.
 - Register a domain and point its `A`/`AAAA` records to the VPS. Ensure the provider does not leave an incorrect `AAAA` record.
-- Allow inbound TCP ports 22, 80, and 443 in the cloud firewall. Restrict SSH to trusted IPs when possible; use SSH keys and disable password SSH login.
+- Allow inbound TCP ports 22, 80, and 443, plus UDP port 443 in the cloud firewall. UDP 443 enables HTTP/3; HTTPS over TCP 443 remains available without it. Restrict SSH to trusted IPs when possible; use SSH keys and disable password SSH login.
 - Install Docker Engine and the Docker Compose plugin from Docker's official Ubuntu installation instructions. Do not expose the Docker socket or PostgreSQL to the public internet.
+
+On Ubuntu, configure UFW as a host-level firewall as well. Run this from an SSH session, allow your actual SSH port before enabling the firewall, and review existing rules first. If SSH uses a non-standard port, replace `22` below:
+
+```sh
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow 22/tcp comment 'SSH'
+sudo ufw allow 80/tcp comment 'HTTP for Caddy'
+sudo ufw allow 443/tcp comment 'HTTPS for Caddy'
+sudo ufw allow 443/udp comment 'HTTP/3 for Caddy'
+sudo ufw enable
+sudo ufw status verbose
+```
+
+The cloud firewall and UFW are separate layers; allow the same public ports in both. Do not add a public rule for PostgreSQL (5432) or the app (3000).
 
 ## 2. Configure secrets
 
@@ -24,7 +39,7 @@ Edit `.env.production`:
 
 - Set `DOMAIN` and `NEXT_PUBLIC_APP_URL` to the real domain.
 - Generate a unique secret for `JWT_SECRET`, for example `openssl rand -hex 32`.
-- Generate `WALLET_BACKUP_ENCRYPTION_KEY` with `openssl rand -hex 32`. Keep it server-only and back it up in a secret manager separate from the database; losing it permanently makes existing server recovery backups unreadable.
+- Generate `WALLET_BACKUP_ENCRYPTION_KEY` with `openssl rand -hex 32`. Keep it server-only and back it up in a secret manager separate from the database; losing it permanently makes existing server recovery backups unreadable. The production Compose app service passes this value into the application; if you add it after the app has started, recreate the app container for the setting to take effect.
 - Replace the database password and update both `POSTGRES_PASSWORD` and the password in `DATABASE_URL`. URL-encode special characters in the URL password, or use a password consisting of URL-safe characters.
 - Set a unique `TREASURY_PASSPHRASE`.
 - Generate separate, secure BIP39 phrases for `ADMIN_MNEMONIC` and `SUPPORT_MNEMONIC`. Store them in an appropriate offline password manager or secret store. Never use example/demo phrases, share them in chat, or commit `.env.production`.
@@ -38,6 +53,7 @@ The provided environment template is deliberately not a source of production sec
 From the repository directory on the VPS:
 
 ```sh
+set -e
 docker compose --env-file .env.production -f docker-compose.production.yml build
 docker compose --env-file .env.production -f docker-compose.production.yml up -d db
 docker compose --env-file .env.production -f docker-compose.production.yml run --rm migrate
@@ -45,7 +61,9 @@ docker compose --env-file .env.production -f docker-compose.production.yml run -
 docker compose --env-file .env.production -f docker-compose.production.yml up -d app worker caddy
 ```
 
-Seed only once for a new production database, after setting both mnemonics. The seed command is idempotent for the platform wallets and initial ledger setup, but run it deliberately and inspect its output. It does not print generated phrases when explicit mnemonics are set.
+Run the block in one Bash session so `set -e` stops deployment if any command fails. Seed only once for a new production database, after setting both mnemonics. The seed command is idempotent for the platform wallets and initial ledger setup, but run it deliberately and inspect its output. It does not print generated phrases when explicit mnemonics are set.
+
+If seeding reports `Invalid mnemonic`, check that `ADMIN_MNEMONIC` and `SUPPORT_MNEMONIC` in `.env.production` are valid BIP39 phrases (word list and checksum). Keep them secret; do not paste them into chat or logs. Fix the invalid value and rerun the seed command before starting the app and worker.
 
 Check service health and logs:
 

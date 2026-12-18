@@ -38,6 +38,7 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.production}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.production}
+      WALLET_BACKUP_ENCRYPTION_KEY: ${WALLET_BACKUP_ENCRYPTION_KEY:?Set WALLET_BACKUP_ENCRYPTION_KEY in .env.production}
       TREASURY_PASSPHRASE: ${TREASURY_PASSPHRASE:?Set TREASURY_PASSPHRASE in .env.production}
       ADMIN_MNEMONIC: ${ADMIN_MNEMONIC:?Set ADMIN_MNEMONIC in .env.production}
       SUPPORT_MNEMONIC: ${SUPPORT_MNEMONIC:?Set SUPPORT_MNEMONIC in .env.production}
