@@ -713,7 +713,14 @@ export default function WalletApp() {
   const [busy, setBusy] = useState(false);
 
   const activeAddress = useMemo(
-    () => wallets.find((wallet) => wallet.chain === SEND_NETWORKS[selectedAsset].chain)?.address ?? "",
+    () => {
+      const chain = SEND_NETWORKS[selectedAsset].chain;
+      const directAddress = wallets.find((wallet) => wallet.chain === chain)?.address;
+      if (directAddress) return directAddress;
+      if (chain === "ETH") return wallets.find((wallet) => wallet.chain === "CRO")?.address ?? "";
+      if (chain === "CRO") return wallets.find((wallet) => wallet.chain === "ETH")?.address ?? "";
+      return "";
+    },
     [selectedAsset, wallets],
   );
   const isRecipientAddressValid = validateAddress(SEND_NETWORKS[selectedAsset].chain, recipient.trim());

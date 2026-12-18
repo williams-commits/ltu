@@ -486,6 +486,12 @@
   - [x] Use the backend quote amount for user-signed transfers and add conversion regression tests.
   - Acceptance: `1` maps to 1 ETH, 1 USDC, or 1 SOL; `0.5` maps to 0.5 SOL; fractional values never require entry of base-unit integers.
   - Final result: admin send and airdrop now accept human-readable amounts, and server routes convert with exact bigint precision. User transfer payloads use the base-unit amount returned by the backend quote and are validated against the submitted human amount. Conversion tests cover ETH, USDC, SOL, BTC, CRO, fractional amounts, precision limits, and invalid values. ESLint, TypeScript, all 53 tests, and `git diff --check` pass.
+- [x] Phase 77: Resolve receive address across shared EVM rows
+  - [x] Fall back between ETH and CRO address rows when the selected network's row is missing.
+  - [x] Keep QR, copy, and share actions on the same resolved address.
+  - [x] Validate the change with typecheck, lint, and the test suite.
+  - Acceptance: an account with the shared EVM address stored as CRO still shows that address when receiving ETH/USDC.
+  - Final result: receive address resolution now uses the sibling ETH/CRO wallet row when needed, covering the address text, QR code, copy, and share paths. ESLint, TypeScript, all 53 tests, and `git diff --check` pass.
 
 ## Baseline Decisions
 
