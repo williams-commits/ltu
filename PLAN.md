@@ -468,6 +468,12 @@
   - [x] Verify responsive width behavior and run lint, typecheck, and tests.
   - Acceptance: at phone width, carousel side previews begin about 8–10px from the frame edges and welcome action buttons about 20–24px from the edges.
   - Final result: at 384px frame width, carousel gutter is 9px and button gutter is 22px; at 320px, they are 8px and 18px. Changes are welcome-only, preserving other carousel sizes. ESLint, TypeScript, all 44 tests, and `git diff --check` pass.
+- [x] Phase 74: Screenshot-matched FX pair emblems
+  - [x] Replace overlapping country flags with a single circular emblem split diagonally between base and quote currencies.
+  - [x] Apply the emblem consistently to trending cards, large card watermarks, and the full FX list.
+  - [x] Update the design reference and visually verify the authenticated FX screen.
+  - Acceptance: pair symbols and rate rows remain unchanged while their flags use the supplied circular split-flag style.
+  - Final result: base/quote emoji flags are diagonally clipped inside a white-rimmed circular mark, including the featured-card watermarks. Existing pair labels, rate values, and change indicators are unchanged. Screenshot checked in the local browser; ESLint, TypeScript, all 44 tests, and `git diff --check` pass.
 
 ## Baseline Decisions
 

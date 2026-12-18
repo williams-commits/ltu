@@ -2631,15 +2631,15 @@ export default function WalletApp() {
             <ShieldCheck size={13} />
             {marketCategory === "fx"
               ? currencyPairSource === "frankfurter"
-                ? `Frankfurter daily reference rates${currencyRateDate ? ` · ${currencyRateDate}` : ""}; not executable quotes.`
-                : "Ult market data"
+                ? `Frankfurter daily reference rates${currencyRateDate ? ` · ${currencyRateDate}` : ""}; rates are indicative and may differ from live market rates`
+                : "Ult market data. Rates are indicative and may differ from live market rates"
               : marketCategory === "stocks" || marketCategory === "commodities"
-                ? "Ult market data"
+                ? "Ult market data. Rates are indicative and may differ from live market rates"
               : marketCategory === "perps"
-                ? "Ult market."
+                ? "Ult market. Perpetual futures available for trading in this wallet."
                 : marketCategory === "crypto"
-                  ? "Ult market data"
-                  : "Ult makrket data"}
+                  ? "Ult market data. Rates are indicative and may differ from live market rates"
+                  : "Ult makrket data. Rates are indicative and may differ from live market rates"}
           </p>
         </main>
       )}

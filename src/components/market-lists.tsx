@@ -193,8 +193,12 @@ function CurrencyPairFlags({
 }) {
   return (
     <span className={`currency-pair-mark${size === "large" ? " currency-pair-mark-large" : ""}`} aria-hidden="true">
-      <span className="currency-flag">{CURRENCY_FLAGS[base] ?? base}</span>
-      <span className="currency-flag">{CURRENCY_FLAGS[quote] ?? quote}</span>
+      <span className="currency-flag currency-flag-base">
+        <span>{CURRENCY_FLAGS[base] ?? base}</span>
+      </span>
+      <span className="currency-flag currency-flag-quote">
+        <span>{CURRENCY_FLAGS[quote] ?? quote}</span>
+      </span>
     </span>
   );
 }
