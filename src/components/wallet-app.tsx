@@ -291,66 +291,31 @@ function AssetMark({ asset, size = "md" }: { asset: Asset; size?: "sm" | "md" | 
 
 const AUTH_CAROUSEL_SLIDES = [
   {
-    id: "crypto",
-    category: "DIGITAL ASSETS",
-    title: "A clearer view of crypto",
-    description: "Follow the assets you care about.",
-    symbols: ["BTC", "ETH"],
+    id: "bitcoin",
+    image: "/row/auth-card-bitcoin-hd.webp",
+    alt: "Bitcoin and digital assets",
+  },
+  {
+    id: "world",
+    image: "/row/auth-card-world-hd.webp",
+    alt: "Markets and world events",
+  },
+  {
+    id: "gold",
+    image: "/row/auth-card-gold-hd.webp",
+    alt: "Gold and alternative assets",
   },
   {
     id: "markets",
-    category: "MARKET WATCH",
-    title: "See markets in one place",
-    description: "Explore prices across categories.",
-    symbols: ["NVDA", "SOL"],
+    image: "/row/auth-card-markets-hd.webp",
+    alt: "Live market charts",
   },
   {
-    id: "commodities",
-    category: "ALTERNATIVE ASSETS",
-    title: "Look beyond crypto",
-    description: "Keep an eye on metals and more.",
-    symbols: ["GOLD", "BTC"],
-  },
-  {
-    id: "wallet",
-    category: "YOUR WALLET",
-    title: "Your keys. Your wallet.",
-    description: "Create or restore on this device.",
-    symbols: ["ETH", "USDC"],
-  },
-  {
-    id: "network",
-    category: "ULT NETWORK",
-    title: "A home for your assets",
-    description: "A focused view of your wallet.",
-    symbols: ["CRO", "SOL"],
+    id: "sports",
+    image: "/row/auth-card-sports-hd.webp",
+    alt: "Sports and predictions",
   },
 ] as const;
-
-function AuthArtwork({ slide, index }: {
-  slide: (typeof AUTH_CAROUSEL_SLIDES)[number];
-  index: number;
-}) {
-  return (
-    <div className={`auth-artwork auth-artwork-${slide.id}`}>
-      <div className="auth-art-grid" aria-hidden="true" />
-      <div className="auth-art-globe" aria-hidden="true">
-        <span />
-      </div>
-      <svg className="auth-art-chart" viewBox="0 0 280 160" fill="none" aria-hidden="true">
-        <path d="M5 132C36 127 39 91 71 99S113 123 136 89s38-57 64-35 42 17 75-36" />
-      </svg>
-      <span className="auth-art-token auth-art-token-left"><AssetLogo symbol={slide.symbols[0]} size="md" /></span>
-      <span className="auth-art-token auth-art-token-right"><AssetLogo symbol={slide.symbols[1]} size="md" /></span>
-      <div className="auth-art-copy">
-        <span className="auth-art-category">{slide.category}</span>
-        <b>{slide.title}</b>
-        <small>{slide.description}</small>
-      </div>
-      <span className="auth-art-index">{String(index + 1).padStart(2, "0")} / {String(AUTH_CAROUSEL_SLIDES.length).padStart(2, "0")}</span>
-    </div>
-  );
-}
 
 function AuthCarousel() {
   const [activeIndex, setActiveIndex] = useState(2);
@@ -387,10 +352,17 @@ function AuthCarousel() {
         return (
           <div
             className={`auth-scene-card auth-scene-card-${position}`}
-            aria-hidden={position === "hidden"}
+            aria-hidden={position !== "active"}
             key={slide.id}
           >
-            <AuthArtwork slide={slide} index={index} />
+            <Image
+              className="auth-scene-image"
+              src={slide.image}
+              alt={position === "active" ? slide.alt : ""}
+              fill
+              sizes="(max-width: 430px) 69vw, 280px"
+              loading="eager"
+            />
           </div>
         );
       })}
@@ -1981,13 +1953,29 @@ export default function WalletApp() {
 
     return (
       <main className="auth-page">
-        <section className={`auth-panel ${onboarding === "none" ? "auth-panel-welcome" : ""}`}>
+        <section className={`auth-panel ${onboarding === "none" ? "auth-panel-welcome" : ""} ${onboarding === "none" && localWalletRecords.length > 0 ? "auth-panel-welcome-has-wallet" : ""}`}>
+          {onboarding === "none" && localWalletRecords.length > 0 && (
+            <header className="auth-welcome-topbar">
+              <button
+                type="button"
+                className="passcode-back auth-welcome-return"
+                onClick={() => {
+                  setUnlockPasscode("");
+                  setMessage("");
+                  setOnboarding("unlock");
+                }}
+              >
+                <ChevronLeft size={20} aria-hidden="true" />
+                <span>Ult</span>
+              </button>
+            </header>
+          )}
           {onboarding === "none" && <AuthCarousel />}
           <div className="brand-lockup">
             <UltBrand />
             <p>Trade what&apos;s hot.</p>
           </div>
-          {onboarding !== "none" && <div className="auth-environment-note">ULT NETWORK · WALLET</div>}
+          {onboarding !== "none" && <div className="auth-environment-note">Ult NETWORK · WALLET</div>}
           {onboarding === "create" ? (
             <div className="auth-form">
               <div className="progress-caption"><span>STEP {onboardingStep} OF 3</span><span>{onboardingStep === 1 ? "BACKUP" : onboardingStep === 2 ? "VERIFY" : "SECURE"}</span></div>
@@ -2068,7 +2056,7 @@ export default function WalletApp() {
             </div>
           )}
           {message && <div className="inline-message error-message">{message}</div>}
-          <p className="auth-footnote">ULT Network</p>
+          <p className="auth-footnote">Ult Network</p>
         </section>
       </main>
     );
@@ -2509,14 +2497,14 @@ export default function WalletApp() {
             {marketCategory === "fx"
               ? currencyPairSource === "frankfurter"
                 ? `Frankfurter daily reference rates${currencyRateDate ? ` · ${currencyRateDate}` : ""}; not executable quotes.`
-                : "ULT market data"
+                : "Ult market data"
               : marketCategory === "stocks" || marketCategory === "commodities"
-                ? "ULT market data"
+                ? "Ult market data"
               : marketCategory === "perps"
-                ? "ULT market."
+                ? "Ult market."
                 : marketCategory === "crypto"
-                  ? "ULT market data"
-                  : "ULT makrket data"}
+                  ? "Ult market data"
+                  : "Ult makrket data"}
           </p>
         </main>
       )}
@@ -2687,7 +2675,7 @@ export default function WalletApp() {
             <div className="settings-row settings-static"><span><b>External deposits</b><small>Not supported</small></span><CircleHelp size={18} /></div>
           </SettingsGroup>
           <SettingsGroup title="Support">
-            <a className="settings-row" href="/terminal"><span><b>ULT Explorer</b><small>Network activity</small></span><ChevronRight size={20} /></a>
+            <a className="settings-row" href="/terminal"><span><b>Ult Explorer</b><small>Network activity</small></span><ChevronRight size={20} /></a>
             {role === "ADMIN" && <a className="settings-row" href="/admin"><span><b>Admin console</b><small>Restricted admin tools</small></span><ChevronRight size={20} /></a>}
             {(role === "ADMIN" || role === "SUPPORT") && <a className="settings-row" href="/admin?tab=support"><span><b>Support workspace</b><small>{role === "SUPPORT" ? "Support-only access" : "Support inbox"}</small></span><ChevronRight size={20} /></a>}
           </SettingsGroup>
@@ -2840,7 +2828,7 @@ export default function WalletApp() {
             <ReviewLine label="Fee" value={`${formatBase(FEES[selectedAsset], selectedAsset)} ${selectedAsset}`} />
             <ReviewLine label="Total" value={`${formatBase((BigInt(amountToBase(amount, selectedAsset)) + BigInt(FEES[selectedAsset])).toString(), selectedAsset)} ${selectedAsset}`} strong />
           </div>
-          <div className="ledger-disclosure-card"><ShieldCheck size={17} /><span>ULT Network transfer. This transaction is recorded in the ULT ledger and is sent on-chain.</span></div>
+          <div className="ledger-disclosure-card"><ShieldCheck size={17} /><span>Ult Network transfer. This transaction is recorded in the Ult ledger and is sent on-chain.</span></div>
           <div className="send-review-actions">
             <label className="field-label" htmlFor="send-confirm-passcode">Confirm with your 6-digit passcode</label>
             <Input id="send-confirm-passcode" className="wallet-input passcode-field" type="password" inputMode="numeric" maxLength={6} value={sendPasscode} onChange={(event) => setSendPasscode(event.target.value.replace(/\D/g, ""))} />
@@ -2908,7 +2896,7 @@ export default function WalletApp() {
           </section>
           <div className="earn-feature-card">
             <div className="earn-feature-copy">
-              <span>ULT EARN · PREVIEW</span>
+              <span>Ult EARN · PREVIEW</span>
               <b>Earn is in preview</b>
               <p>Deposits, APY rates, and rewards are unavailable.</p>
             </div>
@@ -3546,7 +3534,7 @@ export default function WalletApp() {
               <AssetMark asset={earnDepositAsset} />
               <span>
                 <b>Balance {earnDepositAsset}</b>
-                <small>Ult internal ledger</small>
+                <small>Ult ledger</small>
               </span>
               <strong>{earnDepositBalanceDisplay} {earnDepositAsset}</strong>
               <button

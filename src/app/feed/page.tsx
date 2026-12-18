@@ -8,7 +8,7 @@ export default async function FeedPage() {
     <main style={{ minHeight:"100vh", padding:"32px clamp(20px,6vw,80px)" }}>
       <Link href="/" style={{ color:"#86A9FF" }}>← Wallet</Link><h1>Ledger Feed</h1>
       <div style={{ display:"grid", gap:10 }}>{data.feed.map((tx: { simHash:string; fromHandle:string|null; toHandle:string|null; asset:string; amountBase:string; type:string }) => <a className="card" href={`/terminal/tx/${tx.simHash}`} key={tx.simHash} style={{ color:"white", textDecoration:"none", padding:16 }}><strong>{tx.fromHandle ?? "short address"}</strong> → <strong>{tx.toHandle ?? "short address"}</strong><div style={{ color:"#AEB5C2", marginTop:6 }}>{tx.asset} · {tx.amountBase} base units · {tx.type}</div></a>)}</div>
-      <div className="ledger-disclosure-badge">ULT NETWORK</div>
+      <div className="ledger-disclosure-badge">Ult NETWORK</div>
     </main>
   );
 }

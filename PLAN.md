@@ -429,6 +429,13 @@
   - [x] Keep the wallet list visible for one saved wallet and show an explicit empty state if no saved wallets exist.
   - Acceptance: the brand-logo wallet sheet always shows saved wallets, generated names are sequential, and a renamed wallet displays its saved name.
   - Final result: ESLint, TypeScript, all 40 tests (including wallet-name sequencing), production build, and `git diff --check` pass. The shared browser was not unlocked or modified during verification.
+- [x] Phase 68: Landing carousel assets and return-to-wallet action
+  - [x] Replace generated carousel artwork with the five provided `/public/row/` images while retaining the existing slide transitions and accessible labels.
+  - [x] Show a brand-colored `< ULT` action on the welcome landing screen when saved wallets exist; return through passcode unlock.
+  - [x] Visually verify the image carousel and return action using an isolated preview wallet record, then clear the preview data.
+  - [x] Run final lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: the welcome carousel displays the supplied images, and saved-wallet onboarding provides a cyan return action without bypassing wallet unlock.
+  - Final result: verified the carousel advances to the supplied images and the `< Ult` action returns to passcode unlock using an isolated preview record; the preview database was cleared. ESLint, TypeScript, all 40 tests, production build, and `git diff --check` pass.
 
 ## Baseline Decisions
 

@@ -139,7 +139,7 @@ export default function TerminalPage() {
   return (
     <main className="wallet-main subpage-main explorer-page">
       <PageHeader
-        title="ULT Explorer"
+        title="Ult Explorer"
         onBack="/"
         right={<Button variant="ghost" size="icon" aria-label="Refresh explorer" onClick={() => void refresh()}><RefreshCw size={17} /></Button>}
         className="explorer-screen-header"
@@ -148,7 +148,7 @@ export default function TerminalPage() {
       <section className="explorer-intro">
         <div>
           <span className="section-eyebrow"><Blocks size={16} /> ULT NETWORK</span>
-          <h2>ULT Explorer</h2>
+          <h2>Ult Explorer</h2>
           <p>Browse network blocks and wallet activity.</p>
         </div>
         <Badge className="explorer-live-badge" variant="muted"><span className="network-dot" /> Live · 5 sec</Badge>
@@ -262,7 +262,7 @@ export default function TerminalPage() {
           )}
         </Card>
       </div>
-      <p className="explorer-disclaimer">ULT NETWORK · This blockchain is an ULT Explorer Blockchain, and on-chain transaction hash.</p>
+      <p className="explorer-disclaimer">Ult NETWORK · This blockchain is an Ult Explorer Blockchain, and on-chain transaction hash.</p>
     </main>
   );
 }

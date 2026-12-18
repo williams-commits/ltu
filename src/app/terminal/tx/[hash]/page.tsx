@@ -39,7 +39,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       <main className="wallet-main subpage-main explorer-page">
         <PageHeader title="Transaction details" onBack="/terminal" />
         <Button asChild variant="ghost"><Link href="/terminal"><ArrowLeft size={16} />Back to explorer</Link></Button>
-        <Card className="explorer-not-found"><CardHeader><CardTitle>Transaction not found</CardTitle><CardDescription>The hash is not present on ULT Network.</CardDescription></CardHeader></Card>
+        <Card className="explorer-not-found"><CardHeader><CardTitle>Transaction not found</CardTitle><CardDescription>The hash is not present on Ult Network.</CardDescription></CardHeader></Card>
       </main>
     );
   }
@@ -67,7 +67,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       </section>
 
       <Card className="explorer-detail-card">
-        <CardHeader><CardTitle>Transaction overview</CardTitle><CardDescription>Recorded on ULT Network.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Transaction overview</CardTitle><CardDescription>Recorded on Ult Network.</CardDescription></CardHeader>
         <CardContent className="explorer-detail-rows">
           <div><span>Transaction hash</span><code>{transaction.simHash}</code></div>
           <div><span>From</span><code>{labelAddress(transaction.from)}</code></div>
@@ -107,7 +107,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       </Card>
 
       <Button asChild variant="secondary"><Link href="/terminal"><ArrowLeft size={16} />Return to explorer</Link></Button>
-      <p className="explorer-disclaimer">ULT NETWORK · This blockchain is an ULT Explorer Blockchain, and on-chain transaction hash.</p>
+      <p className="explorer-disclaimer">Ult NETWORK · This blockchain is an Ult Explorer Blockchain, and on-chain transaction hash.</p>
     </main>
   );
 }
