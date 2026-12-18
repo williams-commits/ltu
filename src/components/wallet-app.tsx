@@ -491,9 +491,64 @@ function AuthCarousel() {
   );
 }
 
+type WalletWorkflowProgressData = {
+  label: string;
+  step: number;
+  total: number;
+};
+
+function WalletWorkflowHeader({
+  onBack,
+  actionLabel,
+  onAction,
+  actionDisabled,
+}: {
+  onBack: () => void;
+  actionLabel?: string;
+  onAction?: () => void;
+  actionDisabled?: boolean;
+}) {
+  return (
+    <header className="passcode-topbar">
+      <button type="button" className="passcode-back" onClick={onBack}>
+        <ChevronLeft size={20} aria-hidden="true" />
+        <span>Ult</span>
+      </button>
+      {actionLabel && onAction ? (
+        <button type="button" className="passcode-reset" onClick={onAction} disabled={actionDisabled}>
+          {actionLabel}
+        </button>
+      ) : <span aria-hidden="true" />}
+    </header>
+  );
+}
+
+function WalletWorkflowProgress({ label, step, total }: WalletWorkflowProgressData) {
+  const percent = Math.round((step / total) * 100);
+  return (
+    <div className="wallet-workflow-progress">
+      <div className="progress-caption">
+        <span>{label}</span>
+        <span>STEP {step} OF {total}</span>
+      </div>
+      <div
+        className="progress-track"
+        role="progressbar"
+        aria-label={`${label} progress`}
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={step}
+      >
+        <div style={{ width: `${percent}%` }} />
+      </div>
+    </div>
+  );
+}
+
 function PasscodeEntryScreen({
   title,
   subtitle,
+  progress,
   value,
   confirming,
   status,
@@ -506,6 +561,7 @@ function PasscodeEntryScreen({
 }: {
   title: string;
   subtitle: string;
+  progress?: WalletWorkflowProgressData;
   value: string;
   confirming: boolean;
   status: string;
@@ -517,14 +573,9 @@ function PasscodeEntryScreen({
   onBack: () => void;
 }) {
   return (
-    <div className="passcode-entry">
-      <header className="passcode-topbar">
-        <button type="button" className="passcode-back" onClick={onBack}>
-          <ChevronLeft size={20} aria-hidden="true" />
-          <span>Ult</span>
-        </button>
-        <button type="button" className="passcode-reset" onClick={onReset} disabled={busy}>Reset</button>
-      </header>
+    <div className={`passcode-entry${progress ? " has-workflow-progress" : ""}`}>
+      <WalletWorkflowHeader onBack={onBack} actionLabel="Reset" onAction={onReset} actionDisabled={busy} />
+      {progress && <WalletWorkflowProgress {...progress} />}
       <div className="passcode-heading">
         <h1>{title}</h1>
         <p>{subtitle}</p>
@@ -568,37 +619,151 @@ function RestoreImportScreen({
   onContinue: () => void;
   onBack: () => void;
 }) {
+  const normalizedPhrase = mnemonic.trim().toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+  const wordCount = normalizedPhrase ? normalizedPhrase.split(" ").length : 0;
+  const phraseValid = validateMnemonic(normalizedPhrase);
+
   return (
-    <div className="restore-import-entry">
-      <header className="passcode-topbar">
-        <button type="button" className="passcode-back" onClick={onBack}>
-          <ChevronLeft size={20} aria-hidden="true" />
-          <span>Ult</span>
-        </button>
-      </header>
-      <div className="restore-import-heading">
-        <h1>Import wallet</h1>
-        <p>Enter your 12, 18 or 24-word recovery phrase</p>
+    <div className="passcode-entry wallet-phrase-entry">
+      <WalletWorkflowHeader onBack={onBack} />
+      <WalletWorkflowProgress label="IMPORT WALLET" step={2} total={2} />
+      <div className="passcode-heading">
+        <h1>Import existing wallet</h1>
+        <p>Enter your recovery phrase in the exact order.</p>
       </div>
-      <Textarea
-        id="restore-phrase"
-        aria-label="Recovery phrase"
-        className="restore-import-phrase"
-        autoComplete="off"
-        spellCheck={false}
-        value={mnemonic}
-        onChange={(event) => onMnemonicChange(event.target.value)}
-        placeholder="bread fruit camel …"
-      />
-      <p className="restore-import-hint">Separate words with spaces. You can paste the full phrase.</p>
-      {message && <p className="restore-import-error" role="alert">{message}</p>}
+      <div className="wallet-phrase-field">
+        <div className="wallet-phrase-field-label">
+          <span>RECOVERY PHRASE</span>
+          <span aria-live="polite">{wordCount} {wordCount === 1 ? "word" : "words"}</span>
+        </div>
+        <Textarea
+          id="restore-phrase"
+          aria-label="Recovery phrase"
+          className="wallet-recovery-textarea"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={mnemonic}
+          onChange={(event) => onMnemonicChange(event.target.value)}
+          placeholder="Paste your 12, 18, or 24 words"
+        />
+        <p className={`wallet-phrase-validation${phraseValid ? " is-valid" : ""}`} aria-live="polite">
+          {!wordCount
+            ? "Paste your 12, 18, or 24 words"
+            : phraseValid
+              ? "Valid recovery phrase"
+              : "Check the word count, spelling, and order"}
+        </p>
+      </div>
+      <p className="wallet-workflow-security-note">
+        <ShieldCheck size={16} aria-hidden="true" />
+        <span>Importing encrypts your wallet with your new passcode.</span>
+      </p>
+      {message && <p className="wallet-workflow-error" role="alert">{message}</p>}
       <button
         type="button"
-        className="restore-import-continue"
+        className="primary-button wallet-workflow-continue"
         disabled={busy || !mnemonic.trim()}
         onClick={onContinue}
       >
-        {busy ? "Importing…" : "Continue"}
+        {busy ? "Importing wallet…" : "Import wallet"}
+      </button>
+    </div>
+  );
+}
+
+function CreateMnemonicScreen({
+  step,
+  mnemonic,
+  showPhrase,
+  prompts,
+  answers,
+  message,
+  status,
+  onTogglePhrase,
+  onCopyPhrase,
+  onAnswerChange,
+  onContinue,
+  onBack,
+}: {
+  step: 1 | 2;
+  mnemonic: string;
+  showPhrase: boolean;
+  prompts: Array<{ index: number; word: string }>;
+  answers: string[];
+  message: string;
+  status: string;
+  onTogglePhrase: () => void;
+  onCopyPhrase: () => void;
+  onAnswerChange: (index: number, value: string) => void;
+  onContinue: () => void;
+  onBack: () => void;
+}) {
+  const words = mnemonic.split(" ");
+
+  return (
+    <div className="passcode-entry wallet-mnemonic-entry">
+      <WalletWorkflowHeader onBack={onBack} />
+      <WalletWorkflowProgress label="CREATE WALLET" step={step} total={3} />
+      <div className="passcode-heading">
+        <h1>{step === 1 ? "Back up your wallet" : "Verify your phrase"}</h1>
+        <p>
+          {step === 1
+            ? "Save these 12 words in order. Anyone with them can access your wallet."
+            : "Enter the three requested words to confirm your backup."}
+        </p>
+      </div>
+
+      {step === 1 ? (
+        <>
+          <div className="mnemonic-word-actions">
+            <button type="button" className="text-button" onClick={onTogglePhrase} aria-pressed={showPhrase}>
+              {showPhrase ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+              {showPhrase ? "Hide phrase" : "Show phrase"}
+            </button>
+            <button type="button" className="text-button" onClick={onCopyPhrase}>
+              <Copy size={16} aria-hidden="true" />
+              Copy phrase
+            </button>
+          </div>
+          <ol className="mnemonic-word-grid" aria-label="Your 12-word recovery phrase">
+            {words.map((word, index) => (
+              <li className="mnemonic-word-card" key={`${index}-${word}`}>
+                <span>{String(index + 1).padStart(2, "0")}</span>
+                <b>{showPhrase ? word : "••••••"}</b>
+              </li>
+            ))}
+          </ol>
+          <p className="wallet-workflow-security-note">
+            <ShieldCheck size={16} aria-hidden="true" />
+            <span>Your wallet stays protected by your passcode.</span>
+          </p>
+        </>
+      ) : (
+        <div className="quiz-fields">
+          {prompts.map((prompt, index) => (
+            <label className="field-label" key={prompt.index} htmlFor={`mnemonic-quiz-${prompt.index}`}>
+              <span>Word {prompt.index + 1}</span>
+              <Input
+                id={`mnemonic-quiz-${prompt.index}`}
+                className="wallet-input"
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={answers[index]}
+                onChange={(event) => onAnswerChange(index, event.target.value)}
+                placeholder={`Enter word ${prompt.index + 1}`}
+              />
+            </label>
+          ))}
+        </div>
+      )}
+
+      {message && <p className="wallet-workflow-error" role="alert">{message}</p>}
+      {status && <p className="wallet-workflow-status" role="status">{status}</p>}
+      <button type="button" className="primary-button wallet-workflow-continue" onClick={onContinue}>
+        {step === 1 ? "I saved my phrase" : "Verify recovery phrase"}
       </button>
     </div>
   );
@@ -630,11 +795,11 @@ export default function WalletApp() {
   const [renameWalletId, setRenameWalletId] = useState<string | null>(null);
   const [walletNameDraft, setWalletNameDraft] = useState("");
   const [walletMenuId, setWalletMenuId] = useState<string | null>(null);
-  const [showMnemonic, setShowMnemonic] = useState(false);
   const [mnemonic, setMnemonic] = useState("");
   const [walletKeys, setWalletKeys] = useState<DerivedWallet | null>(null);
   const [quizPrompts, setQuizPrompts] = useState<Array<{ index: number; word: string }>>([]);
   const [quizAnswers, setQuizAnswers] = useState(["", "", ""]);
+  const [copyStatus, setCopyStatus] = useState("");
   const [passcode, setPasscode] = useState("");
   const [unlockPasscode, setUnlockPasscode] = useState("");
   const [sendPasscode, setSendPasscode] = useState("");
@@ -1150,6 +1315,7 @@ export default function WalletApp() {
       setWalletKeys(keys);
       setQuizPrompts([...indexes].map((index) => ({ index, word: words[index] })));
       setQuizAnswers(["", "", ""]);
+      setCopyStatus("");
       setShowBackup(false);
       setOnboardingStep(1);
       setPasscode("");
@@ -1941,6 +2107,70 @@ export default function WalletApp() {
   }
 
   if (!authenticated) {
+    if (onboarding === "create" && onboardingStep < 3) {
+      return (
+        <main className="auth-page auth-page-passcode">
+          <section className="auth-panel auth-panel-passcode">
+            <CreateMnemonicScreen
+              step={onboardingStep === 1 ? 1 : 2}
+              mnemonic={mnemonic}
+              showPhrase={showBackup}
+              prompts={quizPrompts}
+              answers={quizAnswers}
+              message={message}
+              status={copyStatus}
+              onTogglePhrase={() => setShowBackup((visible) => !visible)}
+              onCopyPhrase={async () => {
+                try {
+                  await navigator.clipboard.writeText(mnemonic);
+                  setMessage("");
+                  setCopyStatus("Recovery phrase copied. Store it somewhere private.");
+                } catch {
+                  setCopyStatus("");
+                  setMessage("Could not access the clipboard. Write the phrase down manually.");
+                }
+              }}
+              onAnswerChange={(index, value) =>
+                setQuizAnswers((answers) => answers.map((answer, answerIndex) =>
+                  answerIndex === index ? value : answer,
+                ))
+              }
+              onContinue={() => {
+                if (onboardingStep === 1) {
+                  setMessage("");
+                  setShowBackup(true);
+                  setOnboardingStep(2);
+                  return;
+                }
+                const correct = quizPrompts.every((prompt, index) =>
+                  prompt.word === quizAnswers[index].trim().toLowerCase(),
+                );
+                if (!correct) {
+                  setMessage("Those words don’t match. Check your saved phrase and try again.");
+                  return;
+                }
+                setMessage("");
+                setOnboardingStep(3);
+                setPasscode("");
+                setConfirmPasscode("");
+                setPasscodeStage("set");
+              }}
+              onBack={() => {
+                setMessage("");
+                if (onboardingStep === 2) {
+                  setOnboardingStep(1);
+                  return;
+                }
+                setMnemonic("");
+                setWalletKeys(null);
+                setOnboarding("none");
+              }}
+            />
+          </section>
+        </main>
+      );
+    }
+
     if (onboarding === "restore" && restoreStep === 3) {
       return (
         <main className="auth-page auth-page-passcode">
@@ -1970,6 +2200,11 @@ export default function WalletApp() {
     const restoringPasscode = onboarding === "restore" && restoreStep < 3;
     if (onboarding === "unlock" || creatingPasscode || restoringPasscode) {
       const unlocking = onboarding === "unlock";
+      const progress = restoringPasscode
+        ? { label: "IMPORT WALLET", step: 1, total: 2 }
+        : onboarding === "create"
+          ? { label: "CREATE WALLET", step: 3, total: 3 }
+          : undefined;
       const currentPasscode = unlocking
         ? unlockPasscode
         : passcodeStage === "set"
@@ -1981,11 +2216,16 @@ export default function WalletApp() {
           <section className="auth-panel auth-panel-passcode">
             <PasscodeEntryScreen
               title={unlocking ? "Enter passcode" : "Set passcode"}
-              subtitle={unlocking
-                ? "Enter your 6-digit passcode to unlock your wallet."
-                : creatingPasscode
-                  ? "Your personal encrypted security layer"
-                  : "Your personal security layer"}
+              subtitle={
+                unlocking
+                  ? "Enter your 6-digit passcode to unlock your wallet."
+                  : restoringPasscode
+                    ? "Choose a 6-digit passcode for your wallet."
+                    : creatingPasscode
+                      ? "Your personal encrypted security layer."
+                      : "Your personal security layer."
+              }
+              progress={progress}
               value={currentPasscode}
               confirming={!unlocking && passcodeStage === "confirm"}
               status={busy ? (unlocking ? "Unlocking wallet…" : "Securing wallet…") : message}
@@ -2107,8 +2347,8 @@ export default function WalletApp() {
 
     return (
       <main className="auth-page">
-        <section className={`auth-panel ${onboarding === "none" ? "auth-panel-welcome" : ""} ${onboarding === "none" && localWalletRecords.length > 0 ? "auth-panel-welcome-has-wallet" : ""}`}>
-          {onboarding === "none" && localWalletRecords.length > 0 && (
+        <section className={`auth-panel auth-panel-welcome ${localWalletRecords.length > 0 ? "auth-panel-welcome-has-wallet" : ""}`}>
+          {localWalletRecords.length > 0 && (
             <header className="auth-welcome-topbar">
               <button
                 type="button"
@@ -2124,92 +2364,20 @@ export default function WalletApp() {
               </button>
             </header>
           )}
-          {onboarding === "none" && <AuthCarousel />}
+          <AuthCarousel />
           <div className="brand-lockup">
             <UltBrand />
             <h1>Trade what&apos;s hot.</h1>
           </div>
-          {onboarding !== "none" && <div className="auth-environment-note">Ult NETWORK · WALLET</div>}
-          {onboarding === "create" ? (
-            <div className="auth-form">
-              <div className="progress-caption"><span>STEP {onboardingStep} OF 3</span><span>{onboardingStep === 1 ? "BACKUP" : onboardingStep === 2 ? "VERIFY" : "SECURE"}</span></div>
-              <div className="progress-track"><div style={{ width: `${(onboardingStep / 3) * 100}%` }} /></div>
-              {onboardingStep === 1 && (
-                <>
-                  <h1>Your recovery phrase</h1>
-                  <p>Write these 12 words down in order. Anyone with this phrase can access your wallet.</p>
-                  <div className="auth-mnemonic-tools">
-                    <button type="button" className="text-button" onClick={() => { setShowMnemonic((visible) => !visible); setShowBackup((visible) => !visible); }}>
-                      {showMnemonic ? <EyeOff size={16} /> : <Eye size={16} />} {showMnemonic ? "Hide" : "Show"}
-                    </button>
-                    <button type="button" className="text-button" onClick={async () => {
-                      await navigator.clipboard.writeText(mnemonic);
-                      setMessage("Recovery phrase copied.");
-                    }}>
-                      <Copy size={16} /> Copy
-                    </button>
-                  </div>
-                  <button className={`mnemonic-grid ${showBackup ? "is-revealed" : ""}`} onClick={() => { setShowMnemonic(true); setShowBackup((visible) => !visible); }}>
-                    {mnemonic.split(" ").map((word, index) => (
-                      <span className="mnemonic-word" key={`${word}-${index}`}>
-                        <small>{String(index + 1).padStart(2, "0")}</small>
-                        <b>{showBackup ? word : "••••••"}</b>
-                      </span>
-                    ))}
-                  </button>
-                  <p className="security-note"><ShieldCheck size={15} /> Never share this phrase. It stays on this device.</p>
-                  <button className="primary-button" onClick={() => { setShowBackup(true); setOnboardingStep(2); }}>
-                    <Check size={19}/>  I saved my phrase
-                  </button>
-                </>
-              )}
-              {onboardingStep === 2 && (
-                <>
-                  <h1>Check your backup</h1>
-                  <p>Enter the requested words from your recovery phrase.</p>
-                  <div className="quiz-fields">
-                    {quizPrompts.map((prompt, index) => (
-                      <label className="field-label" key={prompt.index}>
-                        Word {prompt.index + 1}
-                        <Input
-                          className="wallet-input"
-                          autoComplete="off"
-                          value={quizAnswers[index]}
-                          onChange={(event) => setQuizAnswers((answers) => answers.map((value, i) => i === index ? event.target.value : value))}
-                        />
-                      </label>
-                    ))}
-                  </div>
-                  <button
-                    className="primary-button"
-                    onClick={() => {
-                      const correct = quizPrompts.every((prompt, index) => prompt.word === quizAnswers[index].trim().toLowerCase());
-                      if (correct) {
-                        setMessage("");
-                        setOnboardingStep(3);
-                        setPasscode("");
-                        setConfirmPasscode("");
-                        setPasscodeStage("set");
-                      } else setMessage("Those words don’t match. Check your saved phrase.");
-                    }}
-                  >
-                    <Check size={19}/> Verify phrase
-                  </button>
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="auth-form welcome-actions">
-              <button className="primary-button" disabled={busy} onClick={() => void beginCreate()}>
-                <WalletIcon size={19} /> Create Web3 Wallet
-              </button>
-              <button className="outline-button" onClick={() => startRestoreWallet("none")}>
-                <WalletIcon size={19} /> Import Web3 Wallet
-              </button>
-              <p className="terms-note">Your wallet · Your funds</p>
-            </div>
-          )}
-          {message && <div className="inline-message error-message">{message}</div>}
+          <div className="auth-form welcome-actions">
+            <button className="primary-button" disabled={busy} onClick={() => void beginCreate()}>
+              <WalletIcon size={19} /> Create Web3 Wallet
+            </button>
+            <button className="outline-button" onClick={() => startRestoreWallet("none")}>
+              <WalletIcon size={19} /> Import Web3 Wallet
+            </button>
+            <p className="terms-note">Your wallet · Your funds</p>
+          </div>
           <p className="auth-footnote">Ult Network</p>
         </section>
       </main>

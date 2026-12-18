@@ -512,6 +512,12 @@
   - Acceptance: only encrypted backups are persisted; admins need an ADMIN session and configured recovery passphrase to reveal a backup; users retain passcode-gated local recovery.
   - Security decision: the server-only environment key encrypts backups; the generated admin passphrase is an additional application access gate, not a second cryptographic key. Users continue to reveal their local copy with their own passcode.
   - Final result: wallet phrases are verified against the signed wallet before encrypted backup upsert; one-time setup/confirmation and passphrase rotation are ADMIN-only; recovery access is audited and returned with no-store headers. Local migration applied; Prisma validation/status, targeted ESLint, TypeScript, production build, all 67 tests, and `git diff --check` pass.
+- [ ] Phase 81: Redesign mnemonic wallet workflows
+  - [x] Rebuild mnemonic display and verification as full-height, safe-area-aware steps that follow the passcode screen's shared hierarchy.
+  - [x] Align import phrase entry and passcode setup progress with the same workflow architecture.
+  - [x] Preserve phrase validation, server-backup disclosure, local passcode encryption, and back/reset behavior.
+  - Acceptance: create, verify, secure, import, and unlock screens share the established dark/cyan design language, readable mobile layouts, clear progress, accessible controls, and bottom-safe primary actions; wallet behavior and recovery protections remain unchanged.
+  - Final result: phrase display, hide/reveal controls, verification prompts, import passcode progression, and safe-area primary actions checked in the browser without persisting a wallet. Clipboard success now uses a status announcement rather than error styling. Targeted ESLint, TypeScript, all 67 tests, production build, and `git diff --check` pass.
 
 ## Baseline Decisions
 

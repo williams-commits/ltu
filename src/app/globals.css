@@ -564,18 +564,36 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .passcode-keypad button:disabled { opacity: .48; }
 .passcode-keypad button svg { color: #f7f7f8; }
 .passcode-restore-link { display: block; min-height: 42px; margin: 7px auto 0; padding: 0 12px; border: 0; background: transparent; color: var(--accent); font-size: 13px; font-weight: 600; }
-.restore-import-entry { display: flex; width: 100%; min-height: 100dvh; flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 20px max(100px, env(safe-area-inset-bottom)); background: #111111; }
-.restore-import-heading { margin-top: 14px; }
-.restore-import-heading h1 { margin: 0; color: var(--text-primary); font-size: clamp(32px, 8vw, 40px); font-weight: 450; letter-spacing: -1.4px; line-height: 1.1; }
-.restore-import-heading p { margin: 5px 0 0; color: #e6e6e8; font-size: clamp(14px, 3.5vw, 15px); line-height: 1.35; white-space: nowrap; }
-.restore-import-phrase { width: 100%; min-height: 138px; margin-top: 18px; padding: 17px 16px; border: 1px solid #303034; border-radius: 17px; background: #222225; color: var(--text-primary); font-size: 16px; line-height: 1.5; resize: none; }
-.restore-import-phrase::placeholder { color: #777b86; opacity: 1; }
-.restore-import-hint { margin: 11px 2px 0; color: var(--text-secondary); font-size: 12px; line-height: 1.45; white-space: nowrap; }
-.restore-import-error { margin: 12px 2px 0; color: var(--danger); font-size: 13px; line-height: 1.4; }
-.restore-import-continue { width: 100%; min-height: 48px; margin-top: auto; border: 0; border-radius: 999px; background: var(--accent); color: #062329; font-size: 16px; font-weight: 650; }
-.restore-import-continue:disabled { background: #32616b; color: #07191c; opacity: 1; }
+.wallet-workflow-progress { margin: 18px 0 24px; }
+.wallet-workflow-progress .progress-caption { margin-bottom: 9px; }
+.wallet-workflow-progress .progress-track { margin-bottom: 0; }
+.passcode-entry.has-workflow-progress .passcode-heading { margin-top: 0; }
+.passcode-entry.has-workflow-progress .passcode-indicators { margin-top: clamp(36px, 5dvh, 58px); }
+.passcode-entry.wallet-mnemonic-entry, .passcode-entry.wallet-phrase-entry { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+.mnemonic-word-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 19px 0 11px; }
+.mnemonic-word-actions .text-button { min-height: 40px; }
+.mnemonic-word-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.mnemonic-word-card { display: flex; min-width: 0; min-height: 44px; align-items: center; gap: 10px; padding: 8px 11px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); }
+.mnemonic-word-card span { width: 20px; flex: 0 0 20px; color: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.mnemonic-word-card b { overflow: hidden; color: var(--text-primary); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.wallet-workflow-security-note { display: flex; align-items: flex-start; gap: 9px; margin: 17px 0 14px; padding: 12px; border: 1px solid #42d5eb35; border-radius: 13px; background: #42d5eb0c; color: #c5e8ec; font-size: 12px; line-height: 1.5; }
+.wallet-workflow-security-note svg { flex: 0 0 auto; margin-top: 1px; color: var(--accent); }
+.wallet-workflow-error { margin: 12px 0 14px; color: var(--danger); font-size: 13px; line-height: 1.45; }
+.wallet-workflow-status { margin: 12px 0 14px; color: var(--accent); font-size: 13px; line-height: 1.45; }
+.wallet-workflow-continue { flex: 0 0 auto; margin-top: auto; }
+.wallet-phrase-field { display: grid; gap: 9px; margin-top: 22px; }
+.wallet-phrase-field-label { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-secondary); font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+.wallet-recovery-textarea { width: 100%; min-height: 190px; padding: 15px; border: 1px solid var(--divider); border-radius: 16px; outline: 0; background: var(--surface); color: var(--text-primary); font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; resize: vertical; }
+.wallet-recovery-textarea::placeholder { color: #777b86; }
+.wallet-recovery-textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #42d5eb20; }
+.wallet-phrase-validation { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
+.wallet-phrase-validation.is-valid { color: var(--success); }
+.quiz-fields { display: grid; gap: 13px; margin-top: 22px; }
+.quiz-fields .field-label { margin: 0; }
 @media (max-width: 360px) {
-  .restore-import-heading p, .restore-import-hint { white-space: normal; }
+  .mnemonic-word-grid { gap: 6px; }
+  .mnemonic-word-card { gap: 7px; padding: 7px 8px; }
+  .mnemonic-word-card b { font-size: 13px; }
 }
 .settings-wallet-delete { display: grid; width: 38px; height: 38px; place-items: center; border: 0; background: transparent; color: var(--text-secondary); }
 .wallet-delete-confirm { display: grid; gap: 8px; margin: 12px 0; padding: 14px; border: 1px solid #f0446844; border-radius: 16px; background: #f0446810; }
@@ -583,7 +601,6 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .wallet-delete-confirm > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 5px; }
 .settings-wallet-row { display: grid; grid-template-columns: minmax(0,1fr) 38px; align-items: center; }
 .settings-wallet-row > button:first-child { border: 0; background: transparent; text-align: left; }
-.auth-mnemonic-tools { display: flex; justify-content: space-between; margin-top: 12px; }
 .auth-passcode-toggle { display: inline-flex; align-items: center; gap: 6px; margin-top: 7px; padding: 4px 0; border: 0; background: transparent; color: var(--text-secondary); font-size: 11px; }
 .settings-sheet-dialog { width: min(calc(100% - 24px), 430px); max-width: none; margin: auto auto 0; padding: 0 16px max(16px, env(safe-area-inset-bottom)); border: 1px solid #ffffff1f; border-bottom: 0; border-radius: 24px 24px 0 0; background: #171719; color: var(--text-primary); }
 .settings-sheet-dialog[open] { display: flex; flex-direction: column; animation: earn-deposit-sheet-up 220ms ease-out; }
@@ -623,16 +640,6 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .progress-caption { display: flex; justify-content: space-between; margin-bottom: 8px; color: var(--text-secondary); font-size: 10px; font-weight: 750; letter-spacing: .08em; }
 .progress-track { height: 4px; overflow: hidden; margin-bottom: 23px; border-radius: 99px; background: #38383c; }
 .progress-track > div { height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s ease; }
-.mnemonic-grid { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 17px; padding: 13px; border: 4px solid #3c3c41; border-radius: 16px; background: #242427; text-align: left; }
-.mnemonic-word { min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 3px; }
-.mnemonic-word small { color: #777982; font-size: 9px; }
-.mnemonic-word b { overflow: hidden; font-size: 11px; text-overflow: ellipsis; }
-.mnemonic-grid:not(.is-revealed) .mnemonic-word b { letter-spacing: .08em; }
-.security-note { display: flex; align-items: flex-start; gap: 7px; margin: 14px 0 0 !important; font-size: 11px !important; }
-.security-note svg { flex: 0 0 auto; color: var(--accent); }
-.quiz-fields { display: grid; gap: 13px; margin-top: 18px; }
-.quiz-fields .field-label { margin: 0; }
-.phrase-input { min-height: 112px; padding-top: 13px; resize: vertical; }
 .welcome-actions { padding: 0; border: 0; background: none; box-shadow: none; }
 .auth-panel-welcome .welcome-actions { display: grid; width: calc(100% + 4px); gap: 12px; margin-right: -2px; margin-left: -2px; }
 .welcome-actions .primary-button { margin-top: 0; }
