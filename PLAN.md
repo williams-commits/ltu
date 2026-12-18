@@ -370,6 +370,12 @@
   - [x] Preserve in-app and referrer navigation history for back actions.
   - Acceptance: deletion prompts before removing browser records; wallet switching is explicit and named; auth controls expose show/hide/copy behavior; settings buttons open bottom sheets; support agents access only support; seeded support wallet has its own mnemonic and stored browser wallet support is preserved.
   - Final result: implemented all remaining updates in `updates.md`. The support and admin wallets are seeded, migrations are applied, lint/typecheck/build pass, and focused crypto/keystore tests pass; the combined suite had two parallel-load timeout failures that passed when rerun directly.
+- [x] Phase 59: Keep security actions sheet-only
+  - [x] Remove duplicate inline forms for Recovery phrase, Export encrypted keystore, and Change passcode.
+  - [x] Make successful keystore export and passcode changes close their active sheet.
+  - [x] Verify the component has no remaining legacy inline-form state and run lint, typecheck, and diff checks.
+  - Acceptance: each security action is available only in its slide-up sheet; no duplicate form appears below Settings.
+  - Final result: removed the obsolete inline forms and their state; security actions now render only in the native settings sheet. Lint, typecheck, and `git diff --check` pass. Authenticated browser verification was not available.
 
 ## Baseline Decisions
 
@@ -395,3 +401,4 @@
 - Keep the Markets header free of continuous price tickers; use screenshot-style quote cards within each category.
 - Start `npm run worker` in a separate terminal when you want new simulated blocks to appear in the explorer.
 - Support is an internal admin-operated chat; no external support provider or email delivery is configured.
+- If an authenticated wallet is available, visually verify Recovery phrase, Export encrypted keystore, and Change passcode open only their slide-up sheets; do not create a wallet solely for verification.

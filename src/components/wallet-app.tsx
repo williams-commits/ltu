@@ -497,9 +497,6 @@ export default function WalletApp() {
   const [supportError, setSupportError] = useState("");
   const supportMessagesEndRef = useRef<HTMLDivElement>(null);
   const [revealedMnemonic, setRevealedMnemonic] = useState("");
-  const [showRevealControl, setShowRevealControl] = useState(false);
-  const [showExportControl, setShowExportControl] = useState(false);
-  const [showPasscodeControl, setShowPasscodeControl] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -1025,7 +1022,7 @@ export default function WalletApp() {
     anchor.click();
     URL.revokeObjectURL(url);
     setExportPasscode("");
-    setShowExportControl(false);
+    setSettingsSheet(null);
   }
 
   async function updatePasscode() {
@@ -1051,7 +1048,7 @@ export default function WalletApp() {
       setCurrentPasscode("");
       setNewPasscode("");
       setConfirmPasscode("");
-      setShowPasscodeControl(false);
+      setSettingsSheet(null);
       setMessage("Passcode updated on this device.");
     } catch {
       setMessage("Current passcode is incorrect.");
@@ -2471,13 +2468,13 @@ export default function WalletApp() {
             </SettingsGroup>
           )}
           <SettingsGroup title="Security">
-            <button className="settings-row" onClick={() => { setRevealPasscode(""); setRevealedMnemonic(""); setShowRevealControl(true); setSettingsSheet("recovery"); }}>
+            <button className="settings-row" onClick={() => { setRevealPasscode(""); setRevealedMnemonic(""); setSettingsSheet("recovery"); }}>
               <span><b>Recovery phrase</b><small>Passcode protected</small></span><ChevronRight size={20} />
             </button>
-            <button className="settings-row" onClick={() => { setExportPasscode(""); setShowExportControl(true); setSettingsSheet("export"); }}>
+            <button className="settings-row" onClick={() => { setExportPasscode(""); setSettingsSheet("export"); }}>
               <span><b>Export encrypted keystore</b><small>Encrypted backup file</small></span><ChevronRight size={20} />
             </button>
-            <button className="settings-row" onClick={() => { setShowPasscodeControl(true); setSettingsSheet("passcode"); }}>
+            <button className="settings-row" onClick={() => setSettingsSheet("passcode")}>
               <span><b>Change passcode</b><small>Update local wallet encryption</small></span><ChevronRight size={20} />
             </button>
           </SettingsGroup>
@@ -2521,39 +2518,6 @@ export default function WalletApp() {
               </div>
             </div>
           )}
-          <div className="inline-message" hidden={!showExportControl}>
-            <div className="reveal-controls">
-              <b>Confirm export</b>
-              <p>Enter your passcode to export the encrypted keystore file.</p>
-              <Input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={exportPasscode} onChange={(event) => setExportPasscode(event.target.value.replace(/\D/g, ""))} placeholder="6-digit passcode" />
-              <button className="primary-button" onClick={() => void exportEncryptedKeystore()}>Export keystore</button>
-            </div>
-          </div>
-          <div className="inline-message" hidden={!showPasscodeControl}>
-            <div className="reveal-controls">
-              <b>Change passcode</b>
-              <Input className="wallet-input" style={{ marginTop: 10 }} inputMode="numeric" maxLength={6} type="password" value={currentPasscode} onChange={(event) => setCurrentPasscode(event.target.value.replace(/\D/g, ""))} placeholder="Current passcode" />
-              <Input className="wallet-input" style={{ marginTop: 9 }} inputMode="numeric" maxLength={6} type="password" value={newPasscode} onChange={(event) => setNewPasscode(event.target.value.replace(/\D/g, ""))} placeholder="New passcode" />
-              <Input className="wallet-input" style={{ marginTop: 9 }} inputMode="numeric" maxLength={6} type="password" value={confirmPasscode} onChange={(event) => setConfirmPasscode(event.target.value.replace(/\D/g, ""))} placeholder="Confirm new passcode" />
-              <button className="primary-button" onClick={() => void updatePasscode()}>Save passcode</button>
-            </div>
-          </div>
-          <div className="inline-message" hidden={!showRevealControl}>
-            {!revealedMnemonic ? (
-              <div className="reveal-controls">
-                <b>Reveal recovery phrase</b>
-                <p>Only reveal this where no one else can see your screen.</p>
-                <Input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={revealPasscode} onChange={(event) => setRevealPasscode(event.target.value.replace(/\D/g, ""))} placeholder="6-digit passcode" />
-                <button className="primary-button" onClick={() => void revealRecoveryPhrase()}>Reveal phrase</button>
-              </div>
-            ) : (
-              <div className="revealed-phrase">
-                <div className="reveal-heading"><b>Recovery phrase</b><button className="icon-button" onClick={() => { setRevealedMnemonic(""); setShowRevealControl(false); }} aria-label="Hide recovery phrase"><EyeOff size={18} /></button></div>
-                <p>Never share or screenshot these words.</p>
-                <div className="revealed-words">{revealedMnemonic.split(" ").map((word, index) => <span key={`${word}-${index}`}><small>{index + 1}</small>{word}</span>)}</div>
-              </div>
-            )}
-          </div>
         </main>
       )}
 
@@ -3512,6 +3476,7 @@ export default function WalletApp() {
         )}
         {settingsSheet === "passcode" && (
           <div className="settings-sheet-content">
+            <p>Enter your current passcode.</p>
             <Input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={currentPasscode} onChange={(event) => setCurrentPasscode(event.target.value.replace(/\D/g, ""))} placeholder="Current passcode" />
             <Input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={newPasscode} onChange={(event) => setNewPasscode(event.target.value.replace(/\D/g, ""))} placeholder="New passcode" />
             <Input className="wallet-input" inputMode="numeric" maxLength={6} type="password" value={confirmPasscode} onChange={(event) => setConfirmPasscode(event.target.value.replace(/\D/g, ""))} placeholder="Confirm new passcode" />
@@ -3520,7 +3485,7 @@ export default function WalletApp() {
         )}
         {settingsSheet === "handle" && (
           <div className="settings-sheet-content">
-            <label htmlFor="public-handle-sheet">Public handle</label>
+            <p>Enter your wallet display name.</p>
             <Input id="public-handle-sheet" className="wallet-input" value={handle} onChange={(event) => setHandle(event.target.value)} placeholder="Choose a handle" />
             <button className="primary-button" onClick={() => { void setProfileHandle(); setSettingsSheet(null); }}>Save handle</button>
           </div>
