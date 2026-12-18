@@ -462,6 +462,12 @@
   - [x] Validate slide-to-asset mapping and run the focused project checks.
   - Acceptance: Bitcoin, world, gold, markets, and sports slides show their matching supplied coin artwork; each slide has two cyan sparks and sports has three coins.
   - Final result: Bitcoin/Ethereum, Invesco/S&P 500, oil/gold, Tesla/Nvidia, and soccer/football/basketball artwork is mapped to the matching slides, with two supplied cyan sparks per slide. Overlays float and glow, remain decorative to assistive technology, and stop animating for reduced-motion users. All 12 asset URLs returned HTTP 200; ESLint, TypeScript, all 44 tests, and `git diff --check` pass.
+- [x] Phase 73: Welcome section edge spacing
+  - [x] Expand the carousel track to near-edge gutters while keeping the main slide proportion aligned with the screenshot.
+  - [x] Expand the welcome action group to screenshot-matched side gutters without changing other onboarding forms.
+  - [x] Verify responsive width behavior and run lint, typecheck, and tests.
+  - Acceptance: at phone width, carousel side previews begin about 8–10px from the frame edges and welcome action buttons about 20–24px from the edges.
+  - Final result: at 384px frame width, carousel gutter is 9px and button gutter is 22px; at 320px, they are 8px and 18px. Changes are welcome-only, preserving other carousel sizes. ESLint, TypeScript, all 44 tests, and `git diff --check` pass.
 
 ## Baseline Decisions
 

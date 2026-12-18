@@ -2108,7 +2108,7 @@ export default function WalletApp() {
           {onboarding === "none" && <AuthCarousel />}
           <div className="brand-lockup">
             <UltBrand />
-            <p>Trade what&apos;s hot.</p>
+            <h1>Trade what&apos;s hot.</h1>
           </div>
           {onboarding !== "none" && <div className="auth-environment-note">Ult NETWORK · WALLET</div>}
           {onboarding === "create" ? (
