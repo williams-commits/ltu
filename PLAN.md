@@ -474,6 +474,12 @@
   - [x] Update the design reference and visually verify the authenticated FX screen.
   - Acceptance: pair symbols and rate rows remain unchanged while their flags use the supplied circular split-flag style.
   - Final result: base/quote emoji flags are diagonally clipped inside a white-rimmed circular mark, including the featured-card watermarks. Existing pair labels, rate values, and change indicators are unchanged. Screenshot checked in the local browser; ESLint, TypeScript, all 44 tests, and `git diff --check` pass.
+- [x] Phase 75: Connect global search to the asset picker
+  - [x] Open the existing token selector from the global search bar rather than navigating to Markets.
+  - [x] Keep search filtering and route selected assets to their existing market detail flow.
+  - [x] Verify the slide-up, search input, filtered result, and asset selection in the browser.
+  - Acceptance: activating global search opens the searchable token sheet; selecting a result opens that asset's detail without changing wallet balances.
+  - Final result: the global search opens the shared token picker with its focused search field; typing `BTC` filters the list, and selecting Bitcoin opens its existing detail screen. Lint, TypeScript, all 44 tests, and `git diff --check` pass.
 
 ## Baseline Decisions
 

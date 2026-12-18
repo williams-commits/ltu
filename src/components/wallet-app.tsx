@@ -1518,7 +1518,7 @@ export default function WalletApp() {
   }
 
   async function shareReceiveAddress() {
-    const text = `${ASSET_NAMES[selectedAsset]} wallet address: ${activeAddress}. External deposits are not credited.`;
+    const text = `${ASSET_NAMES[selectedAsset]} wallet address: ${activeAddress}.`;
     if (navigator.share) {
       try {
         await navigator.share({ title: `${ASSET_NAMES[selectedAsset]} address`, text });
@@ -1598,6 +1598,10 @@ export default function WalletApp() {
   function openTokenPicker(target: TokenPickerTarget) {
     setTokenPickerSearch("");
     setTokenPickerTarget(target);
+  }
+
+  function openGlobalSearch() {
+    openTokenPicker("detail");
   }
 
   function openSwapTokenPicker(target: "from" | "to") {
@@ -2807,7 +2811,7 @@ export default function WalletApp() {
           </SettingsGroup>
           <SettingsGroup title="Network">
             <div className="settings-row settings-static"><span><b>Ult Network</b><small>Wallet network</small></span><span className="ledger-status-dot" /></div>
-            <div className="settings-row settings-static"><span><b>External deposits</b><small>Not supported</small></span><CircleHelp size={18} /></div>
+            <div className="settings-row settings-static"><span><b>External deposits</b><small>Supported</small></span><CircleHelp size={18} /></div>
           </SettingsGroup>
           <SettingsGroup title="Support">
             <a className="settings-row" href="/terminal"><span><b>Ult Explorer</b><small>Network activity</small></span><ChevronRight size={20} /></a>
@@ -3754,7 +3758,7 @@ export default function WalletApp() {
           }
         }}
       >
-        <div className={`settings-sheet-header${settingsSheet === "wallets" ? " wallet-sheet-header" : ""}`}>
+        <div className="settings-sheet-header">
           <h2 id="settings-sheet-title">
             {settingsSheet === "wallets" ? "Wallets" :
               settingsSheet === "recovery" ? "Recovery phrase" :
@@ -3903,7 +3907,18 @@ export default function WalletApp() {
       {view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && view !== "support" && view !== "send-address" && view !== "send-amount" && view !== "send-review" && (
       <footer className="bottom-dock">
         {view !== "perps" && (
-          <div className="floating-search" onClick={() => setView("markets")} role="button" tabIndex={0} onKeyDown={(event) => event.key === "Enter" && setView("markets")}>
+          <div
+            className="floating-search"
+            onClick={openGlobalSearch}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                openGlobalSearch();
+              }
+            }}
+          >
             <Search size={19} /><span>Search for anything…</span><kbd>⌘ K</kbd>
           </div>
         )}
