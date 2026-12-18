@@ -551,7 +551,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .passcode-back svg { margin-left: -2px; }
 .passcode-reset { padding: 0; color: var(--accent); font-size: 16px; }
 .passcode-heading { margin-top: 12px; }
-.passcode-heading h1 { margin: 0; color: var(--text-primary); font-size: clamp(32px, 8vw, 40px); font-weight: 450; letter-spacing: -1.6px; line-height: 1.1; }
+.passcode-heading h1 { margin: 0; color: var(--text-primary); font-size: clamp(32px, 8vw, 40px); font-weight: 450; letter-spacing: -2.6px; line-height: 1.1; }
 .passcode-heading p { margin: 8px 0 0; color: #e6e6e8; font-size: clamp(16px, 4.4vw, 19px); line-height: 1.35; }
 .passcode-indicators { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: center; justify-items: center; margin-top: clamp(60px, 7dvh, 80px); }
 .passcode-indicators span { width: 21px; height: 19px; background: #29292d; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
