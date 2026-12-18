@@ -25,6 +25,7 @@ import {
   Headphones,
   LockKeyhole,
   Leaf,
+  MoreHorizontal,
   Plus,
   Paperclip,
   QrCode,
@@ -416,6 +417,7 @@ export default function WalletApp() {
   const [localWalletRecords, setLocalWalletRecords] = useState<LocalWalletRecord[]>([]);
   const [selectedLocalWalletId, setSelectedLocalWalletId] = useState<string | null>(null);
   const [deleteWalletId, setDeleteWalletId] = useState<string | null>(null);
+  const [walletMenuId, setWalletMenuId] = useState<string | null>(null);
   const [showMnemonic, setShowMnemonic] = useState(false);
   const [showPasscode, setShowPasscode] = useState(false);
   const [showConfirmPasscode, setShowConfirmPasscode] = useState(false);
@@ -478,7 +480,7 @@ export default function WalletApp() {
   const tokenPickerDialogRef = useRef<HTMLDialogElement>(null);
   const earnDepositDialogRef = useRef<HTMLDialogElement>(null);
   const settingsSheetDialogRef = useRef<HTMLDialogElement>(null);
-  const [settingsSheet, setSettingsSheet] = useState<"recovery" | "export" | "passcode" | "handle" | null>(null);
+  const [settingsSheet, setSettingsSheet] = useState<"wallets" | "recovery" | "export" | "passcode" | "handle" | null>(null);
   const [selectedAssetSearch, setSelectedAssetSearch] = useState("");
   const [marketSearchOpen, setMarketSearchOpen] = useState(false);
   const [tokenSearch, setTokenSearch] = useState("");
@@ -974,6 +976,56 @@ export default function WalletApp() {
       setMessage("Could not unlock this wallet. Check your passcode or restore with your recovery phrase.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function switchLocalWallet(record: LocalWalletRecord) {
+    if (record.id === selectedLocalWalletId) {
+      setSettingsSheet(null);
+      return;
+    }
+    try {
+      setSettingsSheet(null);
+      await lockWallet();
+      await selectLocalWallet(record);
+      setSelectedLocalWalletId(record.id);
+      setUnlockPasscode("");
+    } catch (error) {
+      showError(error);
+    }
+  }
+
+  async function confirmDeleteLocalWallet() {
+    if (!deleteWalletId) return;
+    const deletingCurrentWallet = deleteWalletId === selectedLocalWalletId;
+    try {
+      if (deletingCurrentWallet && authenticated) {
+        setSettingsSheet(null);
+        await lockWallet();
+      }
+      await deleteLocalWallet(deleteWalletId);
+      const records = await listLocalWallets();
+      const activeWalletId = await getActiveLocalWalletId();
+      setLocalWalletRecords(records);
+      setSelectedLocalWalletId(activeWalletId);
+      setDeleteWalletId(null);
+      setWalletMenuId(null);
+      if (deletingCurrentWallet && authenticated) {
+        setOnboarding(records.length ? "unlock" : "none");
+      }
+      setMessage("Wallet removed from this browser.");
+    } catch (error) {
+      showError(error);
+    }
+  }
+
+  async function startAddingWallet() {
+    setSettingsSheet(null);
+    try {
+      await lockWallet();
+      setOnboarding("none");
+    } catch (error) {
+      showError(error);
     }
   }
 
@@ -1645,13 +1697,7 @@ export default function WalletApp() {
                   <p>This removes the local encrypted backup. Use your recovery phrase if you need to restore it later.</p>
                   <div>
                     <button type="button" className="outline-button" onClick={() => setDeleteWalletId(null)}>Cancel</button>
-                    <button type="button" className="danger-outline" onClick={async () => {
-                      await deleteLocalWallet(deleteWalletId);
-                      setLocalWalletRecords((records) => records.filter((record) => record.id !== deleteWalletId));
-                      setSelectedLocalWalletId(null);
-                      setDeleteWalletId(null);
-                      setMessage("Wallet removed from this browser.");
-                    }}>Delete wallet</button>
+                    <button type="button" className="danger-outline" onClick={() => void confirmDeleteLocalWallet()}>Delete wallet</button>
                   </div>
                 </div>
               )}
@@ -2087,7 +2133,7 @@ export default function WalletApp() {
       {view !== "perps" && view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && view !== "support" && view !== "send-address" && view !== "send-amount" && view !== "send-review" && (
       <AppHeader
         className={`${view === "home" ? "app-header-explore" : ""} ${view === "markets" ? "app-header-explore" : ""}`}
-        brand={<button className="brand-button" onClick={() => setView("home")} aria-label="Ult Wallet home">
+        brand={<button className="brand-button" onClick={() => { setWalletMenuId(null); setDeleteWalletId(null); setSettingsSheet("wallets"); }} aria-label="Open wallets">
           <UltBrand compact /></button>}
         actions={
           view === "home" ? (
@@ -2447,26 +2493,6 @@ export default function WalletApp() {
             <b>{handle || "Wallet 1"}</b>
             <small>{shortenAddress(wallets.find((wallet) => wallet.chain === "ETH")?.address ?? "")}</small>
           </div>
-          {localWalletRecords.length > 0 && (
-            <SettingsGroup title="Wallets">
-              {localWalletRecords.map((record) => (
-                <div className="settings-row settings-wallet-row" key={record.id}>
-                  <button type="button" onClick={async () => {
-                    await selectLocalWallet(record);
-                    await lockWallet();
-                    setSelectedLocalWalletId(record.id);
-                    setUnlockPasscode("");
-                    setOnboarding("unlock");
-                  }}>
-                    <span><b>{record.name}</b><small>{record.id === selectedLocalWalletId ? "Selected · " : ""}{record.id.slice(0, 10)}…</small></span>
-                  </button>
-                  <button type="button" className="settings-wallet-delete" aria-label={`Delete ${record.name}`} onClick={() => setDeleteWalletId(record.id)}>
-                    <X size={16} />
-                  </button>
-                </div>
-              ))}
-            </SettingsGroup>
-          )}
           <SettingsGroup title="Security">
             <button className="settings-row" onClick={() => { setRevealPasscode(""); setRevealedMnemonic(""); setSettingsSheet("recovery"); }}>
               <span><b>Recovery phrase</b><small>Passcode protected</small></span><ChevronRight size={20} />
@@ -2503,21 +2529,6 @@ export default function WalletApp() {
             {(role === "ADMIN" || role === "SUPPORT") && <a className="settings-row" href="/admin?tab=support"><span><b>Support workspace</b><small>{role === "SUPPORT" ? "Support-only access" : "Support inbox"}</small></span><ChevronRight size={20} /></a>}
           </SettingsGroup>
           <button className="danger-outline full-button" onClick={() => void lockWallet()}><LockKeyhole size={17} /> Lock wallet</button>
-          {deleteWalletId && (
-            <div className="wallet-delete-confirm" role="alertdialog" aria-label="Delete saved wallet">
-              <b>Delete this wallet from this browser?</b>
-              <p>This removes the local encrypted backup.</p>
-              <div>
-                <button type="button" className="outline-button" onClick={() => setDeleteWalletId(null)}>Cancel</button>
-                <button type="button" className="danger-outline" onClick={async () => {
-                  await deleteLocalWallet(deleteWalletId);
-                  setLocalWalletRecords((records) => records.filter((record) => record.id !== deleteWalletId));
-                  setDeleteWalletId(null);
-                  setMessage("Wallet removed from this browser.");
-                }}>Delete wallet</button>
-              </div>
-            </div>
-          )}
         </main>
       )}
 
@@ -3440,19 +3451,70 @@ export default function WalletApp() {
         ref={settingsSheetDialogRef}
         className="settings-sheet-dialog"
         aria-labelledby="settings-sheet-title"
-        onClose={() => setSettingsSheet(null)}
+        onClose={() => {
+          setSettingsSheet(null);
+          setWalletMenuId(null);
+          setDeleteWalletId(null);
+        }}
         onClick={(event) => {
-          if (event.target === event.currentTarget) setSettingsSheet(null);
+          if (event.target === event.currentTarget) {
+            setSettingsSheet(null);
+            setWalletMenuId(null);
+            setDeleteWalletId(null);
+          }
         }}
       >
-        <div className="settings-sheet-header">
+        <div className={`settings-sheet-header${settingsSheet === "wallets" ? " wallet-sheet-header" : ""}`}>
           <h2 id="settings-sheet-title">
-            {settingsSheet === "recovery" ? "Recovery phrase" :
+            {settingsSheet === "wallets" ? "Wallets" :
+              settingsSheet === "recovery" ? "Recovery phrase" :
               settingsSheet === "export" ? "Export keystore" :
                 settingsSheet === "passcode" ? "Change passcode" : "Public handle"}
           </h2>
-          <button type="button" aria-label="Close settings" onClick={() => setSettingsSheet(null)}><X size={21} /></button>
+          <button type="button" aria-label="Close settings" onClick={() => { setSettingsSheet(null); setWalletMenuId(null); setDeleteWalletId(null); }}><X size={21} /></button>
         </div>
+        {settingsSheet === "wallets" && (
+          <div className="settings-sheet-content wallet-selection-sheet">
+            <div className="wallet-selection-list">
+              {localWalletRecords.map((record) => (
+                <div className={`wallet-selection-row${record.id === selectedLocalWalletId ? " is-selected" : ""}`} key={record.id}>
+                  <button type="button" className="wallet-selection-main" onClick={() => void switchLocalWallet(record)}>
+                    <span className="wallet-selection-mark"><Image src="/ult-flame-v2.svg" alt="" width={28} height={28} /></span>
+                    <span className="wallet-selection-copy"><b>{record.name}</b><small>Multi-chain wallet</small></span>
+                  </button>
+                  <button
+                    type="button"
+                    className="wallet-selection-menu"
+                    aria-label={`Wallet options for ${record.name}`}
+                    aria-expanded={walletMenuId === record.id}
+                    onClick={() => { setDeleteWalletId(null); setWalletMenuId((current) => current === record.id ? null : record.id); }}
+                  >
+                    <MoreHorizontal size={22} />
+                  </button>
+                  {record.id === selectedLocalWalletId && <span className="wallet-selection-check" aria-label="Selected wallet"><Check size={19} /></span>}
+                  {walletMenuId === record.id && (
+                    <button type="button" className="wallet-selection-delete-action" onClick={() => { setWalletMenuId(null); setDeleteWalletId(record.id); }}>
+                      Delete wallet
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            {deleteWalletId && (
+              <div className="wallet-delete-confirm" role="alertdialog" aria-label="Delete saved wallet">
+                <b>Delete this wallet from this browser?</b>
+                <p>This removes the local encrypted backup. Keep your recovery phrase if you may want to restore it later.</p>
+                <div>
+                  <button type="button" className="outline-button" onClick={() => setDeleteWalletId(null)}>Cancel</button>
+                  <button type="button" className="danger-outline" onClick={() => void confirmDeleteLocalWallet()}>Delete wallet</button>
+                </div>
+              </div>
+            )}
+            <button type="button" className="wallet-add-button" onClick={() => void startAddingWallet()}>
+              <Plus size={22} /> Add new wallet
+            </button>
+          </div>
+        )}
         {settingsSheet === "recovery" && (
           !revealedMnemonic ? (
             <div className="settings-sheet-content">

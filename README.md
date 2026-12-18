@@ -20,6 +20,10 @@ npm run worker
 
 Copy `.env.example` to `.env` before the first run. If `ADMIN_MNEMONIC` is empty, seed prints an admin mnemonic and uses a deterministic local fallback.
 
+## Deployment
+
+For production VPS deployment with Docker Compose, Caddy-managed HTTPS, PostgreSQL, and the continuous confirmation worker, follow [DEPLOYMENT.md](./DEPLOYMENT.md). Production secrets belong in the untracked `.env.production` file; never use the development fallback mnemonics for production.
+
 ## Architecture
 
 ```text

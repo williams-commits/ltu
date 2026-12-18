@@ -1,0 +1,87 @@
+# VPS deployment with Docker Compose
+
+This deployment runs the Next.js app, PostgreSQL, the confirmation worker, and Caddy on one VPS. Caddy obtains and renews HTTPS certificates automatically. PostgreSQL is only reachable on Docker's private network; only ports 80 and 443 are published.
+
+This application currently records transfers on its internal ledger. It does not submit blockchain transactions or credit external on-chain deposits. Hosting it does not make it a real-funds wallet.
+
+## 1. Prepare a VPS and domain
+
+- Create an Ubuntu LTS VPS. For an initial small deployment, 2 vCPU and 4 GB RAM is a practical starting point; monitor memory and disk and resize as needed.
+- Register a domain and point its `A`/`AAAA` records to the VPS. Ensure the provider does not leave an incorrect `AAAA` record.
+- Allow inbound TCP ports 22, 80, and 443 in the cloud firewall. Restrict SSH to trusted IPs when possible; use SSH keys and disable password SSH login.
+- Install Docker Engine and the Docker Compose plugin from Docker's official Ubuntu installation instructions. Do not expose the Docker socket or PostgreSQL to the public internet.
+
+## 2. Configure secrets
+
+Clone this repository on the VPS, then create the ignored secrets file:
+
+```sh
+cp .env.production.example .env.production
+chmod 600 .env.production
+```
+
+Edit `.env.production`:
+
+- Set `DOMAIN` and `NEXT_PUBLIC_APP_URL` to the real domain.
+- Generate a unique secret for `JWT_SECRET`, for example `openssl rand -hex 32`.
+- Replace the database password and update both `POSTGRES_PASSWORD` and the password in `DATABASE_URL`. URL-encode special characters in the URL password, or use a password consisting of URL-safe characters.
+- Set a unique `TREASURY_PASSPHRASE`.
+- Generate separate, secure BIP39 phrases for `ADMIN_MNEMONIC` and `SUPPORT_MNEMONIC`. Store them in an appropriate offline password manager or secret store. Never use example/demo phrases, share them in chat, or commit `.env.production`.
+- Back up the admin and support secrets securely. Losing them can prevent access to the corresponding seeded accounts.
+
+The provided environment template is deliberately not a source of production secrets. Check that the values are real and unique before continuing.
+
+## 3. Build, migrate, seed once, and start
+
+From the repository directory on the VPS:
+
+```sh
+docker compose --env-file .env.production -f docker-compose.production.yml build
+docker compose --env-file .env.production -f docker-compose.production.yml up -d db
+docker compose --env-file .env.production -f docker-compose.production.yml run --rm migrate
+docker compose --env-file .env.production -f docker-compose.production.yml run --rm --no-deps app npx prisma db seed
+docker compose --env-file .env.production -f docker-compose.production.yml up -d app worker caddy
+```
+
+Seed only once for a new production database, after setting both mnemonics. The seed command is idempotent for the platform wallets and initial ledger setup, but run it deliberately and inspect its output. It does not print generated phrases when explicit mnemonics are set.
+
+Check service health and logs:
+
+```sh
+docker compose --env-file .env.production -f docker-compose.production.yml ps
+docker compose --env-file .env.production -f docker-compose.production.yml logs --tail=100 app worker caddy
+```
+
+Open `https://your-domain/`. Caddy needs correct public DNS and reachable ports 80/443 before it can issue a certificate.
+
+## 4. Deploy updates
+
+Push changes to the Git remote, then pull the intended release on the VPS. Review database migrations before applying them. Back up the database before schema or application changes.
+
+```sh
+docker compose --env-file .env.production -f docker-compose.production.yml build
+docker compose --env-file .env.production -f docker-compose.production.yml run --rm migrate
+docker compose --env-file .env.production -f docker-compose.production.yml up -d app worker caddy
+docker compose --env-file .env.production -f docker-compose.production.yml ps
+```
+
+The migration service runs `prisma migrate deploy`; it does not use development migrations. The app and worker only start after that migration container exits successfully.
+
+## 5. Backups and operations
+
+- Before exposing this publicly, review `npm audit --omit=dev`. At the time this guide was prepared, it reported four high-severity advisories in the Prisma 6 CLI dependency chain (`deepmerge-ts` and `effect`); the suggested automatic fix is a Prisma major upgrade, so it needs a deliberate compatibility upgrade rather than `npm audit fix --force`. The full audit also reports issues in the development test toolchain. This deployment is not security-cleared for real-value use.
+- Schedule encrypted, off-VPS backups of PostgreSQL and test restoring them. A named Docker volume is persistent storage, not a backup.
+- Example manual database backup (write the output to a protected location, preferably off the VPS):
+
+  ```sh
+  docker compose --env-file .env.production -f docker-compose.production.yml exec -T db \
+    sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "ult-wallet-$(date +%F).sql"
+  ```
+
+- Monitor free disk space, container health, worker logs, database backups, and certificate renewal.
+- Update the OS and Docker regularly. Keep `.env.production` readable only by the deployment operator.
+- Do not run `docker compose down -v` on production; `-v` removes named database and Caddy data volumes.
+
+## Vercel alternative
+
+Next.js can also run on Vercel with managed PostgreSQL, but this project's `npm run worker` is a continuous process. It cannot be treated as a normal short-lived Vercel function. If using Vercel, host the worker as a separate always-on service with secure access to the same database, and configure production environment variables for both services. Apply migrations with `npx prisma migrate deploy` and seed a new database once from a controlled environment. Verify the selected database provider's pooled/direct connection requirements for Prisma before deployment.

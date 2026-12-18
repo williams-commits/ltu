@@ -161,13 +161,34 @@ export async function selectLocalWallet(record: LocalWalletRecord): Promise<void
 
 export async function deleteLocalWallet(walletId: string): Promise<void> {
   const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(["walletRecords", "walletState", "keystores"], "readwrite");
-    tx.objectStore("walletRecords").delete(walletId);
-    tx.objectStore("walletState").delete("activeWalletId");
-    tx.objectStore("keystores").delete("current");
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(["walletRecords", "walletState", "keystores"], "readwrite");
+      const recordsStore = tx.objectStore("walletRecords");
+      const stateStore = tx.objectStore("walletState");
+      const keystoresStore = tx.objectStore("keystores");
+      recordsStore.delete(walletId);
+
+      const activeWalletRequest = stateStore.get("activeWalletId");
+      activeWalletRequest.onsuccess = () => {
+        if (activeWalletRequest.result !== walletId) return;
+        const remainingWalletsRequest = recordsStore.getAll();
+        remainingWalletsRequest.onsuccess = () => {
+          const nextWallet = (remainingWalletsRequest.result as LocalWalletRecord[])[0];
+          if (nextWallet) {
+            stateStore.put(nextWallet.id, "activeWalletId");
+            keystoresStore.put(nextWallet.keystore, "current");
+          } else {
+            stateStore.delete("activeWalletId");
+            keystoresStore.delete("current");
+          }
+        };
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error("Could not delete the saved wallet."));
+    });
+  } finally {
+    db.close();
+  }
 }

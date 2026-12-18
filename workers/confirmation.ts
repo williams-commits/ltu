@@ -45,12 +45,19 @@ async function tick(chain: Chain) {
   console.log(`[worker] ${chain} block ${height}, advanced ${advanced}/${transactions.length} pending tx`);
 }
 
+const timers = (["ETH", "CRO", "BTC", "SOL"] as Chain[]).map((chain) =>
+  setInterval(() => void tick(chain).catch(console.error), BLOCK_SECONDS[chain] * 1000),
+);
+
 for (const chain of ["ETH", "CRO", "BTC", "SOL"] as Chain[]) {
-  setInterval(() => void tick(chain).catch(console.error), BLOCK_SECONDS[chain] * 1000);
   void tick(chain).catch(console.error);
 }
 
-process.on("SIGINT", async () => {
+async function shutdown() {
+  for (const timer of timers) clearInterval(timer);
   await prisma.$disconnect();
   process.exit(0);
-});
+}
+
+process.once("SIGINT", () => void shutdown());
+process.once("SIGTERM", () => void shutdown());

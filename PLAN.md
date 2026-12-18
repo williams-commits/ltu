@@ -376,6 +376,22 @@
   - [x] Verify the component has no remaining legacy inline-form state and run lint, typecheck, and diff checks.
   - Acceptance: each security action is available only in its slide-up sheet; no duplicate form appears below Settings.
   - Final result: removed the obsolete inline forms and their state; security actions now render only in the native settings sheet. Lint, typecheck, and `git diff --check` pass. Authenticated browser verification was not available.
+- [x] Phase 60: Wallet selection and deletion sheet
+  - [x] Open a screenshot-style Wallets slide-up from the branded app-header logo.
+  - [x] Move authenticated wallet selection and deletion controls out of Settings and into the Wallets sheet.
+  - [x] Require confirmation before deletion and preserve the active local keystore when deleting another wallet.
+  - [x] Add an Add new wallet action that returns to the existing create/import flow.
+  - [x] Verify lint, typecheck, focused keystore tests, production build, and the sheet/menu/confirmation in the browser.
+  - Acceptance: the logo opens the Wallets sheet; saved wallet names and active selection are visible; switching requires unlocking the selected wallet; deletion is confirmed and does not clear a different active wallet.
+  - Final result: the Wallets sheet matches the supplied layout with flame marks, selection state, per-wallet delete menu, confirmation, and Add new wallet action. Browser-verified sheet, menu, and confirmation; no wallet was switched or deleted in the shared browser. Lint, typecheck, focused keystore test, production build, and `git diff --check` pass.
+- [x] Phase 61: VPS Docker deployment package
+  - [x] Add a multi-stage Node 24 production image, non-root runtime, OpenSSL support, and production-only runtime dependencies.
+  - [x] Add a Compose stack for private Postgres, one-shot Prisma migrations, the Next.js app, confirmation worker, and Caddy HTTPS.
+  - [x] Add an ignored production secrets file template and VPS setup, migration, seed, update, and backup guide.
+  - [x] Handle SIGTERM cleanly in the confirmation worker.
+  - [x] Validate Compose configuration, build the image, smoke-test HTTP, and run tests/lint/typecheck/build.
+  - Acceptance: a VPS operator can configure secrets, run the app/worker behind TLS, persist PostgreSQL data, and apply migrations without exposing Postgres publicly.
+  - Final result: production image built successfully and ran as UID 1001; the root route returned HTTP 200; Compose configuration and all 39 tests, lint, typecheck, and Next build pass. `npm audit --omit=dev` still reports four high-severity Prisma CLI transitive advisories; a Prisma major upgrade is not included.
 
 ## Baseline Decisions
 
@@ -402,3 +418,5 @@
 - Start `npm run worker` in a separate terminal when you want new simulated blocks to appear in the explorer.
 - Support is an internal admin-operated chat; no external support provider or email delivery is configured.
 - If an authenticated wallet is available, visually verify Recovery phrase, Export encrypted keystore, and Change passcode open only their slide-up sheets; do not create a wallet solely for verification.
+- If an authenticated wallet is available, verify switching and confirmed deletion across multiple saved wallets; do not alter or delete an existing wallet solely for verification.
+- Choose a VPS/domain, create production-only secrets, and review the Prisma 7 migration needed to resolve current runtime dependency advisories before public launch.
