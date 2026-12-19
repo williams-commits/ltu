@@ -523,6 +523,11 @@
   - [x] Add an installable web manifest and Apple home-screen metadata.
   - Acceptance: browser tab, Android/PWA install, and iOS Add to Home Screen resolve recognizable Ult icons; icon files match the declared dimensions and manifest routes build successfully.
   - Final result: added 192px and 512px PWA icons, a 180px Apple touch icon, a responsive SVG favicon, standalone web manifest, and Apple web-app metadata. Confirmed emitted head tags/manifest and PNG dimensions; ESLint, TypeScript, production build, and `git diff --check` pass.
+- [x] Phase 83: Hide internal network identifier in explorer UI
+  - [x] Render the internal `ult-demo-1` identifier as the public-facing `ult-network` label in transaction details.
+  - [x] Preserve the canonical stored payload and signing/API network identifiers.
+  - Acceptance: the transaction details UI never exposes `ult-demo-1`, while signed payload storage and validation continue using the internal identifier unchanged.
+  - Final result: transaction details now replace the internal ID with its `ult-network` display label only in the rendered payload; signed/stored data remains unchanged. Targeted ESLint, production build/TypeScript, and `git diff --check` pass.
 
 ## Baseline Decisions
 

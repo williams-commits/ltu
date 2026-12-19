@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/prisma";
-import { ASSET_DECIMALS } from "@/lib/constants";
+import { ASSET_DECIMALS, NETWORK } from "@/lib/constants";
 import { PageHeader } from "@/components/headers";
 
 export const instant = false;
@@ -43,7 +43,11 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       </main>
     );
   }
-  const payload = JSON.parse(transaction.signedPayload) as Record<string, unknown>;
+  const signedPayload = JSON.parse(transaction.signedPayload) as Record<string, unknown>;
+  const displayPayload = {
+    ...signedPayload,
+    ...(signedPayload.network === NETWORK ? { network: "ult-network" } : {}),
+  };
   const chain = transaction.asset === "USDC" ? "ETH" : transaction.asset;
   const transactionType = transaction.type === "ADMIN_SEND"
     ? "Received"
@@ -86,7 +90,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       <Card className="explorer-detail-card">
         <CardHeader><CardTitle>Signed payload</CardTitle><CardDescription>Human-readable fields used by the ledger signature.</CardDescription></CardHeader>
         <CardContent>
-          <pre className="explorer-payload">{JSON.stringify(payload, null, 2)}</pre>
+          <pre className="explorer-payload">{JSON.stringify(displayPayload, null, 2)}</pre>
           <details className="explorer-signature">
             <summary>Show signature</summary>
             <code>{transaction.signature}</code>
