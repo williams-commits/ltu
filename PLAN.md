@@ -512,12 +512,17 @@
   - Acceptance: only encrypted backups are persisted; admins need an ADMIN session and configured recovery passphrase to reveal a backup; users retain passcode-gated local recovery.
   - Security decision: the server-only environment key encrypts backups; the generated admin passphrase is an additional application access gate, not a second cryptographic key. Users continue to reveal their local copy with their own passcode.
   - Final result: wallet phrases are verified against the signed wallet before encrypted backup upsert; one-time setup/confirmation and passphrase rotation are ADMIN-only; recovery access is audited and returned with no-store headers. Local migration applied; Prisma validation/status, targeted ESLint, TypeScript, production build, all 67 tests, and `git diff --check` pass.
-- [ ] Phase 81: Redesign mnemonic wallet workflows
+- [x] Phase 81: Redesign mnemonic wallet workflows
   - [x] Rebuild mnemonic display and verification as full-height, safe-area-aware steps that follow the passcode screen's shared hierarchy.
   - [x] Align import phrase entry and passcode setup progress with the same workflow architecture.
   - [x] Preserve phrase validation, server-backup disclosure, local passcode encryption, and back/reset behavior.
   - Acceptance: create, verify, secure, import, and unlock screens share the established dark/cyan design language, readable mobile layouts, clear progress, accessible controls, and bottom-safe primary actions; wallet behavior and recovery protections remain unchanged.
   - Final result: phrase display, hide/reveal controls, verification prompts, import passcode progression, and safe-area primary actions checked in the browser without persisting a wallet. Clipboard success now uses a status announcement rather than error styling. Targeted ESLint, TypeScript, all 67 tests, production build, and `git diff --check` pass.
+- [x] Phase 82: Add Ult phone and installable web icons
+  - [x] Build a home-screen-safe icon set using the existing cyan Ult flame and dark brand background.
+  - [x] Add an installable web manifest and Apple home-screen metadata.
+  - Acceptance: browser tab, Android/PWA install, and iOS Add to Home Screen resolve recognizable Ult icons; icon files match the declared dimensions and manifest routes build successfully.
+  - Final result: added 192px and 512px PWA icons, a 180px Apple touch icon, a responsive SVG favicon, standalone web manifest, and Apple web-app metadata. Confirmed emitted head tags/manifest and PNG dimensions; ESLint, TypeScript, production build, and `git diff --check` pass.
 
 ## Baseline Decisions
 
@@ -528,6 +533,7 @@
 
 ## NEXT STEPS
 
+- Deploy this revision over HTTPS; Android can install through the browser's install/Add to Home Screen option, while iPhone users can use Safari Share > Add to Home Screen.
 - For production deployment, set and securely back up `WALLET_BACKUP_ENCRYPTION_KEY` in `.env.production`; then sign in as ADMIN, open Wallets, generate and confirm the admin recovery passphrase, and save it offline.
 - Existing wallets receive a server backup the next time they successfully sign in after this feature is deployed.
 - For real account-data verification, open `/admin?tab=wallets` in an authenticated admin session; the previous UI pass verified search, pagination, and collapsing with synthetic browser responses.

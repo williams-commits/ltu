@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -15,12 +15,25 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Ult Wallet",
   description: "Ledger for Ultiverse",
+  applicationName: "Ult",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Ult",
+  },
   icons: {
     icon: [
-      { url: "/ult-flame-v2.svg", type: "image/svg+xml" },
+      { url: "/ult-app-icon.svg", type: "image/svg+xml" },
+      { url: "/ult-icon-192.png", type: "image/png", sizes: "192x192" },
+      { url: "/ult-icon-512.png", type: "image/png", sizes: "512x512" },
     ],
-    shortcut: "/ult-flame-v2.svg",
+    shortcut: "/ult-icon-192.png",
+    apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }],
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#111111",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
