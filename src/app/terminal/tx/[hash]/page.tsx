@@ -21,11 +21,15 @@ function formatAmount(value: string, asset: string) {
 }
 
 function labelAddress(value: string) {
-  if (value === "ADMIN_TREASURY") return "Admin treasury";
+  if (value === "ADMIN_TREASURY") return "";
   if (value === "FAUCET_TREASURY") return "Faucet treasury";
   if (value === "GENESIS") return "Genesis";
   if (value === "TREASURY") return "Treasury";
   return value;
+}
+
+function labelAccountKind(kind: string) {
+  return kind.toLowerCase().replaceAll("_", " ").replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
 }
 
 export default async function TransactionPage({ params }: { params: Promise<{ hash: string }> }) {
@@ -103,7 +107,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
         <CardContent className="explorer-detail-rows">
           {transaction.entries.map((entry) => (
             <div key={entry.id}>
-              <span>{entry.account.kind.replaceAll("_", " ")} · {entry.asset}</span>
+              <span>{labelAccountKind(entry.account.kind)} · {entry.asset}</span>
               <strong>{formatAmount(entry.amountBase, entry.asset)}</strong>
             </div>
           ))}

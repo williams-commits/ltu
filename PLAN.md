@@ -528,6 +528,10 @@
   - [x] Preserve the canonical stored payload and signing/API network identifiers.
   - Acceptance: the transaction details UI never exposes `ult-demo-1`, while signed payload storage and validation continue using the internal identifier unchanged.
   - Final result: transaction details now replace the internal ID with its `ult-network` display label only in the rendered payload; signed/stored data remains unchanged. Targeted ESLint, production build/TypeScript, and `git diff --check` pass.
+- [x] Phase 84: Humanize transaction journal labels
+  - [x] Display account kinds in journal entries as title case instead of raw enum casing.
+  - Acceptance: values such as `ADMIN_TREASURY` display as “Admin Treasury” (not uppercase enum text), with stored account kinds unchanged.
+  - Final result: journal entry enum values render in title case (for example, `ADMIN_TREASURY` becomes “Admin Treasury”); storage is unchanged. Targeted ESLint, TypeScript, and `git diff --check` pass.
 
 ## Baseline Decisions
 
