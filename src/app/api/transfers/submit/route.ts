@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSessionWallet } from "@/lib/session";
 import { submitLedgerTransaction } from "@/lib/ledger-engine";
+import { SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 import { verifySenderSignature, SignedPayload } from "@/lib/ledger";
 import { FEES } from "@/lib/constants";
 import { humanAmountToBase } from "@/lib/amount";
@@ -16,7 +17,7 @@ export async function POST(request: NextRequest) {
       chain: z.enum(["ETH", "CRO", "BTC", "SOL"]),
       from: z.string(),
       to: z.string(),
-      asset: z.enum(["ETH", "BTC", "SOL", "CRO", "USDC"]),
+      asset: z.enum(SUPPORTED_ASSETS),
       amountBase: z.string(),
       feeBase: z.string(),
       nonce: z.number().int().positive(),

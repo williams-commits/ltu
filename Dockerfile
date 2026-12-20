@@ -31,6 +31,7 @@ RUN npm ci --omit=dev \
 COPY --from=build --chown=app:app /app/.next ./.next
 COPY --from=build --chown=app:app /app/public ./public
 COPY --from=build --chown=app:app /app/src ./src
+COPY --from=build --chown=app:app /app/scripts ./scripts
 COPY --from=build --chown=app:app /app/workers ./workers
 COPY --from=build --chown=app:app /app/next.config.ts ./next.config.ts
 COPY --from=build --chown=app:app /app/tsconfig.json ./tsconfig.json

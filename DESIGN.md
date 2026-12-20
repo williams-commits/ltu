@@ -67,7 +67,7 @@ The supplied Explore screenshot is the authoritative color and surface reference
 - Keep shared components aligned to the palette and type/spacing rules above; use `src/lib/utils.ts` `cn()` for class composition.
 - Preserve the screenshot palette in the existing CSS tokens; keep interactive primitives Radix-backed and source-owned under `src/components/ui`.
 - The admin workspace is the first consumer of this foundation; use the same primitives for subsequent screenshot-led page polish.
-- Explorer pages use compact dark cards, chain-mark initials, monospace hashes, status badges, and cyan-focused search/filters; on mobile, use a swipeable recent-block strip and compact transaction rows to surface activity sooner. Keep the internal-ledger and no-real-funds disclosure prominent; never imply RPC-backed on-chain activity.
+- The Explorer leads with read-only Bitcoin mainnet, Ethereum mainnet, and Solana mainnet-beta data: current block height/slot, recent blocks, and source freshness. Use TxID for Bitcoin and signature for Solana; keep source status visible and isolate provider outages by network. Merge public-chain and Ult wallet records into one searchable activity list, with an explicit Public chain or Ult internal marker on every row. Public transaction rows open an in-app transaction detail page populated from live provider data, never an external explorer transaction page; existing Ult transaction rows keep their internal detail route. Ult transfers are not broadcast to public chains. Preserve compact dark cards, chain-specific marks, monospace identifiers, and the cyan-focused responsive layout; never substitute generated records for unavailable public-chain data.
 
 ## Motion
 Use restrained 160–220 ms opacity/transform transitions; no spring-heavy or decorative animation.
@@ -81,7 +81,7 @@ The signed-out welcome screen uses the centered 430px wallet frame, an accessibl
 - Do preserve the near-black monochrome canvas and cyan primary actions.
 - Do make balances, asset names, and action hierarchies prominent.
 - Do keep mobile layouts close to the provided 768 px-wide screenshots while centering the same phone-width frame on desktop.
-- Do clearly label Ult Network and distinguish ledger activity from on-chain transfers.
+- Do clearly label Ult Network and distinguish its activity from public-chain activity.
 - Don't include Google login, external bank links, enabled trading/perps execution, executable swaps/bridges, staking, or RPC/network selectors.
 - Don't present swap rates or gas fees as available; the Swap & Bridge page is a non-executable screenshot-led preview only.
 - Don't imply market-only listings are wallet-supported; only ETH, BTC, SOL, CRO, and USDC have ledger balances and transfer flows.

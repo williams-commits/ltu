@@ -1,6 +1,8 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { parseBigInt, SignedPayload, simHash } from "./ledger";
 import { Asset, FEES } from "./constants";
+import { getAssetsForChain } from "./asset-metadata";
+import { createProtocolTransactionData } from "./protocol-transactions";
 
 export type SubmitInput = {
   payload: SignedPayload;
@@ -131,6 +133,15 @@ export async function submitLedgerTransaction(
     if (balance < amount + fee) throw new Error("Insufficient balance");
 
     const hash = simHash(input.payload, input.signature);
+    const evmNonce = input.payload.chain === "ETH" || input.payload.chain === "CRO"
+      ? await tx.transaction.count({
+          where: {
+            from: input.payload.from,
+            asset: { in: getAssetsForChain(input.payload.chain) },
+          },
+        })
+      : 0;
+    const protocolData = createProtocolTransactionData(input.payload, hash, evmNonce);
     const transaction = await tx.transaction.create({
       data: {
         simHash: hash,
@@ -140,6 +151,7 @@ export async function submitLedgerTransaction(
         asset: input.payload.asset,
         amountBase: input.payload.amountBase,
         feeBase: input.payload.feeBase,
+        protocolData,
         nonce,
         signedPayload: JSON.stringify(input.payload),
         signature: input.signature,

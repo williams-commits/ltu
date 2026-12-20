@@ -10,6 +10,7 @@
     "worker": "tsx workers/confirmation.ts",
     "seed": "prisma migrate dev && prisma db seed",
     "normalize:ledger": "tsx scripts/normalize-simulated-ledger.ts",
+    "backfill:protocol-data": "tsx scripts/backfill-protocol-transaction-data.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"

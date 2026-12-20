@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { submitLedgerTransaction } from "./ledger-engine";
 import { SignedPayload } from "./ledger";
+import { parseProtocolTransactionData } from "./protocol-transactions";
 
 const prisma = new PrismaClient();
 const runId = randomUUID();
@@ -43,6 +44,9 @@ describe("ledger concurrency", () => {
     expect(transaction).not.toBeNull();
     expect(transaction?.entries).toHaveLength(3);
     expect(transaction?.entries.reduce((sum, entry) => sum + BigInt(entry.amountBase), 0n)).toBe(0n);
+    const protocolData = parseProtocolTransactionData(transaction?.protocolData);
+    expect(protocolData?.format).toBe("evm-etherscan-v1");
+    if (protocolData?.format === "evm-etherscan-v1") expect(protocolData.nonce).toBe(0);
     await expect(submitLedgerTransaction(prisma, {
       payload,
       signature:"sim_test_signature",

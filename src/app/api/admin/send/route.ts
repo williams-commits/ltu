@@ -10,6 +10,7 @@ import { getAdminMnemonic } from "@/lib/platform";
 import { signTreasuryPayload, treasuryAddress } from "@/lib/treasury";
 import { isChainCompatible, validateAddress } from "@/lib/address";
 import { humanAmountToBase } from "@/lib/amount";
+import { SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -17,7 +18,7 @@ export async function POST(request: NextRequest) {
   if (actor?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const body = z.object({
     to: z.string(),
-    asset: z.enum(["ETH", "BTC", "SOL", "CRO", "USDC"]),
+    asset: z.enum(SUPPORTED_ASSETS),
     amount: z.string(),
   }).safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });

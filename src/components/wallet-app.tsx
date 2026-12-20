@@ -77,6 +77,8 @@ import {
   type LocalWalletRecord,
 } from "@/lib/client/keystore";
 import { ASSET_DECIMALS, FEES, NETWORK } from "@/lib/constants";
+import { ASSET_METADATA, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import { getExplorerNetwork } from "@/lib/explorer-networks";
 import {
   emptyCurrencyPairs,
   emptyMarketAssets,
@@ -165,14 +167,7 @@ type SupportConversationRow = {
   messages: SupportMessageRow[];
   _count?: { messages: number };
 };
-const ASSETS: Asset[] = ["BTC", "ETH", "USDC", "CRO", "SOL"];
-const SEND_NETWORKS: Record<Asset, { chain: SignedPayload["chain"]; label: string }> = {
-  BTC: { chain: "BTC", label: "Bitcoin" },
-  ETH: { chain: "ETH", label: "Ethereum" },
-  USDC: { chain: "ETH", label: "Ethereum" },
-  CRO: { chain: "CRO", label: "Cronos" },
-  SOL: { chain: "SOL", label: "Solana" },
-};
+const ASSETS: Asset[] = SUPPORTED_ASSETS;
 const PERPS_PAIR_OPTIONS = [
   { symbol: "BTC", leverage: "100x" },
   { symbol: "ETH", leverage: "50x" },
@@ -879,7 +874,7 @@ export default function WalletApp() {
 
   const activeAddress = useMemo(
     () => {
-      const chain = SEND_NETWORKS[selectedAsset].chain;
+      const chain = ASSET_METADATA[selectedAsset].chain;
       const directAddress = wallets.find((wallet) => wallet.chain === chain)?.address;
       if (directAddress) return directAddress;
       if (chain === "ETH") return wallets.find((wallet) => wallet.chain === "CRO")?.address ?? "";
@@ -888,7 +883,7 @@ export default function WalletApp() {
     },
     [selectedAsset, wallets],
   );
-  const isRecipientAddressValid = validateAddress(SEND_NETWORKS[selectedAsset].chain, recipient.trim());
+  const isRecipientAddressValid = validateAddress(ASSET_METADATA[selectedAsset].chain, recipient.trim());
 
   const totalUsd = useMemo(
     () => ASSETS.reduce((total, asset) => total + baseAmountAsNumber(balances[asset], asset) * prices[asset], 0),
@@ -1596,7 +1591,7 @@ export default function WalletApp() {
       const content = (await decryptKeystore(sendPasscode, keystore)) as { derived: DerivedWallet };
       const keys = content.derived;
       setWalletKeys(keys);
-      const chain = SEND_NETWORKS[selectedAsset].chain;
+      const chain = ASSET_METADATA[selectedAsset].chain;
       const walletKey = chain === "ETH" ? keys.eth : chain === "CRO" ? keys.cro : chain === "BTC" ? keys.btc : keys.sol;
       const quoteResponse = await fetch("/api/transfers/quote", {
         method: "POST",
@@ -2924,7 +2919,7 @@ export default function WalletApp() {
               <p className="token-management-empty">No tokens match “{tokenSearch}”. Try another name or symbol.</p>
             )}
           </div>
-          <p className="disclaimer"><ShieldCheck size={15} /> Only BTC, ETH, SOL, CRO, and USDC have ledger balances.</p>
+          <p className="disclaimer"><ShieldCheck size={15} /> Only {ASSETS.join(", ")} have ledger balances.</p>
         </main>
       )}
 
@@ -3016,9 +3011,9 @@ export default function WalletApp() {
             <div className="send-network-section">
               <p className="send-field-title">Network</p>
               <div className="send-network-options">
-                <span className="send-network-chip" aria-label={`${SEND_NETWORKS[selectedAsset].label} selected`}>
+                <span className="send-network-chip" aria-label={`${getExplorerNetwork(ASSET_METADATA[selectedAsset].chain)?.name ?? selectedAsset} selected`}>
                   <span className="network-dot" />
-                  {SEND_NETWORKS[selectedAsset].label}
+                  {getExplorerNetwork(ASSET_METADATA[selectedAsset].chain)?.name ?? selectedAsset}
                 </span>
               </div>
               {/* <p className="send-network-note">Transfers are recorded on the Ult Network.</p> */}
@@ -3034,13 +3029,13 @@ export default function WalletApp() {
                 aria-invalid={recipient.trim().length > 0 && !isRecipientAddressValid}
                 aria-describedby={`send-recipient-help${sendAddressHelpOpen ? " send-recipient-help-detail" : ""}`}
                 onChange={(event) => setRecipient(event.target.value.trim())}
-                placeholder={`Enter ${SEND_NETWORKS[selectedAsset].label} address`}
+                placeholder={`Enter ${getExplorerNetwork(ASSET_METADATA[selectedAsset].chain)?.name ?? selectedAsset} address`}
               />
               <button type="button" className="recipient-qr-button" disabled aria-label="QR scanning unavailable" title="Camera scanning is unavailable"><QrCode size={20} /></button>
             </div>
             <p className={`send-recipient-help${recipient.trim() && !isRecipientAddressValid ? " send-recipient-help-error" : ""}`} id="send-recipient-help">
               {recipient.trim() && !isRecipientAddressValid
-                ? `Enter a valid ${SEND_NETWORKS[selectedAsset].label} address.`
+                ? `Enter a valid ${getExplorerNetwork(ASSET_METADATA[selectedAsset].chain)?.name ?? selectedAsset} address.`
                 : (
                   <>
                     Only addresses with same network can receive.{" "}
@@ -3139,7 +3134,7 @@ export default function WalletApp() {
       {view === "send-review" && (
         <main className="wallet-main flow-main send-page send-review-page">
           <ScreenHeader title="Review transfer" onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
-          <div className="review-asset"><AssetMark asset={selectedAsset} /><div><b>{ASSET_NAMES[selectedAsset]}</b><small>{SEND_NETWORKS[selectedAsset].label} · Ult ledger</small></div></div>
+          <div className="review-asset"><AssetMark asset={selectedAsset} /><div><b>{ASSET_NAMES[selectedAsset]}</b><small>{getExplorerNetwork(ASSET_METADATA[selectedAsset].chain)?.name ?? selectedAsset} · Wallet</small></div></div>
           <div className="review-total">
             <b>{amount} <span>{selectedAsset}</span></b>
             <small>≈ {formatUsd((Number(amount || 0) || 0) * prices[selectedAsset])}</small>
@@ -3150,7 +3145,7 @@ export default function WalletApp() {
             <ReviewLine label="Fee" value={`${formatBase(FEES[selectedAsset], selectedAsset)} ${selectedAsset}`} />
             <ReviewLine label="Total" value={`${formatBase((BigInt(amountToBase(amount, selectedAsset)) + BigInt(FEES[selectedAsset])).toString(), selectedAsset)} ${selectedAsset}`} strong />
           </div>
-          <div className="ledger-disclosure-card"><ShieldCheck size={17} /><span>Ult Network transfer. This transaction is recorded in the Ult ledger and is sent on-chain.</span></div>
+          <div className="ledger-disclosure-card"><ShieldCheck size={17} /><span>Wallet activity is simulated and is not broadcast to public networks.</span></div>
           <div className="send-review-actions">
             <label className="field-label" htmlFor="send-confirm-passcode">Confirm with your 6-digit passcode</label>
             <Input id="send-confirm-passcode" className="wallet-input passcode-field" type="password" inputMode="numeric" maxLength={6} value={sendPasscode} onChange={(event) => setSendPasscode(event.target.value.replace(/\D/g, ""))} />
@@ -3167,7 +3162,7 @@ export default function WalletApp() {
           <ScreenHeader title="Receive address" onBack={navigateBack} right={<button className="icon-button" aria-label="Close receive" onClick={() => setView("home")}><X size={23} /></button>} />
           <div className="receive-content">
             <div className="qr-frame">
-              <QRCodeSVG value={activeAddress || "ult-internal-address-unavailable"} size={176} bgColor="#ffffff" fgColor="#111111" level="M" />
+              <QRCodeSVG value={activeAddress || ""} size={176} bgColor="#ffffff" fgColor="#111111" level="M" />
               <button
                 className={`qr-mark qr-mark-${selectedAsset.toLowerCase()}`}
                 type="button"
@@ -3231,7 +3226,7 @@ export default function WalletApp() {
               <span className="earn-preview-badge">Preview</span>
             </div>
             <div className="earn-recommended-grid">
-              {(["BTC", "USDC", "ETH", "CRO", "SOL"] as Asset[]).map((asset) => (
+              {ASSETS.map((asset) => (
                 <button
                   type="button"
                   className="earn-recommended-card"
@@ -3415,7 +3410,7 @@ export default function WalletApp() {
           <section className="swap-pair-card" aria-label="Swap pair">
             <div className="swap-side">
               <div className="swap-side-meta">
-                <span className="swap-network-label" aria-label="Ult internal ledger"><i />Network</span>
+                <span className="swap-network-label" aria-label="Wallet network"><i />Network</span>
                 <button
                   type="button"
                   className="swap-max-button"
@@ -3464,7 +3459,7 @@ export default function WalletApp() {
             </button>
             <div className="swap-side swap-side-destination">
               <div className="swap-side-meta">
-                <span className="swap-network-label" aria-label="Ult internal ledger"><i />Network</span>
+                <span className="swap-network-label" aria-label="Wallet network"><i />Network</span>
               </div>
               <div className="swap-main-row">
                 <div className="swap-token-control">
@@ -3856,7 +3851,7 @@ export default function WalletApp() {
               <AssetMark asset={earnDepositAsset} />
               <span>
                 <b>Balance {earnDepositAsset}</b>
-                <small>Ult ledger</small>
+                <small>Wallet balance</small>
               </span>
               <strong>{earnDepositBalanceDisplay} {earnDepositAsset}</strong>
               <button

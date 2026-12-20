@@ -60,16 +60,16 @@ enum SupportSenderRole {
 }
 
 model User {
-  walletId  String   @id
-  handle    String?  @unique
-  role      Role     @default(USER)
-  createdAt DateTime @default(now())
-  wallets   Wallet[]
-  recoveryBackup WalletRecoveryBackup?
-  accounts  Account[]
-  sessions  Session[]
-  claims    FaucetClaim[]
-  audits    AuditLog[]
+  walletId             String                @id
+  handle               String?               @unique
+  role                 Role                  @default(USER)
+  createdAt            DateTime              @default(now())
+  wallets              Wallet[]
+  recoveryBackup       WalletRecoveryBackup?
+  accounts             Account[]
+  sessions             Session[]
+  claims               FaucetClaim[]
+  audits               AuditLog[]
   supportConversations SupportConversation[]
 }
 
@@ -118,24 +118,24 @@ model WalletRecoveryBackup {
 }
 
 model Account {
-  id        String      @id @default(cuid())
-  walletId  String?
-  kind      AccountKind
-  asset     Asset
-  user      User?       @relation(fields: [walletId], references: [walletId])
-  entries   JournalEntry[]
+  id       String         @id @default(cuid())
+  walletId String?
+  kind     AccountKind
+  asset    Asset
+  user     User?          @relation(fields: [walletId], references: [walletId])
+  entries  JournalEntry[]
 
   @@unique([walletId, kind, asset])
   @@index([kind, asset])
 }
 
 model JournalEntry {
-  id        String   @id @default(cuid())
-  txId      String
-  accountId String
-  amountBase String
-  asset     Asset
-  account   Account  @relation(fields: [accountId], references: [id])
+  id          String      @id @default(cuid())
+  txId        String
+  accountId   String
+  amountBase  String
+  asset       Asset
+  account     Account     @relation(fields: [accountId], references: [id])
   transaction Transaction @relation(fields: [txId], references: [id])
 
   @@index([txId])
@@ -151,6 +151,7 @@ model Transaction {
   asset          Asset
   amountBase     String
   feeBase        String
+  protocolData   Json?
   nonce          Int
   status         TransactionStatus @default(PENDING)
   signedPayload  String
@@ -162,10 +163,10 @@ model Transaction {
   createdAt      DateTime          @default(now())
   entries        JournalEntry[]
 
+  @@unique([from, asset, nonce])
   @@index([status, createdAt])
   @@index([from, asset])
   @@index([to, asset])
-  @@unique([from, asset, nonce])
 }
 
 model SimBlock {
@@ -189,19 +190,19 @@ model FaucetClaim {
 }
 
 model FaucetConfig {
-  asset      Asset  @id
-  dripBase   String
+  asset       Asset    @id
+  dripBase    String
   cooldownSec Int
-  updatedAt  DateTime @updatedAt
+  updatedAt   DateTime @updatedAt
 }
 
 model AuditLog {
-  id             String   @id @default(cuid())
-  actorWalletId  String
-  action         String
-  meta           Json
-  createdAt      DateTime @default(now())
-  actor          User     @relation(fields: [actorWalletId], references: [walletId])
+  id            String   @id @default(cuid())
+  actorWalletId String
+  action        String
+  meta          Json
+  createdAt     DateTime @default(now())
+  actor         User     @relation(fields: [actorWalletId], references: [walletId])
 
   @@index([createdAt])
 }

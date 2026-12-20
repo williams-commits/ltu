@@ -2,7 +2,7 @@
 
 This deployment runs the Next.js app, PostgreSQL, the confirmation worker, and Caddy on one VPS. Caddy obtains and renews HTTPS certificates automatically. PostgreSQL is only reachable on Docker's private network; only ports 80 and 443 are published.
 
-This application currently records transfers on its internal ledger. It does not submit blockchain transactions or credit external on-chain deposits. Hosting it does not make it a real-funds wallet.
+The app's own wallet transfers are internal records; they are not submitted to a blockchain, and external on-chain deposits are not credited. `/terminal` separately reads public Bitcoin, Ethereum, and Solana mainnet data for display only. Hosting it does not make it a real-funds wallet.
 
 ## 1. Prepare a VPS and domain
 
@@ -42,6 +42,7 @@ Edit `.env.production`:
 - Generate `WALLET_BACKUP_ENCRYPTION_KEY` with `openssl rand -hex 32`. Keep it server-only and back it up in a secret manager separate from the database; losing it permanently makes existing server recovery backups unreadable. The production Compose app service passes this value into the application; if you add it after the app has started, recreate the app container for the setting to take effect.
 - Replace the database password and update both `POSTGRES_PASSWORD` and the password in `DATABASE_URL`. URL-encode special characters in the URL password, or use a password consisting of URL-safe characters.
 - Set a unique `TREASURY_PASSPHRASE`.
+- The Explorer uses public, read-only providers for Bitcoin (`BTC_ESPLORA_URL`), Ethereum (`ETH_RPC_URL`), and Solana (`SOL_RPC_URL`). The defaults are already set in `docker-compose.production.yml`; optionally replace them with providers you operate or have permission to use. Keep any provider credentials in these server-only variables, never in `NEXT_PUBLIC_*` settings. Public providers may rate-limit or change availability; affected networks will show degraded/unavailable status rather than fabricated chain data. No provider is used to sign or broadcast transactions.
 - Generate separate, secure BIP39 phrases for `ADMIN_MNEMONIC` and `SUPPORT_MNEMONIC`. Store them in an appropriate offline password manager or secret store. Never use example/demo phrases, share them in chat, or commit `.env.production`.
 - Back up the admin and support secrets securely. Losing them can prevent access to the corresponding seeded accounts.
 - After signing in as ADMIN, open Wallets and generate the admin recovery passphrase. Save it in an offline password manager; it is shown once and is required for server-side wallet recovery. The ADMIN session can rotate it if lost.
@@ -86,6 +87,22 @@ docker compose --env-file .env.production -f docker-compose.production.yml ps
 ```
 
 The migration service runs `prisma migrate deploy`; it does not use development migrations. The app and worker only start after that migration container exits successfully.
+
+To populate the chain-shaped display metadata for eligible historical transfers, first take a database backup, then run a dry-run report from the release checkout:
+
+```sh
+docker compose --env-file .env.production -f docker-compose.production.yml run --rm --no-deps \
+  --entrypoint npm app run backfill:protocol-data
+```
+
+If the eligible and skipped counts look correct, apply the metadata-only backfill:
+
+```sh
+docker compose --env-file .env.production -f docker-compose.production.yml run --rm --no-deps \
+  --entrypoint npm app run backfill:protocol-data -- --apply
+```
+
+The script is idempotent and only writes the nullable `Transaction.protocolData` field. It does not modify signed payloads, transaction IDs, nonces, statuses, journal entries, balances, or timestamps. Genesis, wallet-reset, invalid, and inconsistent records are reported and skipped. The generated fields are illustrative Ult templates, not recovered real-chain data.
 
 ## 5. Backups and operations
 

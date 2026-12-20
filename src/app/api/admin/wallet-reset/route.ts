@@ -5,6 +5,7 @@ import { getSessionWallet } from "@/lib/session";
 import { FEES, NETWORK } from "@/lib/constants";
 import { getNextNonce } from "@/lib/ledger-engine";
 import { compatibleWalletChains } from "@/lib/address";
+import { SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest) {
   if (actor?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const body = z.object({
     targetWalletId: z.string(),
-    asset: z.enum(["ETH", "BTC", "SOL", "CRO", "USDC"]),
+    asset: z.enum(SUPPORTED_ASSETS),
   }).safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Invalid reset request" }, { status: 400 });
 

@@ -532,13 +532,80 @@
   - [x] Display account kinds in journal entries as title case instead of raw enum casing.
   - Acceptance: values such as `ADMIN_TREASURY` display as “Admin Treasury” (not uppercase enum text), with stored account kinds unchanged.
   - Final result: journal entry enum values render in title case (for example, `ADMIN_TREASURY` becomes “Admin Treasury”); storage is unchanged. Targeted ESLint, TypeScript, and `git diff --check` pass.
+- [x] Phase 85: Improve Ult ledger explorer language and network detail
+  - [x] Add accurate per-network address-format and asset-routing profiles with selectable network filters.
+  - [x] Replace misleading public-chain terminology with precise internal ledger transaction, block, and confirmation labels.
+  - Acceptance: Ethereum, Bitcoin, Solana, and Cronos each show their supported address format/assets; all simulated blocks/confirmations are identified as internal ledger records, not public-chain data.
+  - Final result: added selectable Ethereum (EVM hex), Bitcoin (BIP-84 Native SegWit), Solana (Ed25519/Base58), and Cronos (EVM-compatible) profiles with ledger asset routing, internal confirmation targets, and latest ledger heights. Clarified transaction/block IDs, status, and block/confirmation wording in the explorer and detail page. Mobile browser checks confirmed four profiles, working network filtering, and no horizontal overflow; profile tests (6), targeted ESLint, TypeScript, and `git diff --check` pass.
+- [x] Phase 86: Use familiar network-specific explorer terminology
+  - [x] Replace generic ledger/demo wording with explorer labels used for Ethereum, Bitcoin, Solana, and Cronos.
+  - [x] Show transaction hash, TxID, or signature and block height or slot as appropriate; remove unsupported confirmation-target metrics.
+  - [x] Keep a concise, accurate disclosure that Ult Network activity is not public-chain data.
+  - Acceptance: each network uses appropriate labels, Solana uses slot/signature terminology without a confirmation count, and no explorer page calls its activity a ledger or implies public-chain indexing.
+  - Final result: Ethereum/Cronos use transaction hash and block-height terminology, Bitcoin uses TxID/block height, and Solana uses signature/slot without a confirmation count. Removed internal confirmation-target cards and kept one concise public-chain disclosure. Verified the 390px mobile explorer and Solana transaction details with no horizontal overflow. Targeted lint, TypeScript, all 73 tests, production build in an isolated copy, and `git diff --check` pass. Terminology was checked against official Etherscan API docs, Solscan docs, and Blockstream Esplora API docs; Etherscan's explorer UI could not be fetched because of a DNS/transport failure.
+- [x] Phase 87: Connect live Bitcoin, Ethereum, and Solana mainnets
+  - [x] Add read-only server integrations for Bitcoin via Blockstream Esplora, Ethereum via public JSON-RPC, and Solana mainnet-beta via Solana JSON-RPC, with bounded timeouts and validated responses.
+  - [x] Show actual recent blocks/slots and transaction IDs/signatures with links to public explorers; keep Ult wallet records visibly separate.
+  - [x] Expose provider status per network without synthetic fallbacks; support server-only endpoint overrides in production configuration.
+  - [x] Add focused provider/API tests and verify live data, mobile layout, typecheck, lint, test suite, and production build.
+  - Acceptance: `/terminal` displays current mainnet block heights/slots and recent chain records for BTC/ETH/SOL, provider failures are visible and isolated to that network, and internal Ult transfers are never presented as public-chain activity.
+  - Implementation decisions: use public read-only endpoints without requiring API keys (`BTC_ESPLORA_URL`, `ETH_RPC_URL`, `SOL_RPC_URL` overrides); poll the browser at a bounded interval and cache provider snapshots briefly in-process; keep broadcast/signing disabled and use external explorer links for full transaction pages.
+  - Final result: `/terminal` now shows live Bitcoin blocks and TxIDs, Ethereum blocks and transaction hashes, and finalized Solana slots and signatures, with provider/source state, fees, transaction details, freshness, and public explorer links. Internal Ult activity is labeled separately and synthetic blocks/heights are no longer queried by the internal activity API. Added per-network response validation, eight-second timeouts, 15-second server snapshot caching/request coalescing, and isolated degraded/unavailable states with no synthetic fallback. Verified live heights and recent records for all three networks, responsive 390px browser layout with no horizontal overflow, 77 tests, lint, typecheck, production build, and `git diff --check`.
+- [x] Phase 88: Unify public and Ult Explorer transactions
+  - [x] Remove the internal wallet statistics and network-format cards shown in the supplied screenshot.
+  - [x] Merge public-chain and Ult records into one searchable/filterable transaction list while retaining clear source and network/status distinctions.
+  - [x] Route public transactions to an in-app transaction detail page populated from live chain data; keep existing Ult transaction detail behavior and stop sending public transaction clicks to external explorer pages.
+  - [x] Add focused route/provider tests and verify desktop/mobile layouts, lint, typecheck, full tests, build, and whitespace checks.
+  - Acceptance: the screenshot's stats/network-format area is gone; public and internal records share the Explorer activity list; public TxID/hash/signature clicks open an in-app detail view with genuine public data and no external transaction-page redirect; existing internal transaction links still resolve as before.
+  - Implementation decisions: use `/terminal/tx/public/[chain]/[id]` for public detail URLs so public hashes cannot collide with internal IDs; keep public identifiers and source/network/status visibly identified, and use server-side provider lookups for the detail view rather than relying on a short-lived list snapshot.
+  - Final result: removed the requested stats/network-format panel; combined both transaction sources in one searchable, chronologically merged activity card with clear Public chain/Internal badges; removed external explorer links; added chain-specific BTC UTXO, ETH receipt/gas, and Solana account/log details at `/terminal/tx/public/[chain]/[id]`. Live pages for BTC, ETH, and SOL returned 200 with real provider data; browser checks confirmed the old screenshot panels are absent, all 24 public and 9 Ult rows appear in one list, public clicks stay in-app, internal links retain their prior route, and desktop/mobile layouts have no horizontal overflow. All 80 tests, lint, typecheck, production build, and `git diff --check` pass.
+- [x] Phase 89: Align internal transaction records to native chain models
+  - [x] Map transaction creation, persistence, and details for Bitcoin UTXO; Ethereum/Cronos EVM; Solana account/instruction; and token-transfer semantics.
+  - [x] Design an extensible, validated transaction payload for native assets and future tokens without breaking existing wallet balances, journal entries, or saved transaction links.
+  - [x] Present internal records using the respective network's terminology and data layout while clearly disclosing that Ult records are internal and not broadcast.
+  - [x] Add generation/model tests and run database compatibility, typecheck, lint, full tests, build, and desktop/mobile Explorer verification.
+  - Acceptance: each newly created Ult transfer is stored and shown with the relevant protocol-shaped fields (BTC inputs/outputs/fee, EVM hash/from/to/nonce/gas/receipt status/logs or token transfer, Solana signature/slot/fee payer/accounts/instructions); existing persisted records remain readable; future token assets can be added without treating them as native coins; no internal record is represented as a public-chain transaction.
+  - Implementation decisions: preserve the journal as balance truth and add nullable, Zod-validated `protocolData` JSON alongside existing fields. Use an asset metadata registry to distinguish native assets from ERC-20 tokens and map them to chains; EVM template nonces count prior internal transactions across all assets on the same chain. Genesis supply and wallet-reset adjustments remain internal accounting records without protocol transaction metadata. Keep historic rows readable and all generated records explicitly marked as internal/not broadcast.
+  - Final result: generated and persisted Bitcoin UTXO templates (inputs, outputs, scripts, fee and size/weight), Ethereum/Cronos EVM templates (chain ID, chain-wide nonce, gas/receipt/logs), ERC-20 transfer calldata/logs, and Solana account/instruction templates. Added a versioned metadata schema and PostgreSQL JSONB migration; legacy rows stay nullable. Explorer detail now renders chain-specific fields and retains the Ult disclosure. Asset API validation and wallet network selection use the shared registry. The migration is applied locally and Prisma reports the schema current. Verified all three detail variants in-browser at 390px with no horizontal overflow, and the legacy transaction detail at 390px/1280px. Temporary UI fixtures were deleted. All 84 tests, lint, typecheck, production build, and `git diff --check` pass.
+- [ ] Phase 90: Backfill protocol-shaped metadata for legacy transfers
+  - [x] Add an idempotent dry-run-by-default script that populates missing protocol metadata for valid historical transfer payloads.
+  - [x] Preserve signed payloads, hashes, ledger journals, balances, nonces, statuses, and timestamps; report unsupported or inconsistent records without mutating them.
+  - [x] Document safe production invocation after database backup and migration.
+  - Acceptance: dry-run changes no rows; `--apply` only writes valid generated `protocolData`; rerunning skips completed records; non-transfer accounting rows are explicitly reported.
+  - [x] Include the backfill script in the production runtime image.
+  - Final result: dry-run found 4 eligible local records and 5 non-transfer rows to skip without changing data; `--apply` populated metadata on the 4 eligible records; a second dry-run found 0 eligible rows, confirming idempotence. Verified stored formats for ETH, USDC, and SOL. Added production Docker invocation to deployment docs and copied the script into the runtime image. All 84 tests, lint, typecheck, production build, migration status, and `git diff --check` pass. The local database was updated; production must be backed up and run explicitly with `--apply`.
+- [x] Phase 91: Use chain explorer terminology on transaction details
+  - [x] Replace demo/network branding and internal-ledger wording with Bitcoin, EVM, ERC-20, and Solana transaction terminology.
+  - [x] Label generated identifiers, fees, confirmations, block heights, and slots as simulated where needed.
+  - [x] Keep a clear disclosure that these simulated transactions were not broadcast to public networks.
+  - Acceptance: transaction details use chain-appropriate terms without `ult-demo-1`, `ult-network`, “Ult-generated”, or internal-record labels; public-chain status is not misrepresented.
+  - Final result: replaced Ult/demo-specific transaction copy with chain explorer terminology, removed the display-only network tag from the selected transfer fields, and renamed journal presentation as value flow. Added simulated qualifiers to identifiers and computed chain data while keeping the public-network non-broadcast disclosure. Verified the Ethereum token detail in-browser at 390px with no horizontal overflow or remaining demo/internal strings; typecheck, lint, production build, and `git diff --check` pass.
+- [x] Phase 92: Remove internal terminology from Explorer activity
+  - [x] Replace “Ult transaction ID”, “Ult internal”, and other internal-source labels with chain-specific transaction identifiers and a “Wallet” source label.
+  - [x] Use the user-approved notice: “Wallet activity is simulated and is not broadcast to public networks.”
+  - Acceptance: the Explorer activity list contains no internal/demo labels and does not imply wallet activity is public-chain data.
+  - Final result: replaced activity-row labels with `Transaction hash`, `Transaction ID (TxID)`, or `Signature` plus `Wallet`; removed the “Ult internal” amount label and corrected source/status/empty/loading copy. Browser-verified the row and disclaimer; no old labels remain and the 390px page has no horizontal overflow. Lint, typecheck, production build, and `git diff --check` pass.
+- [x] Phase 93: Remove internal terminology from wallet transfer controls
+  - [x] Replace “Ult ledger” labels on transfer and balance screens with wallet/network wording.
+  - [x] Use the user-approved simulated-activity notice on send review and remove internal-ledger accessibility labels from swap controls.
+  - [x] Remove the internal placeholder token from the receive QR fallback.
+  - Acceptance: no user-visible “Ult internal”, “internal ledger”, or “Ult ledger” wording remains in wallet transaction controls; transfer simulation and non-broadcast status remain explicit.
+  - Final result: send review uses the approved simulation disclosure, the asset/network context now says Wallet, swap accessibility labels say Wallet network, and earn uses Wallet balance. Removed the internal-address placeholder from the QR fallback. Targeted UI string scan finds no internal/demo tags in transaction controls; typecheck, lint, production build, and diff checks pass.
+- [x] Phase 94: Use chain-specific transaction titles in Explorer activity
+  - [x] Replace wallet-row Transfer/Faucet/Receive action names with the asset's network name followed by “transaction”.
+  - Acceptance: ETH/USDC rows say “Ethereum transaction”, BTC says “Bitcoin transaction”, SOL says “Solana transaction”, and CRO says “Cronos transaction”; network-specific hash/TxID/signature labels remain unchanged.
+  - Final result: wallet activity titles now use the chain name plus “transaction” for transfer, admin send, faucet, and receive rows. Network-specific Transaction hash, Transaction ID (TxID), and Signature captions are unchanged. Typecheck, lint, production build, and `git diff --check` pass.
+- [x] Phase 95: Label wallet transactions by network and source
+  - [x] Format wallet transfer, receive, and faucet headings as “Network name · Wallet transaction”.
+  - Acceptance: Ethereum, Bitcoin, Solana, and Cronos wallet records show the network name followed by “· Wallet transaction”; status and network-specific identifier captions remain intact.
+  - Final result: wallet transfer, admin send, faucet, and receive headings now render as “{network} · Wallet transaction”. The existing chain-specific transaction hash, TxID, and signature caption remains unchanged. Typecheck, lint, and `git diff --check` pass.
 
 ## Baseline Decisions
 
 - Platform: Next.js 14+ App Router, TypeScript, Tailwind, Prisma/PostgreSQL.
 - Money: canonical signed/unsigned base-unit strings and BigInt; no floats for ledger values.
 - Security: local keystores remain passcode-encrypted in the browser; signed wallet authentication sends the phrase over HTTPS so the server can store an AES-256-GCM recovery backup under a server-only key. Admin recovery also requires a configured master passphrase.
-- Simulation: no blockchain RPC; transaction and block identifiers use chain-compatible formats but remain simulated, with an internal confirmation worker.
+- Explorer: BTC/ETH/SOL public-chain data is read-only and separate from Ult wallet records; internal transfers are not broadcast to those networks.
 
 ## NEXT STEPS
 
@@ -560,7 +627,9 @@
 - Revisit the unapproved Explore refinement against its screenshot.
 - Keep all six requested market categories, including Stocks, Hot & new, and Perps, aligned to the latest screenshot set.
 - Keep the Markets header free of continuous price tickers; use screenshot-style quote cards within each category.
-- Start `npm run worker` in a separate terminal when you want new simulated blocks to appear in the explorer.
+- Deploy and verify the unified Explorer and public transaction detail routes in production.
+- When enabling a future asset, add its Prisma `Asset` enum value/migration, decimals, fee/drip policy, and asset metadata; token entries must declare their chain, standard, and contract address rather than inheriting native-coin behavior.
+- Configure optional server-only `BTC_ESPLORA_URL`, `ETH_RPC_URL`, and `SOL_RPC_URL` overrides for production if using dedicated public read-only providers; default providers are already configured.
 - Support is an internal admin/support-operated chat; no external support provider or email delivery is configured.
 - If a seeded SUPPORT wallet is available, visually verify `/admin?tab=support` shows the inbox and reply/status controls without admin-only tabs.
 - If a signed-out browser context is available, visually verify the carousel artwork at a mobile viewport against the supplied screenshot.

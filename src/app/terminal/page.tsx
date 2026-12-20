@@ -2,15 +2,18 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Blocks, ExternalLink, RefreshCw, Search, Activity } from "lucide-react";
+import { ArrowLeft, ArrowRight, Blocks, Search } from "lucide-react";
+import { AssetLogo } from "@/components/asset-logo";
+import { PageHeader } from "@/components/headers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, NoCard, NoCardHeader, CardContent, CardDescription, CardHeader, CardTitle, NoCardContent } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ASSET_DECIMALS } from "@/lib/constants";
-import { PageHeader } from "@/components/headers";
-import { AssetLogo } from "@/components/asset-logo";
+import { formatAssetAmount } from "@/lib/format-asset-amount";
+import { getExplorerChainForAsset, getExplorerNetwork } from "@/lib/explorer-networks";
+import type { LiveExplorerSnapshot, LiveExplorerTransaction } from "@/lib/explorer-live-types";
+import { LivePublicExplorer } from "./live-public-explorer";
 
 type ExplorerTransaction = {
   simHash: string;
@@ -25,30 +28,18 @@ type ExplorerTransaction = {
   blockHeight: number | null;
   createdAt: string;
 };
-type ExplorerBlock = {
-  id: string;
-  chain: string;
-  height: number;
-  hash: string;
-  ts: string;
-  transactionCount: number;
-};
+
 type ExplorerData = {
   transactions: ExplorerTransaction[];
-  blocks: ExplorerBlock[];
-  stats: {
-    totalTransactions: number;
-    matchingTransactions: number;
-    totalBlocks: number;
-    pending: number;
-    confirmed: number;
-    failed: number;
-    chainHeights: { chain: string; height: number }[];
-  };
+  stats: { matchingTransactions: number };
   page: number;
   pageSize: number;
   totalPages: number;
 };
+
+type ExplorerRow =
+  | { source: "public"; transaction: LiveExplorerTransaction; timestamp: string | null }
+  | { source: "wallet"; transaction: ExplorerTransaction; timestamp: string };
 
 function short(value: string) {
   if (value === "ADMIN_TREASURY") return "Admin treasury";
@@ -58,19 +49,11 @@ function short(value: string) {
   return value.length > 22 ? `${value.slice(0, 10)}…${value.slice(-8)}` : value;
 }
 
-function formatAmount(value: string, asset: string) {
-  if (!/^-?\d+$/.test(value) || !(asset in ASSET_DECIMALS)) return `${value} base units`;
-  const decimals = ASSET_DECIMALS[asset as keyof typeof ASSET_DECIMALS];
-  const amount = BigInt(value);
-  const scale = 10n ** BigInt(decimals);
-  const absolute = amount < 0n ? -amount : amount;
-  const whole = (absolute / scale).toLocaleString("en-US");
-  const fraction = (absolute % scale).toString().padStart(decimals, "0").replace(/0+$/, "");
-  return `${amount < 0n ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""} ${asset}`;
-}
-
-function formatTimestamp(value: string) {
-  return new Date(value).toLocaleString(undefined, {
+function formatTimestamp(value: string | null) {
+  if (!value) return "Time unavailable";
+  const timestamp = new Date(value);
+  if (Number.isNaN(timestamp.getTime())) return "Time unavailable";
+  return timestamp.toLocaleString(undefined, {
     month: "short",
     day: "numeric",
     hour: "numeric",
@@ -78,25 +61,107 @@ function formatTimestamp(value: string) {
   });
 }
 
-function statusVariant(status: ExplorerTransaction["status"]) {
+function walletStatusVariant(status: ExplorerTransaction["status"]) {
   return status === "CONFIRMED" ? "success" : status === "FAILED" ? "danger" : "default";
 }
 
-function displayTransactionType(type: string) {
-  if (type === "ADMIN_SEND") return "Received";
-  if (type === "TRANSFER") return "Transfer";
+function publicStatusVariant(status: LiveExplorerTransaction["status"]) {
+  return status === "success" || status === "finalized"
+    ? "success"
+    : status === "failed"
+      ? "danger"
+      : "default";
+}
+
+function publicStatusLabel(status: LiveExplorerTransaction["status"]) {
+  if (status === "success") return "Success";
+  if (status === "failed") return "Failed";
+  if (status === "finalized") return "Finalized";
+  if (status === "pending") return "Pending";
+  return "Confirmed";
+}
+
+function walletTransactionLabel(type: string, networkName: string) {
+  if (["ADMIN_SEND", "TRANSFER", "FAUCET", "RECEIVE"].includes(type)) {
+    return `${networkName} transaction`;
+  }
   return type.replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
+}
+
+function walletFeeLabel(networkName: string): string {
+  switch (networkName) {
+    case "BTC":
+      return "Output value";
+    case "SOL":
+      return "";
+    case "ETH":
+    case "CRO":
+    case "USDC":
+      return "Value";
+    default:
+      return "Amount";
+  }
+}
+
+function walletFeeBaseLabel(feeBase: string, networkName: string): string {
+  switch (networkName) {
+    case "SOL":
+      return "";
+    case "ETH":
+    case "CRO":
+    case "USDC":
+    case "BTC":
+      return formatAssetAmount(feeBase, networkName);
+    default:
+      return formatAssetAmount(feeBase, networkName);
+  }
+}
+
+function publicTransactionType(transaction: LiveExplorerTransaction) {
+  if (transaction.chain === "BTC") return transaction.coinbase ? "Mining reward" : "Bitcoin transaction";
+  if (transaction.chain === "ETH") return transaction.to ? "Ethereum transaction" : "Contract creation";
+  return "Solana transaction";
+}
+
+function publicTransactionDescription(transaction: LiveExplorerTransaction) {
+  if (transaction.chain === "BTC") {
+    return `${transaction.inputCount ?? "—"} inputs · ${transaction.outputCount ?? "—"} outputs`;
+  }
+  if (transaction.chain === "ETH") {
+    const sender = transaction.from ? short(transaction.from) : "Unknown sender";
+    const recipient = transaction.to ? short(transaction.to) : "Contract creation";
+    return <>{sender} <ArrowRight size={12} /> {recipient}</>;
+  }
+  return transaction.from ? `Fee payer ${short(transaction.from)}` : "Solana transaction";
+}
+
+function publicTransactionValue(transaction: LiveExplorerTransaction) {
+  if (transaction.valueBase !== null) {
+    const label = transaction.chain === "BTC" ? "Output value" : "Value";
+    return { label, value: formatAssetAmount(transaction.valueBase, transaction.chain) };
+  }
+  if (transaction.feeBase !== null) {
+    return { label: "Fee", value: formatAssetAmount(transaction.feeBase, transaction.chain) };
+  }
+  return { label: "Details", value: "Unavailable" };
+}
+
+function isPublicStatusMatch(status: string, transactionStatus: LiveExplorerTransaction["status"]) {
+  if (status === "all") return true;
+  if (status === "PENDING") return transactionStatus === "pending";
+  if (status === "FAILED") return transactionStatus === "failed";
+  return ["success", "confirmed", "finalized"].includes(transactionStatus);
 }
 
 export default function TerminalPage() {
   const [data, setData] = useState<ExplorerData | null>(null);
+  const [publicTransactions, setPublicTransactions] = useState<LiveExplorerTransaction[]>([]);
   const [query, setQuery] = useState("");
   const [chain, setChain] = useState("all");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const params = new URLSearchParams({ page: String(page) });
@@ -109,7 +174,6 @@ export default function TerminalPage() {
       if (!response.ok) throw new Error(result.error ?? "Explorer data could not be loaded.");
       setData(result as ExplorerData);
       setError("");
-      setLastUpdated(new Date());
     } catch (reason) {
       if (reason instanceof DOMException && reason.name === "AbortError") return;
       setError(reason instanceof Error ? reason.message : "Explorer data could not be loaded.");
@@ -129,6 +193,10 @@ export default function TerminalPage() {
     };
   }, [refresh]);
 
+  const handleSnapshotChange = useCallback((snapshot: LiveExplorerSnapshot) => {
+    setPublicTransactions(snapshot.networks.flatMap((network) => network.transactions));
+  }, []);
+
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPage(1);
@@ -136,133 +204,170 @@ export default function TerminalPage() {
     setQuery(String(formData.get("q") ?? "").trim());
   }
 
+  const matchingPublicTransactions = publicTransactions.filter((transaction) => {
+    if (chain !== "all" && transaction.chain !== chain) return false;
+    if (!isPublicStatusMatch(status, transaction.status)) return false;
+    const normalizedQuery = query.toLowerCase();
+    if (!normalizedQuery) return true;
+    return [transaction.id, transaction.from, transaction.to]
+      .some((value) => value?.toLowerCase().includes(normalizedQuery));
+  });
+
+  const rows: ExplorerRow[] = [
+    ...matchingPublicTransactions.map((transaction) => ({
+      source: "public" as const,
+      transaction,
+      timestamp: transaction.timestamp,
+    })),
+    ...(data?.transactions ?? []).map((transaction) => ({
+      source: "wallet" as const,
+      transaction,
+      timestamp: transaction.createdAt,
+    })),
+  ].sort((left, right) => {
+    const leftTime = left.timestamp ? Date.parse(left.timestamp) : 0;
+    const rightTime = right.timestamp ? Date.parse(right.timestamp) : 0;
+    return rightTime - leftTime;
+  });
+
   return (
     <main className="wallet-main subpage-main explorer-page">
-      <PageHeader
-        title="Ult Explorer"
-        onBack="/"
-        right={<Button variant="ghost" size="icon" aria-label="Refresh explorer" onClick={() => void refresh()}><RefreshCw size={17} /></Button>}
-        className="explorer-screen-header"
-      />
+      <PageHeader title="Ult Explorer" onBack="/" className="explorer-screen-header" />
 
       <section className="explorer-intro">
         <div>
-          <span className="section-eyebrow"><Blocks size={16} /> ULT NETWORK</span>
-          <h2>Ult Explorer</h2>
-          <p>Browse network blocks and wallet activity.</p>
+          <span className="section-eyebrow"><Blocks size={16} /> PUBLIC MAINNET EXPLORER</span>
+          <h2>Live blockchain data</h2>
+          <p>Bitcoin, Ethereum, and Solana mainnet records alongside wallet activity.</p>
         </div>
-        <Badge className="explorer-live-badge" variant="muted"><span className="network-dot" /> Live · 5 sec</Badge>
+        <Badge className="explorer-live-badge" variant="muted"><span className="network-dot" /> Public mainnet</Badge>
       </section>
+      {/* <p className="explorer-source-note">
+        Wallet activity is simulated and is not broadcast to public networks.
+      </p> */}
 
-      {data && (
-        <section className="explorer-stats" aria-label="Explorer statistics">
-          {[
-            ["Transactions", data.stats.totalTransactions.toLocaleString()],
-            ["Blocks", data.stats.totalBlocks.toLocaleString()],
-            ["Confirmed", data.stats.confirmed.toLocaleString()],
-            ["Pending", data.stats.pending.toLocaleString()],
-          ].map(([label, value]) => (
-            <Card className="explorer-stat" key={label}>
-              <CardContent><small>{label}</small><strong>{value}</strong></CardContent>
-            </Card>
-          ))}
-        </section>
-      )}
+      <LivePublicExplorer onSnapshotChange={handleSnapshotChange} />
 
-      <section className="explorer-chain-heights" aria-label="Latest chain heights">
-        <div className="explorer-height-list">
-          {data?.stats.chainHeights.map(({ chain: name, height }) => (
-            <span key={name}><i />{name}<b>#{height.toLocaleString()}</b></span>
-          ))}
-        </div>
-        <span className="explorer-updated flex items-center gap-2"><Activity size={13} />{lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : "Connecting…"}</span>
-      </section>
-
-      <div className="explorer-columns">
-        <NoCard className="explorer-block-card h-full">
-          <NoCardHeader className="explorer-block-header">
-            <CardTitle>Latest blocks</CardTitle>
-            <CardDescription>Recent ledger blocks across supported asset networks</CardDescription>
-          </NoCardHeader>
-          <NoCardContent className="explorer-block-list" aria-label="Latest ledger blocks, scroll horizontally for more" tabIndex={0}>
-            {data?.blocks.map((block) => (
-              <article className="explorer-block-row" key={block.id}>
-                <AssetLogo symbol={block.chain} size="sm" />
-                <div className="explorer-block-copy">
-                  <strong>{block.chain} <span>#{block.height.toLocaleString()}</span></strong>
-                  <code title={block.hash}>{block.hash}</code>
-                  <small>{formatTimestamp(block.ts)} · {block.transactionCount} tx</small>
-                </div>
-              </article>
-            ))}
-            {loading && !data && <p className="explorer-empty">Loading block data…</p>}
-            {!loading && data?.blocks.length === 0 && <p className="explorer-empty">No blocks have been produced yet.</p>}
-          </NoCardContent>
-        </NoCard>
-
-        <Card className="explorer-transactions-card">
-          <CardHeader className="explorer-tx-header">
-            <div className="explorer-card-heading">
-              <div><CardTitle>Transactions</CardTitle><CardDescription>Search hashes or wallet addresses · {data?.stats.matchingTransactions ?? 0} matching</CardDescription></div>
-              <Badge variant="muted">Ult Network</Badge>
+      <Card className="explorer-transactions-card explorer-unified-transactions">
+        <CardHeader className="explorer-tx-header">
+          <div className="explorer-card-heading">
+            <div>
+              <CardTitle>Explorer activity</CardTitle>
+              <CardDescription>
+                {matchingPublicTransactions.length + (data?.stats.matchingTransactions ?? 0)} latest blockchain transactions
+              </CardDescription>
             </div>
-            <form className="explorer-search" onKeyUpCapture={submitSearch}>
-              <label className="explorer-search-input"><Search size={16} /><Input name="q" defaultValue={query} placeholder="Transaction hash or address" aria-label="Search transaction hashes or addresses" /></label>
-              <Select value={chain} onValueChange={(value) => { setChain(value); setPage(1); }}>
-                <SelectTrigger aria-label="Filter by chain"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All chains</SelectItem>
-                  <SelectItem value="ETH">Ethereum</SelectItem>
-                  <SelectItem value="BTC">Bitcoin</SelectItem>
-                  <SelectItem value="SOL">Solana</SelectItem>
-                  <SelectItem value="CRO">Cronos</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
-                <SelectTrigger aria-label="Filter by status"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  <SelectItem value="PENDING">Pending</SelectItem>
-                  <SelectItem value="CONFIRMED">Confirmed</SelectItem>
-                  <SelectItem value="FAILED">Failed</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button type="submit" size="sm"><Search size={14} />Search</Button>
-            </form>
-          </CardHeader>
-          <CardContent className="explorer-tx-list">
-            {error && <p className="explorer-error" role="alert">{error}</p>}
-            {data?.transactions.map((transaction) => (
-              <Link className="explorer-tx-row" href={`/terminal/tx/${encodeURIComponent(transaction.simHash)}`} key={transaction.simHash}>
+            <Badge variant="muted">Public mainnet</Badge>
+          </div>
+          <form className="explorer-search" onKeyUpCapture={submitSearch}>
+            <label className="explorer-search-input">
+              <Search size={16} />
+              <Input
+                name="q"
+                defaultValue={query}
+                placeholder="Transaction hash, TxID, signature, or wallet address"
+                aria-label="Search public-chain and wallet transactions"
+              />
+            </label>
+            <Select value={chain} onValueChange={(value) => { setChain(value); setPage(1); }}>
+              <SelectTrigger aria-label="Filter by network"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All networks</SelectItem>
+                <SelectItem value="ETH">Ethereum</SelectItem>
+                <SelectItem value="BTC">Bitcoin</SelectItem>
+                <SelectItem value="SOL">Solana</SelectItem>
+                <SelectItem value="CRO">Cronos</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
+              <SelectTrigger aria-label="Filter by status"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="PENDING">Pending</SelectItem>
+                <SelectItem value="CONFIRMED">Success / confirmed</SelectItem>
+                <SelectItem value="FAILED">Failed</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button type="submit" size="sm"><Search size={14} />Search</Button>
+          </form>
+        </CardHeader>
+        <CardContent className="explorer-tx-list">
+          {error && <p className="explorer-error" role="alert">{error}</p>}
+          {rows.map((row) => {
+            if (row.source === "public") {
+              const transaction = row.transaction;
+              const profile = getExplorerNetwork(transaction.chain);
+              const value = publicTransactionValue(transaction);
+              const detailsPath = `/terminal/tx/public/${transaction.chain}/${encodeURIComponent(transaction.id)}`;
+              return (
+                <Link className="explorer-tx-row" href={detailsPath} key={`public:${transaction.chain}:${transaction.id}`}>
+                  <AssetLogo symbol={transaction.chain} size="sm" />
+                  <div className="explorer-tx-main">
+                    <div className="explorer-tx-topline">
+                      <strong>{publicTransactionType(transaction)}</strong>
+                      <Badge variant={publicStatusVariant(transaction.status)}>{publicStatusLabel(transaction.status)}</Badge>
+                    </div>
+                    <small className="explorer-tx-id-label">{profile?.transactionIdLabel ?? "Transaction ID"} · Public chain</small>
+                    <code title={transaction.id}>{transaction.id}</code>
+                    <span><b>{profile?.name ?? transaction.chain}</b> · {publicTransactionDescription(transaction)}</span>
+                    <small>{formatTimestamp(transaction.timestamp)} · Block/slot #{transaction.blockHeight.toLocaleString()}</small>
+                  </div>
+                  <div className="explorer-tx-amount">
+                    <strong>{value.value}</strong>
+                    <small>{value.label}</small>
+                    {transaction.valueBase !== null && transaction.feeBase !== null && (
+                      <small>Fee {formatAssetAmount(transaction.feeBase, transaction.chain)}</small>
+                    )}
+                  </div>
+                  <ArrowRight className="explorer-open-icon" size={15} />
+                </Link>
+              );
+            }
+
+            const transaction = row.transaction;
+            const profile = getExplorerNetwork(getExplorerChainForAsset(transaction.asset) ?? "");
+            const networkName = profile?.name ?? transaction.asset;
+            return (
+              <Link className="explorer-tx-row" href={`/terminal/tx/${encodeURIComponent(transaction.simHash)}`} key={`wallet:${transaction.simHash}`}>
                 <AssetLogo symbol={transaction.asset} size="sm" />
                 <div className="explorer-tx-main">
                   <div className="explorer-tx-topline">
-                    <strong>{displayTransactionType(transaction.type)}</strong>
-                    <Badge variant={statusVariant(transaction.status)}>{transaction.status}</Badge>
+                    <strong>{walletTransactionLabel(transaction.type, networkName)}</strong>
+                    <Badge variant={walletStatusVariant(transaction.status)}>
+                      {transaction.status === "CONFIRMED" ? "Success" : transaction.status === "PENDING" ? "Pending" : "Failed"}
+                    </Badge>
                   </div>
+                  <small className="explorer-tx-id-label">{profile?.transactionIdLabel ?? "Transaction ID"} · Public Chain</small>
                   <code title={transaction.simHash}>{transaction.simHash}</code>
-                  <span>{short(transaction.from)} <ArrowRight size={12} /> {short(transaction.to)}</span>
-                  <small>{formatTimestamp(transaction.createdAt)} · {transaction.blockHeight ? `#${transaction.blockHeight}` : "Awaiting block"} · {transaction.confirmations} conf.</small>
+                  <span><b>{networkName}</b> · {short(transaction.from)} <ArrowRight size={12} /> {short(transaction.to)}</span>
+                  <small>{formatTimestamp(transaction.createdAt)}</small>
                 </div>
-                <div className="explorer-tx-amount"><strong>{formatAmount(transaction.amountBase, transaction.asset)}</strong></div>
-                <ExternalLink className="explorer-open-icon" size={15} />
+                <div className="explorer-tx-amount">
+                  <strong>{formatAssetAmount(transaction.amountBase, transaction.asset)}</strong>
+                  <small>{walletFeeLabel(transaction.asset)}</small>
+                  {transaction.amountBase !== null && transaction.feeBase !== null && (
+                      <small>Fee {walletFeeBaseLabel(transaction.feeBase, transaction.asset)}</small>
+                    )}
+                </div>
+                <ArrowRight className="explorer-open-icon" size={15} />
               </Link>
-            ))}
-            {loading && !data && <p className="explorer-empty">Loading transactions…</p>}
-            {data && data.transactions.length === 0 && <p className="explorer-empty">No transactions match these filters.</p>}
-          </CardContent>
-          {data && (
-            <div className="explorer-pagination">
-              <span>Page {data.page} of {data.totalPages}</span>
-              <div>
-                <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}><ArrowLeft size={14} />Previous</Button>
-                <Button variant="secondary" size="sm" disabled={page >= data.totalPages} onClick={() => setPage((value) => Math.min(data.totalPages, value + 1))}>Next<ArrowRight size={14} /></Button>
-              </div>
+            );
+          })}
+          {loading && !data && <p className="explorer-empty">Loading wallet activity…</p>}
+          {!loading && rows.length === 0 && <p className="explorer-empty">No public-chain or wallet transactions match these filters.</p>}
+        </CardContent>
+        {data && (
+          <div className="explorer-pagination">
+            <span>Wallet activity page {data.page} of {data.totalPages}</span>
+            <div>
+              <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}><ArrowLeft size={14} />Previous</Button>
+              <Button variant="secondary" size="sm" disabled={page >= data.totalPages} onClick={() => setPage((value) => Math.min(data.totalPages, value + 1))}>Next<ArrowRight size={14} /></Button>
             </div>
-          )}
-        </Card>
-      </div>
-      <p className="explorer-disclaimer">Ult Network · This blockchain is an Ult Explorer Blockchain, and on-chain transaction hash.</p>
+          </div>
+        )}
+      </Card>
+
+      <p className="explorer-disclaimer">&copy; 2026 Ult Wallet · All Rights Reserved.</p>
     </main>
   );
 }

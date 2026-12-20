@@ -5,6 +5,7 @@ import { getSessionWallet } from "@/lib/session";
 import { getNextNonce } from "@/lib/ledger-engine";
 import { FEES } from "@/lib/constants";
 import { humanAmountToBase } from "@/lib/amount";
+import { SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest) {
   const body = z.object({
     from: z.string(),
     to: z.string(),
-    asset: z.enum(["ETH", "BTC", "SOL", "CRO", "USDC"]),
+    asset: z.enum(SUPPORTED_ASSETS),
     amount: z.string().optional(),
   }).safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Invalid quote" }, { status: 400 });

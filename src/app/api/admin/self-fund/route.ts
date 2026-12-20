@@ -10,13 +10,14 @@ import { submitLedgerTransaction, getNextNonce } from "@/lib/ledger-engine";
 import { FEES, NETWORK } from "@/lib/constants";
 import { compatibleWalletChains } from "@/lib/address";
 import { humanAmountToBase } from "@/lib/amount";
+import { SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
   const actor = walletId ? await prisma.user.findUnique({ where: { walletId } }) : null;
   if (actor?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const body = z.object({
-    asset: z.enum(["ETH", "BTC", "SOL", "CRO", "USDC"]),
+    asset: z.enum(SUPPORTED_ASSETS),
     amount: z.string(),
   }).safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });

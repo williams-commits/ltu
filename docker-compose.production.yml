@@ -44,6 +44,9 @@ services:
       SUPPORT_MNEMONIC: ${SUPPORT_MNEMONIC:?Set SUPPORT_MNEMONIC in .env.production}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?Set NEXT_PUBLIC_APP_URL in .env.production}
       COINGECKO_API_URL: ${COINGECKO_API_URL:-https://api.coingecko.com/api/v3}
+      BTC_ESPLORA_URL: ${BTC_ESPLORA_URL:-https://blockstream.info/api/}
+      ETH_RPC_URL: ${ETH_RPC_URL:-https://ethereum-rpc.publicnode.com/}
+      SOL_RPC_URL: ${SOL_RPC_URL:-https://api.mainnet-beta.solana.com/}
     command: ["npm", "run", "start", "--", "--hostname", "0.0.0.0"]
     depends_on:
       migrate:
