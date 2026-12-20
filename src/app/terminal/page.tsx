@@ -238,7 +238,7 @@ export default function TerminalPage() {
         <div>
           <span className="section-eyebrow"><Blocks size={16} /> PUBLIC MAINNET EXPLORER</span>
           <h2>Live blockchain data</h2>
-          <p>Bitcoin, Ethereum, and Solana mainnet records alongside wallet activity.</p>
+          <p>Bitcoin, Ethereum, and Solana mainnet records.</p>
         </div>
         <Badge className="explorer-live-badge" variant="muted"><span className="network-dot" /> Public mainnet</Badge>
       </section>
