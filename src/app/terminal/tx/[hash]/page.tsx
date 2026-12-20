@@ -115,7 +115,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       </Card>
 
       <Button asChild variant="secondary"><Link href="/terminal"><ArrowLeft size={16} />Return to explorer</Link></Button>
-      <p className="explorer-disclaimer">Ult NETWORK · This blockchain is an Ult Explorer Blockchain, and on-chain transaction hash.</p>
+      <p className="explorer-disclaimer">Ult Network · This blockchain is an Ult Explorer Blockchain, and on-chain transaction hash.</p>
     </main>
   );
 }

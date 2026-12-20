@@ -262,7 +262,7 @@ export default function TerminalPage() {
           )}
         </Card>
       </div>
-      <p className="explorer-disclaimer">Ult NETWORK · This blockchain is an Ult Explorer Blockchain, and on-chain transaction hash.</p>
+      <p className="explorer-disclaimer">Ult Network · This blockchain is an Ult Explorer Blockchain, and on-chain transaction hash.</p>
     </main>
   );
 }
