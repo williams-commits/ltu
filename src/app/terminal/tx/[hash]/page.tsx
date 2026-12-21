@@ -218,7 +218,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       )}
 
       <Card className="explorer-detail-card">
-        <CardHeader><CardTitle>Transaction fields</CardTitle><CardDescription>Selected transfer fields used by the request signature. This is a public chain transaction payload.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Transaction payload</CardTitle><CardDescription>This is a public chain transaction payload.</CardDescription></CardHeader>
         <CardContent>
           <pre className="explorer-payload">{JSON.stringify(displayPayload, null, 2)}</pre>
           <details className="explorer-signature">
