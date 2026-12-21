@@ -15,6 +15,19 @@ export const ASSET_DECIMALS = {
   DOGE: 8,
   LTC: 8,
   XRP: 6,
+  LINK: 18,
+  UNI: 18,
+  PUMP: 6,
+  WLFI: 18,
+  PAXG: 18,
+  XAUT: 6,
+  ONDO: 18,
+  AAVE: 18,
+  MKR: 18,
+  COMP: 18,
+  CRV: 18,
+  ONEINCH: 18,
+  PEPE: 18,
 } as const;
 
 export type Asset = keyof typeof ASSET_DECIMALS;
@@ -36,6 +49,19 @@ export const FEES: Record<Asset, string> = {
   DOGE: "0",
   LTC: "0",
   XRP: "0",
+  LINK: "0",
+  UNI: "0",
+  PUMP: "0",
+  WLFI: "0",
+  PAXG: "0",
+  XAUT: "0",
+  ONDO: "0",
+  AAVE: "0",
+  MKR: "0",
+  COMP: "0",
+  CRV: "0",
+  ONEINCH: "0",
+  PEPE: "0",
 };
 
 export const DRIPS: Record<Asset, string> = {
@@ -53,6 +79,19 @@ export const DRIPS: Record<Asset, string> = {
   DOGE: "0",
   LTC: "0",
   XRP: "0",
+  LINK: "0",
+  UNI: "0",
+  PUMP: "0",
+  WLFI: "0",
+  PAXG: "0",
+  XAUT: "0",
+  ONDO: "0",
+  AAVE: "0",
+  MKR: "0",
+  COMP: "0",
+  CRV: "0",
+  ONEINCH: "0",
+  PEPE: "0",
 };
 
 export const CONFIRMATIONS: Record<Chain, number> = {

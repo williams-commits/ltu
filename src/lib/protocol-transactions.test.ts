@@ -119,7 +119,10 @@ describe("protocol-shaped internal transaction metadata", () => {
     expect(usdtBnb.chainId).toBe(56);
     expect(usdtBnb.tokenContract).toBe(ASSET_METADATA.USDT_BNB.kind === "token" ? ASSET_METADATA.USDT_BNB.contractAddress : "");
     expect(usdtBnb.tokenStandard).toBe("BEP-20");
-    expect(getAssetsForChain("ETH")).toEqual(["ETH", "USDC", "USDT_ETH"]);
+    expect(getAssetsForChain("ETH")).toEqual([
+      "ETH", "USDC", "USDT_ETH", "LINK", "UNI", "WLFI", "PAXG", "XAUT", "ONDO",
+      "AAVE", "MKR", "COMP", "CRV", "ONEINCH", "PEPE",
+    ]);
     expect(getAssetsForChain("BNB")).toEqual(["BNB", "USDT_BNB"]);
     expect(parseProtocolTransactionData({ ...token, nonce: -1 })).toBeNull();
   });
@@ -152,19 +155,28 @@ describe("protocol-shaped internal transaction metadata", () => {
     expect(data.slot).toBeNull();
   });
 
-  it("does not claim SPL token transfers have native SOL transaction metadata", () => {
+  it.each(["USDT_SOL", "PUMP"] as const)("does not claim %s SPL transfers have native SOL transaction metadata", (asset) => {
     const payload: SignedPayload = {
       network: "ult-demo-1",
       chain: "SOL",
       from: "11111111111111111111111111111111",
       to: "11111111111111111111111111111111",
-      asset: "USDT_SOL",
+      asset,
       amountBase: "1000000",
       feeBase: "0",
       nonce: 1,
       ts: "2026-12-20T00:00:00.000Z",
     };
     expect(createOptionalProtocolTransactionData(payload, "signature", 0)).toBeNull();
+    expect(ASSET_METADATA[asset]).toMatchObject({
+      chain: "SOL",
+      kind: "token",
+      standard: "SPL",
+      decimals: 6,
+    });
+  });
+
+  it("retains the configured USDT Solana mint metadata", () => {
     expect(ASSET_METADATA.USDT_SOL).toMatchObject({
       chain: "SOL",
       symbol: "USDT",

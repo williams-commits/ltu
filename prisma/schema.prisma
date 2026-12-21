@@ -40,6 +40,19 @@ enum Asset {
   DOGE
   LTC
   XRP
+  LINK
+  UNI
+  PUMP
+  WLFI
+  PAXG
+  XAUT
+  ONDO
+  AAVE
+  MKR
+  COMP
+  CRV
+  ONEINCH
+  PEPE
 }
 
 enum AccountKind {
@@ -77,6 +90,7 @@ model User {
   walletId             String                @id
   handle               String?               @unique
   role                 Role                  @default(USER)
+  visibleAssets        Json?
   createdAt            DateTime              @default(now())
   wallets              Wallet[]
   recoveryBackup       WalletRecoveryBackup?

@@ -4,10 +4,24 @@ import { getSessionWallet } from "@/lib/session";
 
 export async function GET() {
   const walletId = await getSessionWallet();
-  if (!walletId) return NextResponse.json({ authenticated: false }, { status: 401 });
+  if (!walletId) {
+    return NextResponse.json(
+      { authenticated: false },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const user = await prisma.user.findUnique({
     where: { walletId },
     include: { wallets: true },
   });
-  return NextResponse.json({ authenticated: true, user });
+  if (!user) {
+    return NextResponse.json(
+      { authenticated: false },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  return NextResponse.json(
+    { authenticated: true, user },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

@@ -12,7 +12,7 @@ type NativeAssetMetadata = {
 type TokenAssetMetadata = {
   chain: Chain;
   kind: "token";
-  symbol: "USDC" | "USDT";
+  symbol: string;
   displayName: string;
   decimals: number;
   standard: "ERC-20" | "BEP-20" | "SPL" | "TRC-20";
@@ -26,7 +26,7 @@ export const ASSET_METADATA: Record<Asset, NativeAssetMetadata | TokenAssetMetad
     chain: "ETH",
     kind: "token",
     symbol: "USDC",
-    displayName: "USD Coin · Ethereum",
+    displayName: "USD Coin",
     decimals: ASSET_DECIMALS.USDC,
     standard: "ERC-20",
     contractAddress: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
@@ -66,7 +66,7 @@ export const ASSET_METADATA: Record<Asset, NativeAssetMetadata | TokenAssetMetad
     chain: "TRON",
     kind: "token",
     symbol: "USDT",
-    displayName: "USDT · Tron",
+    displayName: "USDT · TRX",
     decimals: ASSET_DECIMALS.USDT_TRON,
     standard: "TRC-20",
     contractAddress: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
@@ -74,6 +74,19 @@ export const ASSET_METADATA: Record<Asset, NativeAssetMetadata | TokenAssetMetad
   DOGE: { chain: "DOGE", kind: "native", symbol: "DOGE", displayName: "Dogecoin", decimals: ASSET_DECIMALS.DOGE },
   LTC: { chain: "LTC", kind: "native", symbol: "LTC", displayName: "Litecoin", decimals: ASSET_DECIMALS.LTC },
   XRP: { chain: "XRP", kind: "native", symbol: "XRP", displayName: "XRP Ledger", decimals: ASSET_DECIMALS.XRP },
+  LINK: { chain: "ETH", kind: "token", symbol: "LINK", displayName: "Chainlink", decimals: ASSET_DECIMALS.LINK, standard: "ERC-20", contractAddress: "0x514910771af9ca656af840dff83e8264ecf986ca" },
+  UNI: { chain: "ETH", kind: "token", symbol: "UNI", displayName: "Uniswap", decimals: ASSET_DECIMALS.UNI, standard: "ERC-20", contractAddress: "0x1f9840a85d5af5bf1d1762f925bdaddc4201f984" },
+  PUMP: { chain: "SOL", kind: "token", symbol: "PUMP", displayName: "Pump.fun · Solana", decimals: ASSET_DECIMALS.PUMP, standard: "SPL", contractAddress: "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn" },
+  WLFI: { chain: "ETH", kind: "token", symbol: "WLFI", displayName: "World Liberty Financial", decimals: ASSET_DECIMALS.WLFI, standard: "ERC-20", contractAddress: "0xda5e1988097297dcdc1f90d4dfe7909e847cbef6" },
+  PAXG: { chain: "ETH", kind: "token", symbol: "PAXG", displayName: "PAX Gold", decimals: ASSET_DECIMALS.PAXG, standard: "ERC-20", contractAddress: "0x45804880de22913dafe09f4980848ece6ecbaf78" },
+  XAUT: { chain: "ETH", kind: "token", symbol: "XAUT", displayName: "Tether Gold", decimals: ASSET_DECIMALS.XAUT, standard: "ERC-20", contractAddress: "0x68749665ff8d2d112fa859aa293f07a622782f38" },
+  ONDO: { chain: "ETH", kind: "token", symbol: "ONDO", displayName: "Ondo", decimals: ASSET_DECIMALS.ONDO, standard: "ERC-20", contractAddress: "0xfaba6f8e4a5e8ab82f62fe7c39859fa577269be3" },
+  AAVE: { chain: "ETH", kind: "token", symbol: "AAVE", displayName: "Aave", decimals: ASSET_DECIMALS.AAVE, standard: "ERC-20", contractAddress: "0x7fc66500c84a76ad7e9c93437bfc5ac33e2ddae9" },
+  MKR: { chain: "ETH", kind: "token", symbol: "MKR", displayName: "Maker", decimals: ASSET_DECIMALS.MKR, standard: "ERC-20", contractAddress: "0x9f8f72aa9304c8b593d555f12ef6589cc3a579a2" },
+  COMP: { chain: "ETH", kind: "token", symbol: "COMP", displayName: "Compound", decimals: ASSET_DECIMALS.COMP, standard: "ERC-20", contractAddress: "0xc00e94cb662c3520282e6f5717214004a7f26888" },
+  CRV: { chain: "ETH", kind: "token", symbol: "CRV", displayName: "Curve DAO", decimals: ASSET_DECIMALS.CRV, standard: "ERC-20", contractAddress: "0xd533a949740bb3306d119cc777fa900ba034cd52" },
+  ONEINCH: { chain: "ETH", kind: "token", symbol: "1INCH", displayName: "1inch", decimals: ASSET_DECIMALS.ONEINCH, standard: "ERC-20", contractAddress: "0x111111111117dc0aa78b770fa6a738034120c302" },
+  PEPE: { chain: "ETH", kind: "token", symbol: "PEPE", displayName: "Pepe", decimals: ASSET_DECIMALS.PEPE, standard: "ERC-20", contractAddress: "0x6982508145454ce325ddbe47a25d4ec3d2311933" },
 };
 
 export const SUPPORTED_ASSETS = Object.keys(ASSET_METADATA) as [Asset, ...Asset[]];

@@ -626,6 +626,22 @@
   - [x] Load up to 60 transaction records for each currently configured public network: Bitcoin, Ethereum, and Solana.
   - [x] Follow Bitcoin's 25-transaction Esplora page size and batch Solana transaction detail lookups.
   - Acceptance: provider tests verify 60 parsed records per configured network without fabricating records.
+- [x] Phase 101: Persist wallet crypto preferences and manage faucet drips
+  - [x] Persist each authenticated wallet's Manage Crypto selection in PostgreSQL and hydrate it on session restoration.
+  - [x] Keep the existing HttpOnly session cookie as the auth source; do not move session credentials into browser storage; restore same-wallet sessions without another server sign-in after local passcode unlock.
+  - [x] Add an admin editor for every wallet-supported asset's drip amount and cooldown, using exact base-unit conversion and explicit save/error states.
+  - [x] Keep drips disabled for assets without funded faucet reserves; do not create or imply unfunded balances.
+  - [x] Show journal-derived faucet reserves and reject configured drips above available reserves.
+  - Acceptance: preferences survive reload and wallet changes; unauthorized requests cannot read or modify preferences/config; drip inputs round-trip exactly, config records exist for all supported assets, and configured drips cannot exceed their funded reserves.
+  - [x] Verify focused API/UI tests, migration, lint, typecheck, and production build.
+  - Final result: PostgreSQL-backed per-wallet selections hydrate from no-store session data; same-wallet sessions survive refresh while encrypted keys still require local passcode unlock. Admin faucet controls show journal-derived reserves, reject drips above available funds, and save exact base units with audited upserts; 13 new asset drips are zero and config rows exist. 122 tests, lint, typecheck, production build, migration status, and diff checks pass.
+- [x] Phase 102: Wire remaining catalog tokens on supported networks
+  - [x] Add verified Ethereum ERC-20 and Solana SPL token identity, decimals, and canonical contracts using existing wallet chains.
+  - [x] Connect each enabled token to ledger enum/seed, wallet address validation, market selection/prices, admin treasury, and zero-funded faucet configuration.
+  - [x] Keep native ADA, SUI, and ZEC market-only until their distinct address derivation/signature/network support is implemented; keep FUL market-only while its listed provider ID returns 404 and no canonical contract is verified.
+  - Acceptance: enabled token entries resolve to a unique wallet asset and correct existing chain; all wallet actions remain disclosed as simulated; unsupported/stale listings do not receive fabricated chain identities or balances.
+  - [x] Verify chain/token metadata, migrations, tests, lint, typecheck, and production build.
+  - Final result: enabled 13 catalog tokens with network-specific metadata and unique ledger assets; account balances and drips start at zero. ADA, SUI, ZEC, and the unverified FUL listing remain read-only instead of receiving guessed chain identities. All checks listed above pass.
 
 ## Baseline Decisions
 
@@ -648,6 +664,8 @@
 - If an authenticated wallet is available, visually verify the token detail page, token selector sheet, and Explore leaderboard against the supplied screenshots.
 - Re-check the loading splash on a physical mobile device if safe-area/browser chrome behavior needs confirmation.
 - Phase 96 is complete. Phase 97 is blocked until a real swap quote/broadcast provider is selected and configured; preserve the ledger-only disclosure and keep swap submission disabled until provider-backed signing, submission, and settlement are verified.
+- Production rollout: apply the Prisma migrations, then run the normal seed with the existing configured admin/support mnemonics; new-token supplies stay zero and their faucet drips stay disabled unless funded.
+- Keep ADA, SUI, ZEC, and FUL market-only until native-chain derivation or verified FUL contract/provider metadata is added; do not enable support based on ticker alone.
 - If an authenticated wallet is available, visually verify Receive and the shared picker from Receive, Swap, and token details against the supplied screenshot.
 - If an authenticated wallet is available, visually verify Token management against the supplied screenshot; do not create a wallet solely for verification.
 - If an authenticated wallet is available, visually verify Past Activity against the supplied screenshot; do not create a wallet solely for verification.
@@ -667,3 +685,5 @@
 - If an authenticated wallet is available, verify switching and confirmed deletion across multiple saved wallets; do not alter or delete an existing wallet solely for verification.
 - Choose a VPS/domain, create production-only secrets, and review the Prisma 7 migration needed to resolve current runtime dependency advisories before public launch.
 - Re-check the loading splash on a physical mobile device if safe-area/browser chrome behavior needs confirmation.
+- Production rollout: apply the new Prisma migrations, then run the normal seed with the existing configured admin/support mnemonics; new-token supplies remain zero and drips disabled.
+- Keep ADA, SUI, ZEC, and FUL market-only until native-chain derivation or verified FUL contract/provider metadata is added; do not enable based on ticker alone.

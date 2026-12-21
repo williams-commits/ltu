@@ -17,6 +17,9 @@ const fallback: PriceMap = {
   ETH: 3521, BTC: 96420, SOL: 198, CRO: 0.12, USDC: 1,
   BNB: null, USDT_ETH: null, USDT_SOL: null, USDT_BNB: null,
   TRX: null, USDT_TRON: null, DOGE: null, LTC: null, XRP: null,
+  LINK: null, UNI: null, PUMP: null, WLFI: null, PAXG: null,
+  XAUT: null, ONDO: null, AAVE: null, MKR: null, COMP: null,
+  CRV: null, ONEINCH: null, PEPE: null,
 };
 const noChanges: PriceChanges = Object.fromEntries(ASSETS.map((asset) => [asset, null])) as PriceChanges;
 const logoHosts = new Set(["coin-images.coingecko.com", "assets.coingecko.com"]);

@@ -168,6 +168,12 @@ type SupportConversationRow = {
   _count?: { messages: number };
 };
 const ASSETS: Asset[] = SUPPORTED_ASSETS;
+
+function readVisibleAssets(value: unknown): Asset[] {
+  if (!Array.isArray(value)) return [...ASSETS];
+  return ASSETS.filter((asset) => value.includes(asset));
+}
+
 const PERPS_PAIR_OPTIONS = [
   { symbol: "BTC", leverage: "100x" },
   { symbol: "ETH", leverage: "50x" },
@@ -195,6 +201,19 @@ const FALLBACK_PRICES: PriceMap = {
   DOGE: null,
   LTC: null,
   XRP: null,
+  LINK: null,
+  UNI: null,
+  PUMP: null,
+  WLFI: null,
+  PAXG: null,
+  XAUT: null,
+  ONDO: null,
+  AAVE: null,
+  MKR: null,
+  COMP: null,
+  CRV: null,
+  ONEINCH: null,
+  PEPE: null,
 };
 const NO_PRICE_CHANGES: PriceChanges = Object.fromEntries(ASSETS.map((asset) => [asset, null])) as PriceChanges;
 const TABS: NavigationTab[] = [
@@ -874,6 +893,7 @@ export default function WalletApp() {
   const [marketSearchOpen, setMarketSearchOpen] = useState(false);
   const [tokenSearch, setTokenSearch] = useState("");
   const [visibleAssets, setVisibleAssets] = useState<Asset[]>(ASSETS);
+  const [savingVisibleAssets, setSavingVisibleAssets] = useState(false);
   const [recipient, setRecipient] = useState("");
   const [sendAddressHelpOpen, setSendAddressHelpOpen] = useState(false);
   const [amount, setAmount] = useState("");
@@ -1128,8 +1148,12 @@ export default function WalletApp() {
           const data = await response.json();
           setAuthenticated(true);
           setRole(data.user.role);
+          setVisibleAssets(readVisibleAssets(data.user.visibleAssets));
           const currentHandle = data.user.handle;
           if (currentHandle) setHandle(currentHandle);
+          const localKeystore = await loadLocalKeystore();
+          if (!active) return;
+          if (localKeystore) setOnboarding("unlock");
           await refreshWallet();
         } else {
           const keystore = await loadLocalKeystore();
@@ -1242,6 +1266,31 @@ export default function WalletApp() {
     setMessage(error instanceof Error ? error.message : "Something went wrong. Please try again.");
   }
 
+  async function updateVisibleAssetVisibility(asset: Asset, visible: boolean) {
+    const previous = visibleAssets;
+    const next = visible
+      ? [...new Set([...previous, asset])]
+      : previous.filter((current) => current !== asset);
+    setVisibleAssets(next);
+    setSavingVisibleAssets(true);
+    try {
+      const response = await fetch("/api/wallet/preferences", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visibleAssets: next }),
+      });
+      const result = await readJsonObjectResponse(response, "Wallet preferences");
+      if (!response.ok) {
+        throw new Error(typeof result.error === "string" ? result.error : "Could not save wallet preferences.");
+      }
+    } catch (error) {
+      setVisibleAssets(previous);
+      showError(error);
+    } finally {
+      setSavingVisibleAssets(false);
+    }
+  }
+
   async function refreshLocalWalletRecords() {
     const [records, activeWalletId] = await Promise.all([listLocalWallets(), getActiveLocalWalletId()]);
     setLocalWalletRecords(records);
@@ -1320,6 +1369,7 @@ export default function WalletApp() {
       const user = session.user as Record<string, unknown>;
       if (typeof user.role === "string") setRole(user.role);
       if (typeof user.handle === "string") setHandle(user.handle);
+      setVisibleAssets(readVisibleAssets(user.visibleAssets));
     }
     setOnboarding("none");
     setView("home");
@@ -1445,7 +1495,27 @@ export default function WalletApp() {
         keys.walletId,
         await encryptKeystore(passcodeToUse, { mnemonic: keys.mnemonic, derived: keys }),
       );
-      await authenticate(keys, content.mnemonic);
+      let sessionMatchesWallet = false;
+      if (authenticated) {
+        const response = await fetch("/api/session/me", { cache: "no-store" });
+        if (response.ok) {
+          const session = await readJsonObjectResponse(response, "Wallet session restore");
+          const user = session.user;
+          sessionMatchesWallet =
+            !!user &&
+            typeof user === "object" &&
+            !Array.isArray(user) &&
+            (user as Record<string, unknown>).walletId === keys.walletId;
+        }
+      }
+      if (sessionMatchesWallet) {
+        setWalletKeys(keys);
+        setOnboarding("none");
+        setView("home");
+        await refreshWallet();
+      } else {
+        await authenticate(keys, content.mnemonic);
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not unlock this wallet. Check your passcode or restore with your recovery phrase.");
       setUnlockPasscode("");
@@ -2929,6 +2999,7 @@ export default function WalletApp() {
             <Input className="wallet-search-input" aria-label="Search tokens" value={tokenSearch} onChange={(event) => setTokenSearch(event.target.value)} placeholder="Search token" />
           </label>
           <p className="settings-intro">Focus on the assets that matter. Choose supported wallet assets for your Assets screen; market-only tokens stay read-only.</p>
+          {savingVisibleAssets && <p className="settings-intro" role="status">Saving your asset preferences…</p>}
           <div className="asset-list token-management-list">
             {manageableAssets.map((asset) => {
               const walletAsset = getAssetForMarketQuote(asset);
@@ -2946,12 +3017,10 @@ export default function WalletApp() {
                   <Switch
                     className="token-visibility-switch"
                     checked={walletAsset ? visibleAssets.includes(walletAsset) : false}
-                    disabled={!walletAsset}
+                    disabled={!walletAsset || savingVisibleAssets}
                     onCheckedChange={(checked) => {
                       if (!walletAsset) return;
-                      setVisibleAssets((current) =>
-                        checked ? [...current, walletAsset] : current.filter((value) => value !== walletAsset),
-                      );
+                      void updateVisibleAssetVisibility(walletAsset, checked);
                     }}
                     aria-label={walletAsset
                       ? `Show ${asset.name} on wallet`

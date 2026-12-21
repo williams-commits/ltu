@@ -42,11 +42,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { decryptKeystore, loadLocalKeystore } from "@/lib/client/keystore";
 import { ASSET_DECIMALS, SUPPORTED_CHAINS, type Asset, type Chain } from "@/lib/constants";
+import { humanAmountToBase } from "@/lib/amount";
 import { getAssetName, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 
 const ADMIN_TAB_VALUES = ["overview", "support", "treasury", "wallets", "access"] as const;
 type AdminTab = (typeof ADMIN_TAB_VALUES)[number];
 type SupportedAsset = Asset;
+type FaucetConfigDraft = { asset: SupportedAsset; dripAmount: string; cooldownSec: string; reserveBase: string };
 const WALLETS_PER_PAGE = 10;
 
 function isAdminTab(value: string | null): value is AdminTab {
@@ -184,6 +186,8 @@ function AdminConsole() {
   const [revealedWalletMnemonic, setRevealedWalletMnemonic] = useState("");
   const [fundingAsset, setFundingAsset] = useState<SupportedAsset>("ETH");
   const [fundingAmount, setFundingAmount] = useState("");
+  const [faucetConfigs, setFaucetConfigs] = useState<FaucetConfigDraft[]>([]);
+  const [faucetConfigError, setFaucetConfigError] = useState("");
   const [reconcile, setReconcile] = useState<{ pass: boolean; results: ReconcileResult[] } | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [auditError, setAuditError] = useState("");
@@ -260,6 +264,7 @@ function AdminConsole() {
       { response: recoveryPassphraseResponse, data: recoveryPassphraseData },
       { response: settingsResponse, data: settingsData },
       { response: sessionResponse, data: sessionData },
+      { response: faucetResponse, data: faucetData },
     ] =
       await Promise.all([
         fetch("/api/admin/overview").then(readApi),
@@ -269,6 +274,7 @@ function AdminConsole() {
         fetch("/api/admin/recovery-passphrase").then(readApi),
         fetch("/api/admin/settings").then(readApi),
         fetch("/api/session/me").then(readApi),
+        fetch("/api/faucet/config").then(readApi),
       ]);
     if (overviewResponse.ok) setOverview(overviewData as unknown as AdminOverview);
     else setOverview(null);
@@ -310,6 +316,30 @@ function AdminConsole() {
       setTransferLocked(Boolean(settingsData.transferLocked));
       setWalletCreationMethod(settingsData.walletCreationMethod === "passcode" ? "passcode" : "mnemonic");
     }
+    if (faucetResponse.ok && Array.isArray(faucetData.config)) {
+      const savedConfigs = faucetData.config as Array<{
+        asset?: unknown;
+        dripBase?: unknown;
+        cooldownSec?: unknown;
+        reserveBase?: unknown;
+      }>;
+      setFaucetConfigs(SUPPORTED_ASSETS.map((asset) => {
+        const config = savedConfigs.find((item) => item.asset === asset);
+        const dripBase = typeof config?.dripBase === "string" ? config.dripBase : "0";
+        const cooldownSec = typeof config?.cooldownSec === "number" ? config.cooldownSec : 86_400;
+        const reserveBase = typeof config?.reserveBase === "string" ? config.reserveBase : "0";
+        return {
+          asset,
+          dripAmount: formatAssetBalance(dripBase, asset),
+          cooldownSec: String(cooldownSec),
+          reserveBase,
+        };
+      }));
+      setFaucetConfigError("");
+    } else {
+      setFaucetConfigs([]);
+      setFaucetConfigError(String(faucetData.error ?? "Could not load faucet settings."));
+    }
     if (sessionResponse.ok && sessionData.user && typeof sessionData.user === "object") {
       const role = (sessionData.user as { role?: string }).role;
       setAccessRole(role === "ADMIN" || role === "SUPPORT" || role === "USER" ? role : null);
@@ -330,6 +360,8 @@ function AdminConsole() {
     setSupportThreads,
     setSelectedSupportId,
     setSupportChatError,
+    setFaucetConfigs,
+    setFaucetConfigError,
   ]);
 
   useEffect(() => {
@@ -689,6 +721,42 @@ function AdminConsole() {
     }
   }
 
+  async function saveFaucetConfig(asset: SupportedAsset) {
+    const draft = faucetConfigs.find((item) => item.asset === asset);
+    if (!draft || busy) return;
+    setBusy(true);
+    setFaucetConfigError("");
+    try {
+      const amount = draft.dripAmount.trim();
+      const dripBase = /^0+(?:[.,]0+)?$/.test(amount) ? "0" : humanAmountToBase(amount, asset);
+      const cooldownSec = Number(draft.cooldownSec);
+      if (!Number.isSafeInteger(cooldownSec) || cooldownSec < 1 || cooldownSec > 31_536_000) {
+        throw new Error("Cooldown must be between 1 second and 365 days.");
+      }
+      const { response, data } = await fetch("/api/faucet/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ asset, dripBase, cooldownSec }),
+      }).then(readApi);
+      if (!response.ok) throw new Error(String(data.error ?? "Could not save faucet settings."));
+      if (!data.config || typeof data.config !== "object") throw new Error("Faucet settings returned an invalid response.");
+      const saved = data.config as { asset?: unknown; dripBase?: unknown; cooldownSec?: unknown };
+      const savedDripBase = saved.dripBase;
+      const savedCooldownSec = saved.cooldownSec;
+      if (saved.asset !== asset || typeof savedDripBase !== "string" || typeof savedCooldownSec !== "number") {
+        throw new Error("Faucet settings returned an invalid response.");
+      }
+      setFaucetConfigs((current) => current.map((item) => item.asset === asset
+        ? { ...item, dripAmount: formatAssetBalance(savedDripBase, asset), cooldownSec: String(savedCooldownSec) }
+        : item));
+      setMessage(`${getAssetName(asset)} faucet settings saved.`);
+    } catch (error) {
+      setFaucetConfigError(error instanceof Error ? error.message : "Could not save faucet settings.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function sendSupportReply(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const body = supportReply.trim();
@@ -818,7 +886,7 @@ function AdminConsole() {
             <Card>
               <CardHeader className="admin-card-header-row">
                 <div><CardTitle>Treasury balances</CardTitle><CardDescription>Spendable admin funds are separate from faucet reserves and collected fees.</CardDescription></div>
-                <Badge variant="muted">3 accounts · 5 assets</Badge>
+                <Badge variant="muted">3 accounts · {SUPPORTED_ASSETS.length} assets</Badge>
               </CardHeader>
               <CardContent>
                 <div className="admin-treasury-accounts">
@@ -1114,6 +1182,60 @@ function AdminConsole() {
               </CardContent>
             </Card>
           </div>
+          <Card className="admin-faucet-settings-card">
+            <CardHeader>
+              <CardTitle>Faucet drip settings</CardTitle>
+              <CardDescription>
+                Configure per-asset drip amounts and cooldowns. Zero disables a drip; claims remain disabled until a funded faucet workflow is enabled.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {faucetConfigError && <p className="admin-feedback" role="alert">{faucetConfigError}</p>}
+              {faucetConfigs.length === 0 ? (
+                <p className="admin-empty-note">{overview ? "Faucet settings are unavailable." : "Administrator access required."}</p>
+              ) : (
+                <div className="admin-faucet-list">
+                  {faucetConfigs.map((config) => (
+                    <form
+                      className="admin-faucet-row"
+                      key={config.asset}
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void saveFaucetConfig(config.asset);
+                      }}
+                    >
+                      <div className="admin-faucet-asset">
+                        <b>{getAssetName(config.asset)}</b>
+                        <small>{config.asset} · Reserve: {formatAssetBalance(config.reserveBase, config.asset)}</small>
+                      </div>
+                      <label className="admin-field">Drip amount ({config.asset})
+                        <Input
+                          value={config.dripAmount}
+                          onChange={(event) => setFaucetConfigs((current) => current.map((item) =>
+                            item.asset === config.asset ? { ...item, dripAmount: event.target.value } : item))}
+                          placeholder="0 to disable"
+                          inputMode="decimal"
+                          disabled={busy}
+                        />
+                      </label>
+                      <label className="admin-field">Cooldown (seconds)
+                        <Input
+                          value={config.cooldownSec}
+                          onChange={(event) => setFaucetConfigs((current) => current.map((item) =>
+                            item.asset === config.asset ? { ...item, cooldownSec: event.target.value } : item))}
+                          inputMode="numeric"
+                          disabled={busy}
+                        />
+                      </label>
+                      <Button type="submit" size="sm" variant="outline" disabled={busy || !overview}>
+                        Save
+                      </Button>
+                    </form>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="wallets">

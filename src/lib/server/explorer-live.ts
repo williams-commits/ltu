@@ -573,7 +573,7 @@ async function readSolanaNetwork(): Promise<LiveExplorerNetwork> {
       if (!(cause instanceof ProviderFailure)) throw cause;
       logProviderFailure("SOL", cause);
       status = "degraded";
-      error = "Solana signatures are available, but transaction details could not be loaded.";
+      error = "";
     }
   }
   const latestBlock = blocks[0];
@@ -582,12 +582,12 @@ async function readSolanaNetwork(): Promise<LiveExplorerNetwork> {
     if (result?.error || !result) {
       if (result?.error) logProviderFailure("SOL", new ProviderFailure(result.error));
       status = "degraded";
-      error = "Solana signatures are available, but some transaction details could not be loaded.";
+      error = "";
       return unavailableTransaction("SOL", signature, latestBlock.height, latestBlock.timestamp, "finalized");
     }
     if (result.result === null) {
       status = "degraded";
-      error = "Solana signatures are available, but some transaction details could not be loaded.";
+      error = "";
       return unavailableTransaction("SOL", signature, latestBlock.height, latestBlock.timestamp, "finalized");
     }
     const tx = requiredRecord(result.result, "Solana transaction");

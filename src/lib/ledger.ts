@@ -50,6 +50,19 @@ const ASSET_CHAINS: Record<Asset, Chain> = {
   DOGE: "DOGE",
   LTC: "LTC",
   XRP: "XRP",
+  LINK: "ETH",
+  UNI: "ETH",
+  PUMP: "SOL",
+  WLFI: "ETH",
+  PAXG: "ETH",
+  XAUT: "ETH",
+  ONDO: "ETH",
+  AAVE: "ETH",
+  MKR: "ETH",
+  COMP: "ETH",
+  CRV: "ETH",
+  ONEINCH: "ETH",
+  PEPE: "ETH",
 };
 
 function hashForChain(chain: Chain, material: string, solanaSignature = false): string {

@@ -930,6 +930,13 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .admin-field-wide { grid-column: 1 / -1; }
 .admin-form-action { grid-column: 1 / -1; width: 100%; margin-top: 2px; }
 .admin-form-hint { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+.admin-faucet-settings-card { margin-top: 14px; }
+.admin-faucet-list { display: grid; gap: 10px; }
+.admin-faucet-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(170px, 1.5fr) minmax(140px, 1fr) auto; align-items: end; gap: 12px; padding: 11px; border: 1px solid var(--divider); border-radius: 13px; background: #202023; }
+.admin-faucet-asset { display: grid; gap: 4px; padding-bottom: 10px; }
+.admin-faucet-asset b { color: var(--text-primary); font-size: 12px; }
+.admin-faucet-asset small { color: var(--text-secondary); font-size: 10px; }
+.admin-faucet-row > button { min-width: 62px; }
 .admin-audit-list { display: grid; max-height: 620px; gap: 9px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .admin-audit-list li { display: grid; gap: 5px; padding: 12px; border: 1px solid var(--divider); border-radius: 13px; background: #202023; }
 .admin-audit-list b { font-size: 12px; }
@@ -1175,6 +1182,9 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .explorer-detail-intro h2 { font-size: 25px; }
 }
 @media (max-width: 700px) {
+  .admin-faucet-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-faucet-asset { padding-bottom: 0; }
+  .admin-faucet-row > button { grid-column: 1 / -1; }
   .explorer-page { width: calc(100% - 32px) !important; padding-top: 8px; }
   .explorer-public-section { margin: 16px 0 22px; }
   .explorer-public-heading { align-items: center; }

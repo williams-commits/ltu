@@ -44,6 +44,18 @@ describe("market price API", () => {
         price_change_percentage_24h: 0.02,
         image: "https://coin-images.coingecko.com/coins/images/325/large/Tether.png",
       },
+      {
+        id: "chainlink",
+        current_price: 13.21,
+        price_change_percentage_24h: 1.25,
+        image: "https://coin-images.coingecko.com/coins/images/877/large/chainlink-new-logo.png",
+      },
+      {
+        id: "pump-fun",
+        current_price: 0.004,
+        price_change_percentage_24h: -2.5,
+        image: "https://coin-images.coingecko.com/coins/images/67185/large/pump.jpg",
+      },
     ]), { status: 200 })));
 
     const response = await GET();
@@ -56,6 +68,12 @@ describe("market price API", () => {
     expect(result.prices.USDT_SOL).toBe(0.9997);
     expect(result.prices.USDT_TRON).toBe(0.9997);
     expect(result.prices.USDT_BNB).toBe(1.001);
+    expect(result.prices.LINK).toBe(13.21);
+    expect(result.prices.PUMP).toBe(0.004);
+    expect(result.marketAssets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "chainlink", walletAssets: ["LINK"], walletSupported: true }),
+      expect.objectContaining({ id: "pump-fun", walletAssets: ["PUMP"], walletSupported: true }),
+    ]));
     expect(result.marketAssets.filter((asset: { providerId?: string }) => asset.providerId === "tether")).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: "tether-ethereum", walletAssets: ["USDT_ETH"], priceUsd: 0.9997 }),

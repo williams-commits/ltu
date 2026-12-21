@@ -22,6 +22,19 @@ const SUPPLY_UNITS: Record<Asset, bigint> = {
   DOGE: 0n,
   LTC: 0n,
   XRP: 0n,
+  LINK: 0n,
+  UNI: 0n,
+  PUMP: 0n,
+  WLFI: 0n,
+  PAXG: 0n,
+  XAUT: 0n,
+  ONDO: 0n,
+  AAVE: 0n,
+  MKR: 0n,
+  COMP: 0n,
+  CRV: 0n,
+  ONEINCH: 0n,
+  PEPE: 0n,
 };
 
 function units(asset: Asset, amount: bigint): string {
