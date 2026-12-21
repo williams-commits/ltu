@@ -663,6 +663,11 @@
   - [x] Run tests, lint, typecheck, build, and diff checks.
   - Acceptance: every wallet-supported asset can be selected as swap output when a valid fresh price exists; persisted treasury inventory covers quotes; faucet-configured-zero assets remain unavailable from faucet; no on-chain or redeemable balance is implied.
   - Final result: reran the seed twice; all 27/27 wallet-supported assets have positive ADMIN_TREASURY balances, all 22 zero-drip assets remain faucet-disabled, and repeated seeding leaves exactly 27 genesis transactions/81 journal entries. All 137 tests, lint, typecheck, production build, Prisma status, and `git diff --check` pass. Reserves are simulated-genesis ledger balances only.
+- [x] Phase 106: Carry token-detail selection into Swap
+  - [x] Use the selected wallet asset as the source token when opening Swap from its detail screen.
+  - [x] Clear stale quote/confirmation state when starting the asset-specific swap; disable Swap for market-only assets.
+  - Acceptance: opening Swap from a supported token detail displays that token as the selected source; opening Swap from general navigation retains its existing default behavior.
+  - Final result: lint, typecheck, targeted swap API/integration tests, production build, and diff checks pass.
 
 ## Baseline Decisions
 

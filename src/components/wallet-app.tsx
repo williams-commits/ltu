@@ -1892,8 +1892,9 @@ export default function WalletApp() {
     setView("support");
   }
 
-  function openSwapEntry() {
+  function openSwapEntry(asset?: Asset) {
     setMessage("");
+    if (asset) selectSwapToken(asset, "from");
     setSwapReturnView(view);
     setSwapEntryOpen(true);
   }
@@ -2804,7 +2805,16 @@ export default function WalletApp() {
             </div>
           </div>
           <div className="token-detail-actions">
-            <button type="button" onClick={openSwapEntry}><ArrowLeftRight size={21} /><b>Swap</b></button>
+            <button
+              type="button"
+              disabled={!walletAsset}
+              title={walletAsset ? undefined : "This market only asset is not supported for swaps"}
+              onClick={() => {
+                if (walletAsset) openSwapEntry(walletAsset);
+              }}
+            >
+              <ArrowLeftRight size={21} /><b>Swap</b>
+            </button>
             <button
               type="button"
               disabled={!walletAsset}
