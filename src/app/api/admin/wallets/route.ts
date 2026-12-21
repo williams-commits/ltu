@@ -26,10 +26,11 @@ export async function GET() {
       balances[account.asset] = total.toString();
     }
     const addresses = Object.fromEntries(user.wallets.map((wallet) => [wallet.chain, wallet.address]));
-    const evmAddress = addresses.ETH ?? addresses.CRO;
+    const evmAddress = addresses.ETH ?? addresses.CRO ?? addresses.BNB;
     if (evmAddress) {
       addresses.ETH ??= evmAddress;
       addresses.CRO ??= evmAddress;
+      addresses.BNB ??= evmAddress;
     }
 
     return {

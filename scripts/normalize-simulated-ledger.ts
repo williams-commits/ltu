@@ -3,12 +3,13 @@ import { Prisma, PrismaClient, TransactionType } from "@prisma/client";
 import bs58 from "bs58";
 import { deriveWallet } from "../src/lib/crypto/derivation";
 import { ASSET_DECIMALS, Asset } from "../src/lib/constants";
+import { ASSET_METADATA } from "../src/lib/asset-metadata";
 import { canonicalPayload, SignedPayload, simulatedBlockHash, simulatedTransactionHash } from "../src/lib/ledger";
 import { getAdminMnemonic, getFaucetMnemonic } from "../src/lib/platform";
 import { signTreasuryPayload, treasuryAddress } from "../src/lib/treasury";
 
 const prisma = new PrismaClient();
-const chainForAsset = (asset: Asset): SignedPayload["chain"] => asset === "USDC" ? "ETH" : asset;
+const chainForAsset = (asset: Asset): SignedPayload["chain"] => ASSET_METADATA[asset].chain;
 
 async function normalizeLegacyTreasuryTransactions(
   type: Extract<TransactionType, "ADMIN_SEND" | "FAUCET">,

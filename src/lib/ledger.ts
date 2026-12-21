@@ -1,18 +1,20 @@
 import { createHash } from "node:crypto";
+import { getBytes } from "ethers";
 import { verifyMessage } from "ethers";
 import bs58 from "bs58";
+import bs58check from "bs58check";
 import * as ecc from "tiny-secp256k1";
 import nacl from "tweetnacl";
-import { Asset } from "./constants";
+import { Asset, Chain } from "./constants";
 
 export const NETWORK = "ult-demo-1";
 
 export type SignedPayload = {
   network: typeof NETWORK;
-  chain: "ETH" | "CRO" | "BTC" | "SOL";
+  chain: Chain;
   from: string;
   to: string;
-  asset: "ETH" | "BTC" | "SOL" | "CRO" | "USDC";
+  asset: Asset;
   amountBase: string;
   feeBase: string;
   nonce: number;
@@ -33,16 +35,29 @@ export function canonicalPayload(payload: SignedPayload): string {
   });
 }
 
-function chainForAsset(asset: Asset): SignedPayload["chain"] {
-  return asset === "USDC" ? "ETH" : asset;
-}
+const ASSET_CHAINS: Record<Asset, Chain> = {
+  ETH: "ETH",
+  BTC: "BTC",
+  SOL: "SOL",
+  CRO: "CRO",
+  USDC: "ETH",
+  BNB: "BNB",
+  USDT_ETH: "ETH",
+  USDT_SOL: "SOL",
+  USDT_BNB: "BNB",
+  TRX: "TRON",
+  USDT_TRON: "TRON",
+  DOGE: "DOGE",
+  LTC: "LTC",
+  XRP: "XRP",
+};
 
-function hashForChain(chain: SignedPayload["chain"], material: string, solanaSignature = false): string {
+function hashForChain(chain: Chain, material: string, solanaSignature = false): string {
   const digest = createHash("sha256")
     .update(`ult-demo-1:${chain}:${material}`)
     .digest();
-  if (chain === "ETH" || chain === "CRO") return `0x${digest.toString("hex")}`;
-  if (chain === "BTC") return digest.toString("hex");
+  if (chain === "ETH" || chain === "CRO" || chain === "BNB") return `0x${digest.toString("hex")}`;
+  if (chain !== "SOL") return digest.toString("hex");
   if (!solanaSignature) return bs58.encode(digest);
   const secondHalf = createHash("sha256").update(`ult-demo-1:${chain}:${material}:signature`).digest();
   return bs58.encode(Buffer.concat([digest, secondHalf]));
@@ -53,10 +68,10 @@ export function simulatedTransactionHash(
   signedPayload: string,
   signature: string,
 ): string {
-  return hashForChain(chainForAsset(asset), `transaction:${signedPayload}:${signature}`, true);
+  return hashForChain(ASSET_CHAINS[asset], `transaction:${signedPayload}:${signature}`, true);
 }
 
-export function simulatedBlockHash(chain: SignedPayload["chain"], material: string): string {
+export function simulatedBlockHash(chain: Chain, material: string): string {
   return hashForChain(chain, `block:${material}`);
 }
 
@@ -89,8 +104,13 @@ export function verifySenderSignature(
   const message = canonicalPayload(payload);
   if (payload.network !== NETWORK) return false;
   try {
-    if (payload.chain === "ETH" || payload.chain === "CRO") {
+    if (payload.chain === "ETH" || payload.chain === "CRO" || payload.chain === "BNB") {
       return verifyMessage(message, signature).toLowerCase() === senderAddress.toLowerCase();
+    }
+    if (payload.chain === "TRON") {
+      const recovered = getBytes(verifyMessage(message, signature));
+      const tronAddress = bs58check.encode(Buffer.concat([Buffer.from([0x41]), Buffer.from(recovered)]));
+      return tronAddress === senderAddress;
     }
     if (payload.chain === "SOL") {
       if (!publicKey) return false;
@@ -100,7 +120,7 @@ export function verifySenderSignature(
         Uint8Array.from(Buffer.from(publicKey, "hex")),
       );
     }
-    if (payload.chain === "BTC") {
+    if (payload.chain === "BTC" || payload.chain === "DOGE" || payload.chain === "LTC" || payload.chain === "XRP") {
       if (!publicKey) return false;
       const hash = createHash("sha256").update(message).digest();
       return ecc.verify(hash, Uint8Array.from(Buffer.from(publicKey, "hex")), Uint8Array.from(Buffer.from(signature, "hex")));

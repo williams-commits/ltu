@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, FileCode2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, FileCode2 } from "lucide-react";
 import { PageHeader } from "@/components/headers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -90,6 +90,13 @@ function PublicTransactionView({ detail }: { detail: LiveExplorerTransactionDeta
           <div><span>Timestamp</span><strong>{formatTime(transaction.timestamp)}</strong></div>
         </CardContent>
       </Card>
+      {/* {profile && (
+        <Button asChild variant="outline">
+          <a href={profile.transactionUrl(transaction.id)} target="_blank" rel="noreferrer">
+            Open in {profile.name} explorer <ExternalLink size={15} />
+          </a>
+        </Button>
+      )} */}
 
       {details.chain === "BTC" && (
         <>

@@ -4,6 +4,7 @@ import { deriveWallet } from "@/lib/crypto/derivation";
 import type { SignedPayload } from "@/lib/ledger";
 import { ASSET_METADATA, getAssetsForChain } from "@/lib/asset-metadata";
 import {
+  createOptionalProtocolTransactionData,
   createProtocolTransactionData,
   parseProtocolTransactionData,
 } from "@/lib/protocol-transactions";
@@ -67,17 +68,34 @@ describe("protocol-shaped internal transaction metadata", () => {
       asset: "CRO",
       feeBase: "10000000000000000",
     };
+    const usdtEthPayload: SignedPayload = {
+      ...nativePayload,
+      asset: "USDT_ETH",
+      amountBase: "2500000",
+      feeBase: "0",
+    };
+    const usdtBnbPayload: SignedPayload = {
+      ...nativePayload,
+      chain: "BNB",
+      asset: "USDT_BNB",
+      amountBase: "2500000000000000000",
+      feeBase: "0",
+    };
 
     const native = createProtocolTransactionData(nativePayload, `0x${"b".repeat(64)}`, 4);
     const token = createProtocolTransactionData(tokenPayload, `0x${"c".repeat(64)}`, 5);
     const cronos = createProtocolTransactionData(cronosPayload, `0x${"d".repeat(64)}`, 2);
+    const usdtEth = createProtocolTransactionData(usdtEthPayload, `0x${"e".repeat(64)}`, 6);
+    const usdtBnb = createProtocolTransactionData(usdtBnbPayload, `0x${"f".repeat(64)}`, 7);
     expect(native.format).toBe("evm-etherscan-v1");
     expect(token.format).toBe("evm-etherscan-v1");
     expect(cronos.format).toBe("evm-etherscan-v1");
     if (
       native.format !== "evm-etherscan-v1" ||
       token.format !== "evm-etherscan-v1" ||
-      cronos.format !== "evm-etherscan-v1"
+      cronos.format !== "evm-etherscan-v1" ||
+      usdtEth.format !== "evm-etherscan-v1" ||
+      usdtBnb.format !== "evm-etherscan-v1"
     ) {
       throw new Error("Expected EVM transaction data");
     }
@@ -96,7 +114,13 @@ describe("protocol-shaped internal transaction metadata", () => {
     expect(parseProtocolTransactionData({ ...token, tokenContract: undefined })).toBeNull();
     expect(cronos.chainId).toBe(25);
     expect(cronos.chain).toBe("CRO");
-    expect(getAssetsForChain("ETH")).toEqual(["ETH", "USDC"]);
+    expect(usdtEth.tokenContract).toBe(ASSET_METADATA.USDT_ETH.kind === "token" ? ASSET_METADATA.USDT_ETH.contractAddress : "");
+    expect(usdtEth.tokenStandard).toBe("ERC-20");
+    expect(usdtBnb.chainId).toBe(56);
+    expect(usdtBnb.tokenContract).toBe(ASSET_METADATA.USDT_BNB.kind === "token" ? ASSET_METADATA.USDT_BNB.contractAddress : "");
+    expect(usdtBnb.tokenStandard).toBe("BEP-20");
+    expect(getAssetsForChain("ETH")).toEqual(["ETH", "USDC", "USDT_ETH"]);
+    expect(getAssetsForChain("BNB")).toEqual(["BNB", "USDT_BNB"]);
     expect(parseProtocolTransactionData({ ...token, nonce: -1 })).toBeNull();
   });
 
@@ -126,6 +150,27 @@ describe("protocol-shaped internal transaction metadata", () => {
     expect(data.meta.fee).toBe("5000000");
     expect(bs58.decode(data.recentBlockhash)).toHaveLength(32);
     expect(data.slot).toBeNull();
+  });
+
+  it("does not claim SPL token transfers have native SOL transaction metadata", () => {
+    const payload: SignedPayload = {
+      network: "ult-demo-1",
+      chain: "SOL",
+      from: "11111111111111111111111111111111",
+      to: "11111111111111111111111111111111",
+      asset: "USDT_SOL",
+      amountBase: "1000000",
+      feeBase: "0",
+      nonce: 1,
+      ts: "2026-12-20T00:00:00.000Z",
+    };
+    expect(createOptionalProtocolTransactionData(payload, "signature", 0)).toBeNull();
+    expect(ASSET_METADATA.USDT_SOL).toMatchObject({
+      chain: "SOL",
+      symbol: "USDT",
+      standard: "SPL",
+      decimals: 6,
+    });
   });
 
   it("rejects mismatched asset and chain metadata", () => {

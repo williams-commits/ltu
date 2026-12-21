@@ -13,6 +13,15 @@ const SUPPLY_UNITS: Record<Asset, bigint> = {
   SOL: BigInt("10000000000000000000000000000000"),
   CRO: BigInt("10000000000000000000000000000000"),
   USDC: BigInt("10000000000000000000000000000000"),
+  BNB: 0n,
+  USDT_ETH: 0n,
+  USDT_SOL: 0n,
+  USDT_BNB: 0n,
+  TRX: 0n,
+  USDT_TRON: 0n,
+  DOGE: 0n,
+  LTC: 0n,
+  XRP: 0n,
 };
 
 function units(asset: Asset, amount: bigint): string {
@@ -35,9 +44,12 @@ async function main() {
 
   for (const wallet of [
     { chain: "ETH" as Chain, address: admin.eth.address, path: admin.eth.path, publicKey: admin.eth.publicKey },
-    { chain: "CRO" as Chain, address: admin.cro.address, path: admin.cro.path, publicKey: admin.cro.publicKey },
     { chain: "BTC" as Chain, address: admin.btc.address, path: admin.btc.path, publicKey: admin.btc.publicKey },
     { chain: "SOL" as Chain, address: admin.sol.address, path: admin.sol.path, publicKey: admin.sol.publicKey },
+    { chain: "TRON" as Chain, address: admin.trx.address, path: admin.trx.path, publicKey: admin.trx.publicKey },
+    { chain: "DOGE" as Chain, address: admin.doge.address, path: admin.doge.path, publicKey: admin.doge.publicKey },
+    { chain: "LTC" as Chain, address: admin.ltc.address, path: admin.ltc.path, publicKey: admin.ltc.publicKey },
+    { chain: "XRP" as Chain, address: admin.xrp.address, path: admin.xrp.path, publicKey: admin.xrp.publicKey },
   ]) {
     await prisma.wallet.upsert({
       where: { address: wallet.address },
@@ -59,9 +71,12 @@ async function main() {
   });
   for (const wallet of [
     { chain: "ETH" as Chain, address: support.eth.address, path: support.eth.path, publicKey: support.eth.publicKey },
-    { chain: "CRO" as Chain, address: support.cro.address, path: support.cro.path, publicKey: support.cro.publicKey },
     { chain: "BTC" as Chain, address: support.btc.address, path: support.btc.path, publicKey: support.btc.publicKey },
     { chain: "SOL" as Chain, address: support.sol.address, path: support.sol.path, publicKey: support.sol.publicKey },
+    { chain: "TRON" as Chain, address: support.trx.address, path: support.trx.path, publicKey: support.trx.publicKey },
+    { chain: "DOGE" as Chain, address: support.doge.address, path: support.doge.path, publicKey: support.doge.publicKey },
+    { chain: "LTC" as Chain, address: support.ltc.address, path: support.ltc.path, publicKey: support.ltc.publicKey },
+    { chain: "XRP" as Chain, address: support.xrp.address, path: support.xrp.path, publicKey: support.xrp.publicKey },
   ]) {
     await prisma.wallet.upsert({
       where: { address: wallet.address },
@@ -70,7 +85,7 @@ async function main() {
     });
   }
 
-  for (const asset of ["ETH", "BTC", "SOL", "CRO", "USDC"] as Asset[]) {
+  for (const asset of Object.keys(ASSET_DECIMALS) as Asset[]) {
     await prisma.faucetConfig.upsert({
       where: { asset },
       update: {},
@@ -85,6 +100,8 @@ async function main() {
       await prisma.account.create({ data: { kind: "GENESIS_SUPPLY", asset } });
     const feeCollector = await prisma.account.findFirst({ where: { kind: "FEE_COLLECTOR", asset } });
     if (!feeCollector) await prisma.account.create({ data: { kind: "FEE_COLLECTOR", asset } });
+
+    if (SUPPLY_UNITS[asset] === 0n) continue;
 
     const faucetSupply = units(asset, SUPPLY_UNITS[asset] * BigInt(30) / BigInt(100));
     const adminSupply = units(asset, SUPPLY_UNITS[asset] * BigInt(70) / BigInt(100));

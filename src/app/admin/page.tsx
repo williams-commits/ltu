@@ -41,12 +41,12 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { decryptKeystore, loadLocalKeystore } from "@/lib/client/keystore";
-import { ASSET_DECIMALS } from "@/lib/constants";
+import { ASSET_DECIMALS, SUPPORTED_CHAINS, type Asset, type Chain } from "@/lib/constants";
+import { getAssetName, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 
 const ADMIN_TAB_VALUES = ["overview", "support", "treasury", "wallets", "access"] as const;
 type AdminTab = (typeof ADMIN_TAB_VALUES)[number];
-const SUPPORTED_ASSETS = ["ETH", "BTC", "SOL", "CRO", "USDC"] as const;
-type SupportedAsset = (typeof SUPPORTED_ASSETS)[number];
+type SupportedAsset = Asset;
 const WALLETS_PER_PAGE = 10;
 
 function isAdminTab(value: string | null): value is AdminTab {
@@ -54,7 +54,7 @@ function isAdminTab(value: string | null): value is AdminTab {
 }
 
 function isSupportedAsset(value: string): value is SupportedAsset {
-  return SUPPORTED_ASSETS.some((asset) => asset === value);
+  return (SUPPORTED_ASSETS as readonly string[]).includes(value);
 }
 
 type AdminOverview = {
@@ -62,7 +62,7 @@ type AdminOverview = {
   wallets: number;
   transactions: number;
   treasury: Record<"ADMIN_TREASURY" | "FAUCET_TREASURY" | "FEE_COLLECTOR", Record<string, string>>;
-  treasuryAddresses: Record<"ETH" | "CRO" | "BTC" | "SOL", string>;
+  treasuryAddresses: Record<Chain, string>;
 };
 type ReconcileResult = { asset: string; ok: boolean };
 type AdminWalletRow = {
@@ -121,7 +121,7 @@ function parseAirdropCsv(value: string): AirdropRow[] {
     if (extra.length > 0 || !address || !asset || !amount) {
       throw new Error(`CSV row ${index + 1} must contain address, asset, and amount.`);
     }
-    if (!["ETH", "BTC", "SOL", "CRO", "USDC"].includes(asset)) {
+    if (!isSupportedAsset(asset)) {
       throw new Error(`CSV row ${index + 1} has an unsupported asset.`);
     }
     if (!/^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(amount) || !/[1-9]/.test(amount)) {
@@ -1072,8 +1072,8 @@ function AdminConsole() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {["ETH", "BTC", "SOL", "CRO", "USDC"].map((name) => (
-                          <SelectItem key={name} value={name}>{name}</SelectItem>
+                        {SUPPORTED_ASSETS.map((name) => (
+                          <SelectItem key={name} value={name}>{getAssetName(name)}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -1246,7 +1246,7 @@ function AdminConsole() {
                                   hidden={!detailsExpanded}
                                 >
                                   <div className="admin-wallet-addresses">
-                                    {(["ETH", "CRO", "BTC", "SOL"] as const).map((chain) => {
+                                    {SUPPORTED_CHAINS.map((chain) => {
                                       const walletAddress = row.addresses[chain];
                                       return walletAddress ? (
                                         <div key={chain}>
@@ -1314,7 +1314,7 @@ function AdminConsole() {
                                   <div className="admin-wallet-balances">
                                     {SUPPORTED_ASSETS.map((asset) => (
                                       <span key={asset}>
-                                        <b>{asset}</b>
+                                        <b>{getAssetName(asset)}</b>
                                         <small>{formatAssetBalance(row.balances[asset] ?? "0", asset)}</small>
                                         <Button
                                           type="button"
@@ -1324,7 +1324,7 @@ function AdminConsole() {
                                           onClick={() => {
                                             const balance = formatAssetBalance(row.balances[asset] ?? "0", asset);
                                             const walletLabel = row.handle ?? formatWalletLabel(row.walletId);
-                                            if (!window.confirm(`Return ${balance} ${asset} from ${walletLabel} to the admin treasury?`)) return;
+                                            if (!window.confirm(`Return ${balance} ${getAssetName(asset)} from ${walletLabel} to the admin treasury?`)) return;
                                             void resetWalletBalance(row.walletId, asset);
                                           }}
                                         >
@@ -1419,7 +1419,7 @@ function AdminConsole() {
                     >
                       <SelectTrigger id="admin-funding-asset" className="admin-select"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        {SUPPORTED_ASSETS.map((symbol) => <SelectItem key={symbol} value={symbol}>{symbol}</SelectItem>)}
+                        {SUPPORTED_ASSETS.map((symbol) => <SelectItem key={symbol} value={symbol}>{getAssetName(symbol)}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>

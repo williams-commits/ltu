@@ -340,7 +340,7 @@ export default function TerminalPage() {
                   <small className="explorer-tx-id-label">{profile?.transactionIdLabel ?? "Transaction ID"} · Public Chain</small>
                   <code title={transaction.simHash}>{transaction.simHash}</code>
                   <span><b>{networkName}</b> · {short(transaction.from)} <ArrowRight size={12} /> {short(transaction.to)}</span>
-                  <small>{formatTimestamp(transaction.createdAt)}</small>
+                  <small>{formatTimestamp(transaction.createdAt)} · Block/slot #{transaction.blockHeight?.toLocaleString()}</small>
                 </div>
                 <div className="explorer-tx-amount">
                   <strong>{formatAssetAmount(transaction.amountBase, transaction.asset)}</strong>

@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionWallet } from "@/lib/session";
 import { ASSET_DECIMALS } from "@/lib/constants";
+import { SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 
 export async function GET() {
   const walletId = await getSessionWallet();
   const actor = walletId ? await prisma.user.findUnique({ where: { walletId } }) : null;
   if (actor?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const assets = ["ETH", "BTC", "SOL", "CRO", "USDC"] as const;
+  const assets = SUPPORTED_ASSETS;
   const results = [];
   let pass = true;
   for (const asset of assets) {

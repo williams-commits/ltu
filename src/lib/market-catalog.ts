@@ -1,3 +1,5 @@
+import type { Asset } from "@/lib/constants";
+
 export type MarketCategory = "crypto" | "rwa" | "stocks" | "commodities";
 export type MarketProvider = "coingecko" | "yahoo-finance";
 
@@ -8,8 +10,10 @@ export type MarketAssetDefinition = {
   category: MarketCategory;
   walletSupported: boolean;
   provider: MarketProvider;
+  providerId?: string;
   providerSymbol?: string;
   quoteCurrency?: string;
+  walletAssets?: readonly Asset[];
   filters?: readonly string[];
 };
 
@@ -19,12 +23,18 @@ export const MARKET_ASSET_CATALOG: readonly MarketAssetDefinition[] = [
   { id: "usd-coin", symbol: "USDC", name: "USD Coin", category: "crypto", walletSupported: true, provider: "coingecko" },
   { id: "crypto-com-chain", symbol: "CRO", name: "Cronos", category: "crypto", walletSupported: true, provider: "coingecko", filters: ["cronos"] },
   { id: "solana", symbol: "SOL", name: "Solana", category: "crypto", walletSupported: true, provider: "coingecko" },
+  { id: "binancecoin", symbol: "BNB", name: "BNB", category: "crypto", walletSupported: true, provider: "coingecko" },
+  { id: "tether-ethereum", providerId: "tether", symbol: "USDT", name: "Tether · Ethereum", category: "crypto", walletSupported: true, provider: "coingecko", walletAssets: ["USDT_ETH"] },
+  { id: "tether-solana", providerId: "tether", symbol: "USDT", name: "Tether · Solana", category: "crypto", walletSupported: true, provider: "coingecko", walletAssets: ["USDT_SOL"] },
+  { id: "tether-tron", providerId: "tether", symbol: "USDT", name: "Tether · Tron", category: "crypto", walletSupported: true, provider: "coingecko", walletAssets: ["USDT_TRON"] },
+  { id: "binance-bridged-usdt-bnb-smart-chain", symbol: "USDT", name: "Binance Bridged USDT · BNB Chain", category: "crypto", walletSupported: true, provider: "coingecko", walletAssets: ["USDT_BNB"] },
+  { id: "tron", symbol: "TRX", name: "TRON", category: "crypto", walletSupported: true, provider: "coingecko" },
   { id: "cardano", symbol: "ADA", name: "Cardano", category: "crypto", walletSupported: false, provider: "coingecko" },
   { id: "chainlink", symbol: "LINK", name: "Chainlink", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi"] },
   { id: "uniswap", symbol: "UNI", name: "Uniswap", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi"] },
-  { id: "litecoin", symbol: "LTC", name: "Litecoin", category: "crypto", walletSupported: false, provider: "coingecko" },
-  { id: "ripple", symbol: "XRP", name: "XRP", category: "crypto", walletSupported: false, provider: "coingecko" },
-  { id: "dogecoin", symbol: "DOGE", name: "Dogecoin", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["memecoins", "hot"] },
+  { id: "litecoin", symbol: "LTC", name: "Litecoin", category: "crypto", walletSupported: true, provider: "coingecko" },
+  { id: "ripple", symbol: "XRP", name: "XRP", category: "crypto", walletSupported: true, provider: "coingecko" },
+  { id: "dogecoin", symbol: "DOGE", name: "Dogecoin", category: "crypto", walletSupported: true, provider: "coingecko", filters: ["memecoins", "hot"] },
   { id: "pump-fun", symbol: "PUMP", name: "Pump.fun", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["memecoins", "hot"] },
   { id: "sui", symbol: "SUI", name: "Sui", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi", "hot"] },
   { id: "world-liberty-financial", symbol: "WLFI", name: "World Liberty Financial", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi", "hot"] },

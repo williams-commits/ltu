@@ -40,8 +40,7 @@ function request(path: string, body: unknown): NextRequest {
   });
 }
 
-function transferBody(chain: "BTC" | "SOL") {
-  const asset = chain;
+function transferBody(chain: string, asset = chain) {
   return {
     payload: {
       network: "ult-demo-1",
@@ -49,14 +48,14 @@ function transferBody(chain: "BTC" | "SOL") {
       from: `${chain}-sender`,
       to: `${chain}-recipient`,
       asset,
-      amountBase: "100000",
-      feeBase: chain === "BTC" ? "2000" : "5000000",
+      amountBase: chain === "BTC" ? "100000" : chain === "SOL" ? "100000" : "1000000",
+      feeBase: chain === "BTC" ? "2000" : chain === "SOL" ? "5000000" : "0",
       nonce: 1,
       ts: new Date().toISOString(),
     },
     signature: "test-signature",
     idempotencyKey: `${chain.toLowerCase()}-send-1`,
-    amount: chain === "BTC" ? "0.001" : "0.0001",
+    amount: chain === "BTC" ? "0.001" : chain === "SOL" ? "0.0001" : "1",
   };
 }
 
@@ -120,10 +119,28 @@ describe("protected API routes", () => {
     expect(mocks.submitLedgerTransaction).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["ETH", "USDT_SOL"],
+    ["SOL", "USDT_BNB"],
+    ["BNB", "USDT_TRON"],
+    ["TRON", "USDT_ETH"],
+  ])("rejects %s transfers submitted with the %s asset", async (chain, asset) => {
+    mocks.getSessionWallet.mockResolvedValue("sender-wallet");
+
+    const response = await submitTransfer(
+      request("/api/transfers/submit", transferBody(chain, asset)),
+    );
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe("Asset and network do not match");
+    expect(mocks.walletFindUnique).not.toHaveBeenCalled();
+    expect(mocks.submitLedgerTransaction).not.toHaveBeenCalled();
+  });
+
   it("rejects tampered payload signatures before ledger submission", async () => {
     mocks.getSessionWallet.mockResolvedValue("sender-wallet");
     mocks.walletFindUnique
-      .mockResolvedValueOnce({ address: "BTC-sender", walletId: "sender-wallet", frozen: false, publicKey: "btc-key" })
+      .mockResolvedValueOnce({ address: "BTC-sender", walletId: "sender-wallet", chain: "BTC", frozen: false, publicKey: "btc-key" })
       .mockResolvedValueOnce({ address: "BTC-recipient", walletId: "recipient-wallet", frozen: false, publicKey: "recipient-key" });
     mocks.verifySenderSignature.mockReturnValue(false);
 
@@ -136,7 +153,7 @@ describe("protected API routes", () => {
   it("rejects a replayed nonce without writing an audit success", async () => {
     mocks.getSessionWallet.mockResolvedValue("sender-wallet");
     mocks.walletFindUnique
-      .mockResolvedValueOnce({ address: "BTC-sender", walletId: "sender-wallet", frozen: false, publicKey: "btc-key" })
+      .mockResolvedValueOnce({ address: "BTC-sender", walletId: "sender-wallet", chain: "BTC", frozen: false, publicKey: "btc-key" })
       .mockResolvedValueOnce({ address: "BTC-recipient", walletId: "recipient-wallet", frozen: false, publicKey: "recipient-key" });
     mocks.verifySenderSignature.mockReturnValue(true);
     mocks.submitLedgerTransaction.mockRejectedValue(new Error("Nonce replay rejected"));
@@ -154,6 +171,7 @@ describe("protected API routes", () => {
       .mockResolvedValueOnce({
         address: "BTC-sender",
         walletId: "sender-wallet",
+        chain: "BTC",
         frozen: frozenWallet === "sender",
         publicKey: "btc-key",
       })
@@ -174,7 +192,7 @@ describe("protected API routes", () => {
   it.each(["BTC", "SOL"] as const)("accepts a verified %s transfer into the ledger", async (chain) => {
     mocks.getSessionWallet.mockResolvedValue("sender-wallet");
     mocks.walletFindUnique
-      .mockResolvedValueOnce({ address: `${chain}-sender`, walletId: "sender-wallet", frozen: false, publicKey: "sender-key" })
+      .mockResolvedValueOnce({ address: `${chain}-sender`, walletId: "sender-wallet", chain, frozen: false, publicKey: "sender-key" })
       .mockResolvedValueOnce({ address: `${chain}-recipient`, walletId: "recipient-wallet", frozen: false, publicKey: "recipient-key" });
     mocks.verifySenderSignature.mockReturnValue(true);
     mocks.submitLedgerTransaction.mockResolvedValue({ simHash: `sim_${"a".repeat(64)}`, nonce: 1 });

@@ -12,11 +12,20 @@ const walletSchema = z.object({
   CRO: z.string(),
   BTC: z.string(),
   SOL: z.string(),
+  TRX: z.string(),
+  DOGE: z.string(),
+  LTC: z.string(),
+  XRP: z.string(),
   publicKeys: z.object({
     ETH: z.string(),
     CRO: z.string(),
+    BNB: z.string(),
     BTC: z.string(),
     SOL: z.string(),
+    TRX: z.string(),
+    DOGE: z.string(),
+    LTC: z.string(),
+    XRP: z.string(),
   }),
 });
 
@@ -65,12 +74,21 @@ export async function POST(request: NextRequest) {
     derived.eth.address.toLowerCase() === wallets.ETH.toLowerCase() &&
     derived.cro.address.toLowerCase() === wallets.CRO.toLowerCase() &&
     derived.btc.address === wallets.BTC &&
-    derived.sol.address === wallets.SOL;
+    derived.sol.address === wallets.SOL &&
+    derived.trx.address === wallets.TRX &&
+    derived.doge.address === wallets.DOGE &&
+    derived.ltc.address === wallets.LTC &&
+    derived.xrp.address === wallets.XRP;
   const publicKeysMatch =
     derived.eth.publicKey === wallets.publicKeys.ETH &&
     derived.cro.publicKey === wallets.publicKeys.CRO &&
+    derived.bnb.publicKey === wallets.publicKeys.BNB &&
     derived.btc.publicKey === wallets.publicKeys.BTC &&
-    derived.sol.publicKey === wallets.publicKeys.SOL;
+    derived.sol.publicKey === wallets.publicKeys.SOL &&
+    derived.trx.publicKey === wallets.publicKeys.TRX &&
+    derived.doge.publicKey === wallets.publicKeys.DOGE &&
+    derived.ltc.publicKey === wallets.publicKeys.LTC &&
+    derived.xrp.publicKey === wallets.publicKeys.XRP;
   if (!addressesMatch || !publicKeysMatch || derived.eth.address.toLowerCase() !== challenge.address.toLowerCase()) {
     return NextResponse.json({ error: "Recovery phrase does not match the challenged wallet" }, { status: 401 });
   }
@@ -115,6 +133,24 @@ export async function POST(request: NextRequest) {
     update: { walletId },
     create: { walletId, chain: "SOL", address: wallets.SOL, derivationPath: "m/44'/501'/0'/0'", publicKey: wallets.publicKeys.SOL },
   });
+  for (const wallet of [
+    { chain: "TRON" as const, address: wallets.TRX, path: derived.trx.path, publicKey: wallets.publicKeys.TRX },
+    { chain: "DOGE" as const, address: wallets.DOGE, path: derived.doge.path, publicKey: wallets.publicKeys.DOGE },
+    { chain: "LTC" as const, address: wallets.LTC, path: derived.ltc.path, publicKey: wallets.publicKeys.LTC },
+    { chain: "XRP" as const, address: wallets.XRP, path: derived.xrp.path, publicKey: wallets.publicKeys.XRP },
+  ]) {
+    await prisma.wallet.upsert({
+      where: { address: wallet.address },
+      update: { walletId, chain: wallet.chain, derivationPath: wallet.path, publicKey: wallet.publicKey },
+      create: {
+        walletId,
+        chain: wallet.chain,
+        address: wallet.address,
+        derivationPath: wallet.path,
+        publicKey: wallet.publicKey,
+      },
+    });
+  }
   await prisma.walletRecoveryBackup.upsert({
     where: { walletId },
     update: recoveryBackup,

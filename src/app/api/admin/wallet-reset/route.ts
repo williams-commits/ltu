@@ -5,7 +5,7 @@ import { getSessionWallet } from "@/lib/session";
 import { FEES, NETWORK } from "@/lib/constants";
 import { getNextNonce } from "@/lib/ledger-engine";
 import { compatibleWalletChains } from "@/lib/address";
-import { SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import { ASSET_METADATA, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
   if (balance <= 0n) return NextResponse.json({ ok: true, reset: balance.toString() });
 
   await prisma.$transaction(async (tx) => {
-    const chain = body.data.asset === "USDC" ? "ETH" : body.data.asset;
+    const chain = ASSET_METADATA[body.data.asset].chain;
     const target = await tx.wallet.findFirst({
       where: { walletId: body.data.targetWalletId, chain: { in: compatibleWalletChains(chain) } },
     });

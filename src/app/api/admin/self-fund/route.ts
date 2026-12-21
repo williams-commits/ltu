@@ -10,7 +10,7 @@ import { submitLedgerTransaction, getNextNonce } from "@/lib/ledger-engine";
 import { FEES, NETWORK } from "@/lib/constants";
 import { compatibleWalletChains } from "@/lib/address";
 import { humanAmountToBase } from "@/lib/amount";
-import { SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import { ASSET_METADATA, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
   }
 
   const asset = body.data.asset;
-  const chain = asset === "USDC" ? "ETH" : asset;
+  const chain = ASSET_METADATA[asset].chain;
   const target = await prisma.wallet.findFirst({
     where: { walletId: walletId!, chain: { in: compatibleWalletChains(chain) } },
   });

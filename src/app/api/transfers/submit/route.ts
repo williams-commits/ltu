@@ -3,10 +3,11 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSessionWallet } from "@/lib/session";
 import { submitLedgerTransaction } from "@/lib/ledger-engine";
-import { SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import { ASSET_METADATA, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 import { verifySenderSignature, SignedPayload } from "@/lib/ledger";
-import { FEES } from "@/lib/constants";
+import { FEES, SUPPORTED_CHAINS } from "@/lib/constants";
 import { humanAmountToBase } from "@/lib/amount";
+import { compatibleWalletChains } from "@/lib/address";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -14,7 +15,7 @@ export async function POST(request: NextRequest) {
   const body = z.object({
     payload: z.object({
       network: z.literal("ult-demo-1"),
-      chain: z.enum(["ETH", "CRO", "BTC", "SOL"]),
+      chain: z.enum(SUPPORTED_CHAINS),
       from: z.string(),
       to: z.string(),
       asset: z.enum(SUPPORTED_ASSETS),
@@ -29,6 +30,9 @@ export async function POST(request: NextRequest) {
   }).safeParse(await request.json());
   if (!body.success) return NextResponse.json({ error: "Invalid transfer" }, { status: 400 });
   const payload = body.data.payload as SignedPayload;
+  if (ASSET_METADATA[payload.asset].chain !== payload.chain) {
+    return NextResponse.json({ error: "Asset and network do not match" }, { status: 400 });
+  }
   try {
     const authoritativeAmountBase = humanAmountToBase(body.data.amount, payload.asset);
     if (payload.amountBase !== authoritativeAmountBase) {
@@ -44,7 +48,11 @@ export async function POST(request: NextRequest) {
   if (transferLock?.value === "true") return NextResponse.json({ error: "Transfer failed" }, { status: 423 });
 
   const senderWallet = await prisma.wallet.findUnique({ where: { address: payload.from } });
-  if (!senderWallet || senderWallet.walletId !== walletId) return NextResponse.json({ error: "Sender address is not yours" }, { status: 403 });
+  if (
+    !senderWallet ||
+    senderWallet.walletId !== walletId ||
+    !compatibleWalletChains(payload.chain).includes(senderWallet.chain)
+  ) return NextResponse.json({ error: "Sender address is not yours on this network" }, { status: 403 });
   const recipientWallet = await prisma.wallet.findUnique({ where: { address: payload.to } });
   if (!recipientWallet) return NextResponse.json({ error: "Recipient is not on the ULT Network." }, { status: 404 });
   if (senderWallet.address === recipientWallet.address) return NextResponse.json({ error: "Self-send is disabled" }, { status: 400 });

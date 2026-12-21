@@ -10,7 +10,7 @@ import { FEES, NETWORK } from "@/lib/constants";
 import { signTreasuryPayload, treasuryAddress } from "@/lib/treasury";
 import { isChainCompatible, validateAddress } from "@/lib/address";
 import { humanAmountToBase } from "@/lib/amount";
-import { SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import { ASSET_METADATA, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
       const amountBase = humanAmountToBase(row.amount, row.asset);
       const recipient = await prisma.wallet.findUnique({ where:{ address:row.address } });
       if (!recipient || recipient.frozen) throw new Error(recipient ? "Wallet frozen" : "Recipient is not registered on the internal ledger");
-      const chain = row.asset === "USDC" ? "ETH" : row.asset;
+      const chain = ASSET_METADATA[row.asset].chain;
       if (!isChainCompatible(chain, recipient.chain) || !validateAddress(chain, recipient.address)) {
         throw new Error(`Recipient address is not compatible with ${chain}`);
       }

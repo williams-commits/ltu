@@ -164,9 +164,9 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .market-leader-value .market-change { font-size: 12px; }
 .market-empty-state { margin: 0; padding: 14px 0; color: var(--text-secondary); font-size: 12px; }
 .asset-row-compact { min-height: 68px; }
-.activity-list { overflow: hidden; border: 1px solid var(--divider); border-radius: 20px; background: var(--surface); }
-.activity-row { min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 10px 15px; border-bottom: 1px solid var(--divider); }
-.activity-row:last-child { border-bottom: 0; }
+.activity-list { overflow: hidden;}
+.activity-row { min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--divider); margin-bottom: 10px; border-radius: 20px; background: var(--surface); text-align: left; transition: background .18s ease;}
+/* .activity-row:last-child { border-bottom: 0; } */
 .activity-icon { display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; background: #f0446817; color: var(--danger); }
 .activity-incoming { background: #16c78418; color: var(--success); }
 .activity-copy, .activity-value { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
@@ -423,6 +423,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .address-copy > .asset-mark { width: 18px; height: 18px; font-size: 12px; }
 .address-copy code { max-width: min(56vw, 330px); overflow: hidden; font-family: inherit; font-size: 16px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .address-copy > svg { color: var(--accent); }
+.receive-explorer-link { margin-top: 10px; color: var(--accent); font-size: 12px; text-decoration: none; }
+.receive-explorer-link:hover { text-decoration: underline; }
 .receive-main .flow-bottom-button { margin-top: auto; margin-bottom: max(14px, env(safe-area-inset-bottom)); }
 .receive-share-button { min-height: 50px; border-radius: 14px; }
 .receive-main .toast-message { bottom: 82px; }
@@ -1630,7 +1632,7 @@ button.market-asset-row { cursor: pointer; }
   gap: 8px;
   margin: 24px 0 3px;
 }
-.market-trending-heading h1 { margin: 0; font-size: 25px; font-weight: 750; letter-spacing: -.7px; line-height: 1.15; }
+.market-trending-heading h1 { margin: 0; font-size: 25px; letter-spacing: -.7px; line-height: 1.15; }
 .market-trending-heading .market-source { font-size: 10px; white-space: nowrap; }
 .market-trending-list {
   display: flex;
@@ -1788,7 +1790,7 @@ button.market-trending-card { cursor: pointer; }
 .wallet-total-change { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: var(--text-secondary); font-size: 12px; }
 .wallet-total-change .market-change { font-size: 12px; font-weight: 650; }
 .wallet-assets-heading { margin: 0 4px 10px; }
-.wallet-assets-heading h1 { margin: 0; font-size: 24px; font-weight: 750; letter-spacing: -.5px; }
+.wallet-assets-heading h1 { margin: 0; font-size: 24px; letter-spacing: -.5px; }
 .wallet-assets-list { display: grid; gap: 5px; overflow: visible; }
 .wallet-asset-row { display: flex; width: 100%; min-height: 40px; align-items: center; gap: 11px; padding: 5px 10px; border: 1px solid #303034; border-radius: 14px; background: var(--surface); color: var(--text-primary); text-align: left; transition: border-color .16s ease, background .16s ease; }
 .wallet-asset-row:hover { border-color: #44444a; background: #202023; }
@@ -1804,7 +1806,7 @@ button.market-trending-card { cursor: pointer; }
 .wallet-manage-button { display: flex; min-height: 40px; align-items: center; justify-content: center; gap: 10px; margin: 17px auto 0; padding: 0 16px; border: 1px solid #303034; border-radius: 999px; background: #1c1c1e; color: var(--accent); font-size: 13px; font-weight: 700; }
 .wallet-manage-button svg { color: var(--text-secondary); }
 .wallet-earn-preview { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 29px 4px 0; }
-.wallet-earn-preview h2 { margin: 0; font-size: 22px; font-weight: 750; letter-spacing: -.4px; }
+.wallet-earn-preview h2 { margin: 0; font-size: 22px; letter-spacing: -.4px; }
 .wallet-earn-preview button { padding: 5px 0; border: 0; background: transparent; color: var(--accent); font-size: 13px; font-weight: 700; }
 .wallet-assets-empty { margin: 0; padding: 24px 12px; border: 1px solid var(--divider); border-radius: 14px; color: var(--text-secondary); font-size: 13px; text-align: center; }
 

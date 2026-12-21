@@ -76,8 +76,8 @@ import {
   type EncryptedKeystore,
   type LocalWalletRecord,
 } from "@/lib/client/keystore";
-import { ASSET_DECIMALS, FEES, NETWORK } from "@/lib/constants";
-import { ASSET_METADATA, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import { ASSET_DECIMALS, FEES, NETWORK, type Chain } from "@/lib/constants";
+import { ASSET_METADATA, getAssetName, getAssetSymbol, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 import { getExplorerNetwork } from "@/lib/explorer-networks";
 import {
   emptyCurrencyPairs,
@@ -130,7 +130,7 @@ type View =
   | "support"
   | "asset";
 type TokenPickerTarget = "receive" | "swap-from" | "swap-to" | "detail";
-type PriceMap = Record<Asset, number>;
+type PriceMap = Record<Asset, number | null>;
 type PriceChanges = Record<Asset, number | null>;
 type NavigationTab = {
   id: "home" | "markets" | "asset" | "swap" | "wallet";
@@ -179,21 +179,24 @@ const PERPS_PAIR_OPTIONS = [
   { symbol: "UNI", leverage: "10x" },
 ] as const;
 const MAJOR_FX_PAIRS = new Set(["EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD", "USD/CAD", "NZD/USD"]);
-const ASSET_NAMES: Record<Asset, string> = {
-  BTC: "Bitcoin",
-  ETH: "Ethereum",
-  USDC: "USD Coin",
-  CRO: "Cronos",
-  SOL: "Solana",
-};
+const ASSET_NAMES = Object.fromEntries(ASSETS.map((asset) => [asset, getAssetName(asset)])) as Record<Asset, string>;
 const FALLBACK_PRICES: PriceMap = {
   BTC: 96420,
   ETH: 3521,
   USDC: 1,
   CRO: 0.12,
   SOL: 198,
+  BNB: null,
+  USDT_ETH: null,
+  USDT_SOL: null,
+  USDT_BNB: null,
+  TRX: null,
+  USDT_TRON: null,
+  DOGE: null,
+  LTC: null,
+  XRP: null,
 };
-const NO_PRICE_CHANGES: PriceChanges = { BTC: null, ETH: null, USDC: null, CRO: null, SOL: null };
+const NO_PRICE_CHANGES: PriceChanges = Object.fromEntries(ASSETS.map((asset) => [asset, null])) as PriceChanges;
 const TABS: NavigationTab[] = [
   { id: "home", label: "Explore", Icon: ScanLine },
   { id: "markets", label: "Markets", Icon: ChartNoAxesCombined },
@@ -232,8 +235,8 @@ function amountToBase(value: string, asset: Asset): string {
   ).toString();
 }
 
-function formatUsd(value: number): string {
-  if (!Number.isFinite(value)) return "—";
+function formatUsd(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "—";
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
@@ -281,8 +284,28 @@ function shortenAddress(address: string): string {
   return `${address.slice(0, 9)}…${address.slice(-7)}`;
 }
 
-function AssetMark({ asset, size = "md" }: { asset: Asset; size?: "sm" | "md" | "lg" }) {
-  return <AssetLogo symbol={asset} size={size} />;
+function AssetMark({ asset, size = "md" }: { asset: string; size?: "sm" | "md" | "lg" }) {
+  return <AssetLogo symbol={getAssetSymbol(asset)} size={size} />;
+}
+
+function getAssetForSymbol(symbol: string): Asset | undefined {
+  return ASSETS.find((asset) => getAssetSymbol(asset) === symbol);
+}
+
+function getAssetForMarketQuote(asset: MarketAssetQuote): Asset | undefined {
+  return asset.walletAssets?.[0] ?? getAssetForSymbol(asset.symbol);
+}
+
+function getWalletKeyForChain(keys: DerivedWallet, chain: Chain): DerivedWallet[keyof Omit<DerivedWallet, "mnemonic" | "walletId">] {
+  if (chain === "BTC") return keys.btc;
+  if (chain === "SOL") return keys.sol;
+  if (chain === "TRON") return keys.trx;
+  if (chain === "DOGE") return keys.doge;
+  if (chain === "LTC") return keys.ltc;
+  if (chain === "XRP") return keys.xrp;
+  if (chain === "BNB") return keys.bnb;
+  if (chain === "CRO") return keys.cro;
+  return keys.eth;
 }
 
 type AuthCarouselToken = {
@@ -804,13 +827,9 @@ export default function WalletApp() {
   const [newPasscode, setNewPasscode] = useState("");
   const [showBackup, setShowBackup] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
-  const [balances, setBalances] = useState<Record<Asset, string>>({
-    BTC: "0",
-    ETH: "0",
-    USDC: "0",
-    CRO: "0",
-    SOL: "0",
-  });
+  const [balances, setBalances] = useState<Record<Asset, string>>(
+    () => Object.fromEntries(ASSETS.map((asset) => [asset, "0"])) as Record<Asset, string>,
+  );
   const [wallets, setWallets] = useState<WalletAddress[]>([]);
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
   const [prices, setPrices] = useState<PriceMap>(FALLBACK_PRICES);
@@ -877,26 +896,36 @@ export default function WalletApp() {
       const chain = ASSET_METADATA[selectedAsset].chain;
       const directAddress = wallets.find((wallet) => wallet.chain === chain)?.address;
       if (directAddress) return directAddress;
-      if (chain === "ETH") return wallets.find((wallet) => wallet.chain === "CRO")?.address ?? "";
-      if (chain === "CRO") return wallets.find((wallet) => wallet.chain === "ETH")?.address ?? "";
+      if (chain === "ETH" || chain === "CRO" || chain === "BNB") {
+        return wallets.find((wallet) => ["ETH", "CRO", "BNB"].includes(wallet.chain))?.address ?? "";
+      }
       return "";
     },
     [selectedAsset, wallets],
   );
+  // const selectedExplorerNetwork = getExplorerNetwork(ASSET_METADATA[selectedAsset].chain);
   const isRecipientAddressValid = validateAddress(ASSET_METADATA[selectedAsset].chain, recipient.trim());
 
   const totalUsd = useMemo(
-    () => ASSETS.reduce((total, asset) => total + baseAmountAsNumber(balances[asset], asset) * prices[asset], 0),
+    () => {
+      if (ASSETS.some((asset) => BigInt(balances[asset]) > 0n && prices[asset] === null)) return Number.NaN;
+      return ASSETS.reduce(
+        (total, asset) => total + baseAmountAsNumber(balances[asset], asset) * (prices[asset] ?? 0),
+        0,
+      );
+    },
     [balances, prices],
   );
   const walletPortfolioChange = useMemo(() => {
+    if (!Number.isFinite(totalUsd)) return null;
     const heldAssets = ASSETS.filter((asset) => BigInt(balances[asset]) > BigInt(0));
     if (!heldAssets.length) return null;
     let previousTotal = 0;
     for (const asset of heldAssets) {
       const change = priceChanges[asset];
-      if (change === null || change <= -100) return null;
-      const currentValue = baseAmountAsNumber(balances[asset], asset) * prices[asset];
+      const price = prices[asset];
+      if (change === null || change <= -100 || price === null) return null;
+      const currentValue = baseAmountAsNumber(balances[asset], asset) * price;
       previousTotal += currentValue / (1 + change / 100);
     }
     return previousTotal > 0 ? ((totalUsd / previousTotal) - 1) * 100 : null;
@@ -1255,11 +1284,20 @@ export default function WalletApp() {
           CRO: keys.cro.address,
           BTC: keys.btc.address,
           SOL: keys.sol.address,
+          TRX: keys.trx.address,
+          DOGE: keys.doge.address,
+          LTC: keys.ltc.address,
+          XRP: keys.xrp.address,
           publicKeys: {
             ETH: keys.eth.publicKey,
             CRO: keys.cro.publicKey,
+            BNB: keys.bnb.publicKey,
             BTC: keys.btc.publicKey,
             SOL: keys.sol.publicKey,
+            TRX: keys.trx.publicKey,
+            DOGE: keys.doge.publicKey,
+            LTC: keys.ltc.publicKey,
+            XRP: keys.xrp.publicKey,
           },
         },
       }),
@@ -1399,7 +1437,15 @@ export default function WalletApp() {
         derived: DerivedWallet;
       };
       setMnemonic(content.mnemonic);
-      await authenticate(content.derived, content.mnemonic);
+      const keys = await deriveWallet(content.mnemonic);
+      if (keys.walletId !== content.derived.walletId) {
+        throw new Error("Saved wallet data does not match its recovery phrase.");
+      }
+      await persistLocalWallet(
+        keys.walletId,
+        await encryptKeystore(passcodeToUse, { mnemonic: keys.mnemonic, derived: keys }),
+      );
+      await authenticate(keys, content.mnemonic);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not unlock this wallet. Check your passcode or restore with your recovery phrase.");
       setUnlockPasscode("");
@@ -1592,7 +1638,7 @@ export default function WalletApp() {
       const keys = content.derived;
       setWalletKeys(keys);
       const chain = ASSET_METADATA[selectedAsset].chain;
-      const walletKey = chain === "ETH" ? keys.eth : chain === "CRO" ? keys.cro : chain === "BTC" ? keys.btc : keys.sol;
+      const walletKey = getWalletKeyForChain(keys, chain);
       const quoteResponse = await fetch("/api/transfers/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1617,9 +1663,9 @@ export default function WalletApp() {
       };
       const canonical = canonicalPayload(payload);
       let signature: string;
-      if (chain === "ETH" || chain === "CRO") {
+      if (chain === "ETH" || chain === "CRO" || chain === "BNB" || chain === "TRON") {
         signature = await new EthersWallet(walletKey.privateKey).signMessage(canonical);
-      } else if (chain === "BTC") {
+      } else if (chain === "BTC" || chain === "DOGE" || chain === "LTC" || chain === "XRP") {
         const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
         signature = hexFromBytes(ecc.sign(hash, bytesFromHex(walletKey.privateKey)));
       } else {
@@ -1799,7 +1845,7 @@ export default function WalletApp() {
       return;
     }
 
-    const walletAsset = ASSETS.find((candidate) => candidate === asset.symbol);
+    const walletAsset = getAssetForMarketQuote(asset);
     if (!walletAsset) {
       showError(new Error("This market listing isn't enabled for wallet actions."));
       return;
@@ -2080,9 +2126,7 @@ export default function WalletApp() {
   }
 
   function openMarketAsset(asset: MarketAssetQuote) {
-    const supportedAsset = asset.walletSupported
-      ? ASSETS.find((candidate) => candidate === asset.symbol)
-      : undefined;
+    const supportedAsset = asset.walletSupported ? getAssetForMarketQuote(asset) : undefined;
     if (supportedAsset) {
       openAsset(supportedAsset);
       return;
@@ -2381,20 +2425,21 @@ export default function WalletApp() {
 
   const renderAssetRow = (asset: Asset) => {
     const amountValue = baseAmountAsNumber(balances[asset], asset);
-    const usd = amountValue * prices[asset];
-    const balanceText = asset === "USDC" && amountValue === 0
+    const usd = prices[asset] === null ? null : amountValue * prices[asset]!;
+    const symbol = getAssetSymbol(asset);
+    const balanceText = ["USDC", "USDT_ETH", "USDT_SOL", "USDT_BNB", "USDT_TRON"].includes(asset) && amountValue === 0
       ? "0.00"
       : formatBase(balances[asset], asset);
     return (
       <button className="wallet-asset-row" key={asset} onClick={() => openAsset(asset)}>
         <AssetMark asset={asset} size="sm" />
         <span className="wallet-asset-copy">
-          <b>{asset}</b>
+          <b>{symbol}</b>
           <span className="wallet-asset-change"><MarketChange value={priceChanges[asset]} /></span>
         </span>
         <span className="wallet-asset-value">
-          <b>{showBalance ? (usd === 0 ? "$0" : formatUsd(usd)) : "••••"}</b>
-          <small>{showBalance ? `${balanceText} ${asset}` : "••••"}</small>
+          <b>{showBalance ? (usd === null ? "—" : usd === 0 ? "$0" : formatUsd(usd)) : "••••"}</b>
+          <small>{showBalance ? `${balanceText} ${symbol}` : "••••"}</small>
         </span>
       </button>
     );
@@ -2575,7 +2620,7 @@ export default function WalletApp() {
       <AssetMark asset={asset} />
       <span className="market-leader-copy">
         <b>{ASSET_NAMES[asset]}</b>
-        <small>{asset}</small>
+        <small>{getAssetSymbol(asset)}</small>
       </span>
       <span className="market-leader-value">
         <b>{formatUsd(prices[asset])}</b>
@@ -2595,10 +2640,10 @@ export default function WalletApp() {
         </span>
         <span className="activity-copy">
           <b>{title}</b>
-          <small>{transaction.asset} · {new Date(transaction.createdAt).toLocaleDateString()}</small>
+          <small>{getAssetName(transaction.asset)} · {new Date(transaction.createdAt).toLocaleDateString()}</small>
         </span>
         <span className="activity-value">
-          <b>{isIncoming ? "+" : "−"}{amountValue} {transaction.asset}</b>
+          <b>{isIncoming ? "+" : "−"}{amountValue} {getAssetSymbol(transaction.asset)}</b>
           <small className={`status-label status-${transaction.status.toLowerCase()}`}>
             {transaction.status === "CONFIRMED" ? "Confirmed" : transaction.status === "PENDING" ? `Confirming ${transaction.confirmations}` : transaction.status}
           </small>
@@ -2659,7 +2704,7 @@ export default function WalletApp() {
               {marketOrder.map((asset) => (
                 <button className="market-mover-card" key={asset} onClick={() => openAsset(asset)}>
                   <AssetMark asset={asset} size="sm" />
-                  <b>{asset}</b>
+                  <b>{getAssetSymbol(asset)}</b>
                   <strong>{formatUsd(prices[asset])}</strong>
                   <MarketChange value={priceChanges[asset]} />
                 </button>
@@ -2674,7 +2719,7 @@ export default function WalletApp() {
             </div>
             <div className="hot-new-grid">
               {hotNewSymbols.map((symbol) => {
-                const supportedAsset = ASSETS.find((asset) => asset === symbol);
+                const supportedAsset = getAssetForSymbol(symbol);
                 const quote = marketAssets.find((asset) => asset.symbol === symbol);
                 const price = supportedAsset ? prices[supportedAsset] : quote?.priceUsd ?? null;
                 const change = supportedAsset ? priceChanges[supportedAsset] : quote?.change24h ?? null;
@@ -2692,7 +2737,7 @@ export default function WalletApp() {
                   }}
                 >
                   <div className="flex items-center gap-1 justify-between">
-                    <AssetMark asset={symbol as Asset} size="sm" />
+                    <AssetMark asset={symbol} size="sm" />
                     <span className="hot-new-copy">
                       <b>{symbol}</b>
                       <MarketChange value={change} />
@@ -2886,9 +2931,9 @@ export default function WalletApp() {
           <p className="settings-intro">Focus on the assets that matter. Choose supported wallet assets for your Assets screen; market-only tokens stay read-only.</p>
           <div className="asset-list token-management-list">
             {manageableAssets.map((asset) => {
-              const walletAsset = ASSETS.find((candidate) => candidate === asset.symbol);
+              const walletAsset = getAssetForMarketQuote(asset);
               return (
-                <label className={`token-toggle-row ${walletAsset ? "" : "token-toggle-row-unavailable"}`} key={asset.symbol}>
+                <label className={`token-toggle-row ${walletAsset ? "" : "token-toggle-row-unavailable"}`} key={asset.id}>
                   <AssetLogo symbol={asset.symbol} />
                   <span className="asset-row-copy">
                     <b>{asset.name}</b>
@@ -3005,7 +3050,7 @@ export default function WalletApp() {
           <ScreenHeader title="Sending" onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
           <div className="send-asset-summary">
             <AssetMark asset={selectedAsset} />
-            <span><b>{ASSET_NAMES[selectedAsset]}</b><small>Balance {formatBase(balances[selectedAsset], selectedAsset)} {selectedAsset}</small></span>
+            <span><b>{ASSET_NAMES[selectedAsset]}</b><small>Balance {formatBase(balances[selectedAsset], selectedAsset)} {getAssetSymbol(selectedAsset)}</small></span>
           </div>
           <section className="send-form-section">
             <div className="send-network-section">
@@ -3078,19 +3123,19 @@ export default function WalletApp() {
 
       {view === "send-amount" && (
         <main className="wallet-main flow-main send-page amount-flow">
-          <ScreenHeader title={`Send ${selectedAsset}`} onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
+          <ScreenHeader title={`Send ${getAssetSymbol(selectedAsset)}`} onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
           <div className="balance-line">
             <AssetMark asset={selectedAsset} />
-            <span><b>Balance {selectedAsset}</b><small>{ASSET_NAMES[selectedAsset]}</small></span>
-            <strong>{formatBase(balances[selectedAsset], selectedAsset)} {selectedAsset}</strong>
+            <span><b>Balance {getAssetSymbol(selectedAsset)}</b><small>{ASSET_NAMES[selectedAsset]}</small></span>
+            <strong>{formatBase(balances[selectedAsset], selectedAsset)} {getAssetSymbol(selectedAsset)}</strong>
           </div>
           <div className="send-amount-content">
             <div className="amount-entry">
               <div className="amount-value-line">
                 <span className="amount-number">{amount || "0"}</span>
-                <span className="amount-symbol">{selectedAsset}</span>
+                <span className="amount-symbol">{getAssetSymbol(selectedAsset)}</span>
               </div>
-              <span className="amount-usd">≈ {formatUsd((Number(amount || 0) || 0) * prices[selectedAsset])} USD</span>
+              <span className="amount-usd">≈ {formatUsd(prices[selectedAsset] === null ? null : (Number(amount || 0) || 0) * prices[selectedAsset]!)} USD</span>
             </div>
             <div className="send-amount-controls">
               <div className="max-row">
@@ -3136,14 +3181,14 @@ export default function WalletApp() {
           <ScreenHeader title="Review transfer" onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
           <div className="review-asset"><AssetMark asset={selectedAsset} /><div><b>{ASSET_NAMES[selectedAsset]}</b><small>{getExplorerNetwork(ASSET_METADATA[selectedAsset].chain)?.name ?? selectedAsset} · Wallet</small></div></div>
           <div className="review-total">
-            <b>{amount} <span>{selectedAsset}</span></b>
-            <small>≈ {formatUsd((Number(amount || 0) || 0) * prices[selectedAsset])}</small>
+            <b>{amount} <span>{getAssetSymbol(selectedAsset)}</span></b>
+            <small>≈ {formatUsd(prices[selectedAsset] === null ? null : (Number(amount || 0) || 0) * prices[selectedAsset]!)}</small>
           </div>
           <div className="review-card">
             <ReviewLine label="Recipient" value={shortenAddress(recipient)} />
-            <ReviewLine label="Amount" value={`${amount} ${selectedAsset}`} />
-            <ReviewLine label="Fee" value={`${formatBase(FEES[selectedAsset], selectedAsset)} ${selectedAsset}`} />
-            <ReviewLine label="Total" value={`${formatBase((BigInt(amountToBase(amount, selectedAsset)) + BigInt(FEES[selectedAsset])).toString(), selectedAsset)} ${selectedAsset}`} strong />
+            <ReviewLine label="Amount" value={`${amount} ${getAssetSymbol(selectedAsset)}`} />
+            <ReviewLine label="Wallet fee" value={`${formatBase(FEES[selectedAsset], selectedAsset)} ${getAssetSymbol(selectedAsset)}`} />
+            <ReviewLine label="Total" value={`${formatBase((BigInt(amountToBase(amount, selectedAsset)) + BigInt(FEES[selectedAsset])).toString(), selectedAsset)} ${getAssetSymbol(selectedAsset)}`} strong />
           </div>
           <div className="ledger-disclosure-card"><ShieldCheck size={17} /><span>Wallet activity is simulated and is not broadcast to public networks.</span></div>
           <div className="send-review-actions">
@@ -3171,17 +3216,17 @@ export default function WalletApp() {
                 aria-expanded={tokenPickerTarget === "receive"}
                 onClick={() => openTokenPicker("receive")}
               >
-                <AssetLogo symbol={selectedAsset} size="sm" />
+                <AssetLogo symbol={getAssetSymbol(selectedAsset)} size="sm" />
               </button>
             </div>
             <h2>Your {ASSET_NAMES[selectedAsset]} address</h2>
             <p className="receive-description">
-              Use this address to receive tokens and collectibles on {selectedAsset === "USDC" ? "Ethereum" : ASSET_NAMES[selectedAsset]}.
+              Use this address to receive {getAssetSymbol(selectedAsset)} on {getExplorerNetwork(ASSET_METADATA[selectedAsset].chain)?.name ?? ASSET_NAMES[selectedAsset]}.
             </p>
             <button className="address-copy" type="button" aria-label={`Copy ${selectedAsset} receive address`} onClick={() => {
               void copyReceiveAddress();
             }}>
-              <AssetLogo symbol={selectedAsset} size="sm" />
+              <AssetLogo symbol={getAssetSymbol(selectedAsset)} size="sm" />
               <code>{shortenAddress(activeAddress)}</code>
               <Copy size={18} />
             </button>
@@ -3235,7 +3280,7 @@ export default function WalletApp() {
                   aria-label={`Preview ${asset} earn deposit`}
                 >
                   <AssetMark asset={asset} />
-                  <span><b>{asset}</b><small>Pool unavailable</small></span>
+                  <span><b>{getAssetSymbol(asset)}</b><small>Pool unavailable</small></span>
                   <b className="earn-unavailable" aria-label="APY unavailable">—</b>
                 </button>
               ))}
@@ -3276,7 +3321,7 @@ export default function WalletApp() {
                 >
                   <AssetMark asset={asset} />
                   <span className="asset-row-copy">
-                    <b>{asset}</b>
+                    <b>{getAssetSymbol(asset)}</b>
                     <small>Wallet asset · no pool configured</small>
                   </span>
                   <span className="earn-pool-unavailable">APY unavailable</span>
@@ -3427,8 +3472,8 @@ export default function WalletApp() {
                     aria-label={`Change token to swap from, currently ${swapFromAsset}`}
                     onClick={() => openSwapTokenPicker("from")}
                   >
-                    <AssetLogo symbol={swapFromAsset} size="sm" />
-                    <span className="swap-token-symbol">{swapFromAsset}</span>
+                    <AssetLogo symbol={getAssetSymbol(swapFromAsset)} size="sm" />
+                    <span className="swap-token-symbol">{getAssetSymbol(swapFromAsset)}</span>
                     <ChevronDown size={16} />
                   </button>
                 </div>
@@ -3736,14 +3781,14 @@ export default function WalletApp() {
         <h3 className="swap-token-section-title">All tokens</h3>
         <ul className="swap-token-list">
           {filteredTokenPickerAssets.length ? filteredTokenPickerAssets.map((asset) => {
-            const walletAsset = ASSETS.find((candidate) => candidate === asset.symbol);
+            const walletAsset = getAssetForMarketQuote(asset);
             const walletSupported = asset.walletSupported && walletAsset !== undefined;
             const sameAsOtherSwapAsset = tokenPickerTarget === "swap-from"
-              ? asset.symbol === swapToAsset
-              : tokenPickerTarget === "swap-to" && asset.symbol === swapFromAsset;
+              ? walletAsset === swapToAsset
+              : tokenPickerTarget === "swap-to" && walletAsset === swapFromAsset;
             const optionDisabled = tokenPickerTarget !== "detail" && (!walletSupported || sameAsOtherSwapAsset);
             return (
-              <li key={asset.symbol}>
+              <li key={asset.id}>
                 <button className="swap-token-option" type="button" disabled={optionDisabled} onClick={() => selectTokenFromPicker(asset)}>
                   <AssetLogo symbol={asset.symbol} size="sm" />
                   <span className="swap-token-option-copy">
@@ -3850,10 +3895,10 @@ export default function WalletApp() {
             <section className="earn-deposit-balance">
               <AssetMark asset={earnDepositAsset} />
               <span>
-                <b>Balance {earnDepositAsset}</b>
+                <b>Balance {getAssetSymbol(earnDepositAsset)}</b>
                 <small>Wallet balance</small>
               </span>
-              <strong>{earnDepositBalanceDisplay} {earnDepositAsset}</strong>
+              <strong>{earnDepositBalanceDisplay} {getAssetSymbol(earnDepositAsset)}</strong>
               <button
                 type="button"
                 className="earn-deposit-add"
@@ -3862,7 +3907,7 @@ export default function WalletApp() {
                   openTopUpSupport();
                 }}
               >
-                Add {earnDepositAsset}
+                Add {getAssetSymbol(earnDepositAsset)}
               </button>
             </section>
 
@@ -3870,11 +3915,11 @@ export default function WalletApp() {
               <div className="earn-deposit-amount">
                 <div className="earn-deposit-amount-line">
                   <strong>{earnDepositAmount || "0"}</strong>
-                  <span>{earnDepositAsset}</span>
+                  <span>{getAssetSymbol(earnDepositAsset)}</span>
                 </div>
                 <div className="earn-deposit-accent-line" />
                 <p>~ {earnDepositUsd ?? "—"} USD</p>
-                <p>≈ {earnDepositAmount || "0"} {earnDepositAsset}</p>
+                <p>≈ {earnDepositAmount || "0"} {getAssetSymbol(earnDepositAsset)}</p>
               </div>
               <div className="earn-yearly-row">
                 <span>Yearly earnings</span>

@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { submitLedgerTransaction } from "./ledger-engine";
 import { SignedPayload } from "./ledger";
 import { parseProtocolTransactionData } from "./protocol-transactions";
+import { FEES } from "./constants";
 
 const prisma = new PrismaClient();
 const runId = randomUUID();
@@ -22,7 +23,7 @@ describe("ledger concurrency", () => {
     const nonce = 1;
     const payload: SignedPayload = {
       network:"ult-demo-1", chain:"ETH", from:`test-faucet-${runId}`, to:recipientAddress,
-      asset:"ETH", amountBase:"12345", feeBase:"0", nonce, ts:new Date().toISOString(),
+      asset:"ETH", amountBase:"12345", feeBase:FEES.ETH, nonce, ts:new Date().toISOString(),
     };
     const idempotencyKey = `${idempotencyKeyPrefix}${payload.nonce}`;
     const sends = Array.from({ length:20 }, () => submitLedgerTransaction(prisma, {

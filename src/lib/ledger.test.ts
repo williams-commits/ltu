@@ -26,10 +26,19 @@ describe("crypto derivation", () => {
     expect(validateMnemonic(mnemonic)).toBe(true);
     expect(first.eth.address).toMatch(/^0x[0-9a-fA-F]{40}$/);
     expect(first.cro.address).toBe(first.eth.address);
+    expect(first.bnb.address).toBe(first.eth.address);
     expect(first.btc.address).toMatch(/^bc1q/);
+    expect(first.doge.address).toMatch(/^D/);
+    expect(first.ltc.address).toMatch(/^ltc1/);
+    expect(first.trx.address).toMatch(/^T/);
+    expect(first.xrp.address).toMatch(/^r/);
     expect(first.sol.address.length).toBeGreaterThan(32);
     expect(first.walletId).toBe(second.walletId);
     expect(first.eth.address).toBe(second.eth.address);
+    expect(first.doge.address).toBe(second.doge.address);
+    expect(first.ltc.address).toBe(second.ltc.address);
+    expect(first.trx.address).toBe(second.trx.address);
+    expect(first.xrp.address).toBe(second.xrp.address);
   });
 
   it("creates a valid 12-word mnemonic", () => {
@@ -43,13 +52,29 @@ describe("crypto derivation", () => {
     expect(validateAddress("CRO", wallet.cro.address)).toBe(true);
     expect(validateAddress("BTC", wallet.btc.address)).toBe(true);
     expect(validateAddress("SOL", wallet.sol.address)).toBe(true);
+    expect(validateAddress("BNB", wallet.bnb.address)).toBe(true);
+    expect(validateAddress("TRON", wallet.trx.address)).toBe(true);
+    expect(validateAddress("DOGE", wallet.doge.address)).toBe(true);
+    expect(validateAddress("LTC", wallet.ltc.address)).toBe(true);
+    expect(validateAddress("XRP", wallet.xrp.address)).toBe(true);
+    expect(validateAddress("ETH", wallet.doge.address)).toBe(false);
+    expect(validateAddress("DOGE", wallet.btc.address)).toBe(false);
+    expect(validateAddress("DOGE", wallet.ltc.address)).toBe(false);
+    expect(validateAddress("BTC", wallet.ltc.address)).toBe(false);
+    expect(validateAddress("TRON", wallet.xrp.address)).toBe(false);
+    expect(validateAddress("XRP", wallet.trx.address)).toBe(false);
   });
 
   it("allows EVM wallet aliases while rejecting cross-chain recipients", () => {
     expect(isChainCompatible("ETH", "CRO")).toBe(true);
     expect(isChainCompatible("CRO", "ETH")).toBe(true);
+    expect(isChainCompatible("BNB", "ETH")).toBe(true);
+    expect(isChainCompatible("ETH", "BNB")).toBe(true);
+    expect(isChainCompatible("BNB", "CRO")).toBe(true);
     expect(isChainCompatible("BTC", "SOL")).toBe(false);
     expect(isChainCompatible("SOL", "BTC")).toBe(false);
+    expect(isChainCompatible("DOGE", "LTC")).toBe(false);
+    expect(isChainCompatible("TRON", "ETH")).toBe(false);
   });
 });
 
@@ -126,6 +151,33 @@ describe("ledger primitives", () => {
       };
       const signature = await signTreasuryPayload(wallet, payload);
       expect(verifySenderSignature(payload, signature, payload.from, item.key.publicKey)).toBe(true);
+    }
+  });
+
+  it("verifies signatures for BNB Chain, Tron, Dogecoin, Litecoin, and XRP", async () => {
+    const wallet = await deriveWallet("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about");
+    const cases = [
+      { asset: "BNB", chain: "BNB", key: wallet.bnb },
+      { asset: "TRX", chain: "TRON", key: wallet.trx },
+      { asset: "DOGE", chain: "DOGE", key: wallet.doge },
+      { asset: "LTC", chain: "LTC", key: wallet.ltc },
+      { asset: "XRP", chain: "XRP", key: wallet.xrp },
+    ] as const;
+    for (const [index, item] of cases.entries()) {
+      const payload: SignedPayload = {
+        network: "ult-demo-1",
+        chain: item.chain,
+        from: item.key.address,
+        to: item.key.address,
+        asset: item.asset,
+        amountBase: "100",
+        feeBase: "0",
+        nonce: index + 1,
+        ts: "2026-12-20T00:00:00.000Z",
+      };
+      const signature = await signTreasuryPayload(wallet, payload);
+      expect(verifySenderSignature(payload, signature, item.key.address, item.key.publicKey)).toBe(true);
+      expect(verifySenderSignature({ ...payload, amountBase: "101" }, signature, item.key.address, item.key.publicKey)).toBe(false);
     }
   });
 

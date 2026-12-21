@@ -130,7 +130,7 @@ function walletLiveLabel(networkName: string) {
   if(networkName === "Solana") return "Live Solana Mainnet-beta data from Solana public RPC.";
   if(networkName === "Cronos") return "Live Cronos Mainnet data from PublicNode JSON-RPC.";
   if(networkName === "USDC") return "Live USD Coin data from PublicNode JSON-RPC.";
-  if(networkName === "Bitcoin") return "Live Bitcoin Mainnet data from Blockstream Esplora.";
+  if(networkName === "Bitcoin") return "Live Bitcoin Mainnet data from Blockchain Explorer.";
 }
 
 function formatGwei(wei: string): string {
@@ -197,7 +197,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
         <CardContent className="explorer-detail-rows">
           <div><span>{network?.transactionIdLabel ?? "Transaction ID"} </span><code>{transaction.simHash}</code></div>
           <div><span>Network</span><strong>{network?.name ?? transaction.asset}</strong></div>
-          {network && <div><span>Address format</span><strong>{network.addressFormat}</strong></div>}
+          {/* {network && <div><span>Address format</span><strong>{network.addressFormat}</strong></div>} */}
           <div><span>From</span><code>{labelAddress(transaction.from)}</code></div>
           <div><span>To</span><code>{labelAddress(transaction.to)}</code></div>
           <div><span>Asset</span><strong>{transaction.asset} · {assetMetadata.kind === "token" ? assetMetadata.standard : "Native asset"}</strong></div>

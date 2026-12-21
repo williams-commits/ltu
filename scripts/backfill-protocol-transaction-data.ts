@@ -1,8 +1,8 @@
 import "dotenv/config";
 import { PrismaClient, type Transaction } from "@prisma/client";
 import { z } from "zod";
-import { ASSET_METADATA } from "../src/lib/asset-metadata";
-import { type Asset } from "../src/lib/constants";
+import { ASSET_METADATA, SUPPORTED_ASSETS } from "../src/lib/asset-metadata";
+import { SUPPORTED_CHAINS, type Asset } from "../src/lib/constants";
 import { validateAddress } from "../src/lib/address";
 import {
   createProtocolTransactionData,
@@ -16,10 +16,10 @@ const help = process.argv.includes("--help") || process.argv.includes("-h");
 
 const PayloadSchema = z.object({
   network: z.literal("ult-demo-1"),
-  chain: z.enum(["ETH", "CRO", "BTC", "SOL"]),
+  chain: z.enum(SUPPORTED_CHAINS),
   from: z.string().min(1),
   to: z.string().min(1),
-  asset: z.enum(["ETH", "BTC", "SOL", "CRO", "USDC"]),
+  asset: z.enum(SUPPORTED_ASSETS),
   amountBase: z.string().regex(/^\d+$/),
   feeBase: z.string().regex(/^\d+$/),
   nonce: z.number().int().positive(),

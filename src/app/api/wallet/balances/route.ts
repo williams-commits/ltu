@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionWallet } from "@/lib/session";
+import { ASSET_DECIMALS, type Asset } from "@/lib/constants";
 
 export async function GET() {
   const walletId = await getSessionWallet();
@@ -9,7 +10,9 @@ export async function GET() {
     where: { walletId, kind: "USER" },
     include: { entries: true },
   });
-  const balances = Object.fromEntries(["ETH", "BTC", "SOL", "CRO", "USDC"].map((asset) => [asset, "0"]));
+  const balances = Object.fromEntries(
+    Object.keys(ASSET_DECIMALS).map((asset) => [asset, "0"]),
+  ) as Record<Asset, string>;
   for (const account of accounts) {
     balances[account.asset] = account.entries
       .reduce((sum, entry) => sum + BigInt(entry.amountBase), BigInt(0))

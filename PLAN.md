@@ -599,6 +599,25 @@
   - [x] Format wallet transfer, receive, and faucet headings as “Network name · Wallet transaction”.
   - Acceptance: Ethereum, Bitcoin, Solana, and Cronos wallet records show the network name followed by “· Wallet transaction”; status and network-specific identifier captions remain intact.
   - Final result: wallet transfer, admin send, faucet, and receive headings now render as “{network} · Wallet transaction”. The existing chain-specific transaction hash, TxID, and signature caption remains unchanged. Typecheck, lint, and `git diff --check` pass.
+- [x] Phase 96: Add supported network addresses and asset identities
+  - [x] Add deterministic BIP-44/SLIP-44 derivation and network-specific validation for BNB Chain, Tron, Dogecoin, Litecoin, and XRP; retain shared EVM addresses and the Solana owner address for SPL tokens.
+  - [x] Add network-distinct USDT identities for Ethereum, Solana, BNB Chain, and Tron, plus native BNB, TRX, DOGE, LTC, and XRP assets.
+  - [x] Extend Prisma, wallet authentication/persistence, fees/decimals, wallet selection, receive/send address display, and transaction signing without changing existing wallet IDs or existing journal data.
+  - [x] Add chain-specific Explorer profiles and external address/transaction links; in-app public-chain lookup remains limited to configured BTC/ETH/SOL providers and reports no fabricated data for unsupported providers.
+  - [x] Add transfer API regression cases proving cross-network USDT variants are rejected.
+  - Acceptance: each requested asset maps to the correct chain/token standard and address format; derivation and invalid/cross-network addresses are covered; existing wallets retain the same wallet ID and derive the new addresses; existing journal history is preserved; transfer API assets cannot be confused across USDT networks.
+  - Final result: all 14 assets are available for the internal ledger; the additive Prisma enum migration is applied locally; seeded new-asset accounts and faucet configs have zero balance/drip and no genesis transactions. Existing wallet IDs remain anchored to the ETH address.
+  - Verification: `npm test` (101 tests), `npm run typecheck`, `npm run lint`, `npm run build`, Prisma validation/migration status, and `git diff --check` pass.
+  - Constraint: these transfers create internal ledger records only. Do not label ledger activity as public-chain activity or generate synthetic explorer lookups.
+- [ ] Phase 97: Implement provider-backed swaps (blocked pending provider configuration)
+  - [ ] Select and configure a real quote/route provider and supported networks/assets.
+  - [ ] Implement firm quote validation, user-controlled signing, network broadcast, pending/failure state, and balance reconciliation only from verified chain results.
+  - Acceptance: swap quotes and submissions are provider-backed; no price, liquidity, output amount, transaction ID, success state, or ledger credit is fabricated. If signing/broadcast or provider configuration is unavailable, the swap action remains unavailable with a clear reason.
+  - Current constraint: no swap aggregator, RPC configuration, or real-chain transaction broadcast integration is configured; the swap screen remains disabled and explicitly unavailable.
+- [x] Phase 98: Remove duplicate market-list React keys
+  - [x] Use stable market asset IDs for token management, market listings, trending cards, and the token picker.
+  - Acceptance: network-specific assets sharing a ticker render with unique React keys; typecheck, lint, focused market tests, and diff checks pass.
+  - Final result: USDT network variants now use `asset.id` keys across market and token-management lists; swap selection also compares exact wallet asset identities.
 
 ## Baseline Decisions
 
@@ -606,6 +625,8 @@
 - Money: canonical signed/unsigned base-unit strings and BigInt; no floats for ledger values.
 - Security: local keystores remain passcode-encrypted in the browser; signed wallet authentication sends the phrase over HTTPS so the server can store an AES-256-GCM recovery backup under a server-only key. Admin recovery also requires a configured master passphrase.
 - Explorer: BTC/ETH/SOL public-chain data is read-only and separate from Ult wallet records; internal transfers are not broadcast to those networks.
+- Network expansion: native coins and same-symbol tokens are separate ledger assets; USDT identity always includes its network. Existing wallet IDs stay anchored to the current Ethereum address.
+- Swap safety: internal ledger balances are not public-chain funds or liquidity. Swaps require a real quote/transaction provider, signing, broadcast, and verifiable settlement.
 
 ## NEXT STEPS
 
@@ -618,6 +639,7 @@
 - If an authenticated wallet is already available, visually verify the Perps screen and pair sheet without creating persistent wallet state.
 - If an authenticated wallet is available, visually verify the token detail page, token selector sheet, and Explore leaderboard against the supplied screenshots.
 - Re-check the loading splash on a physical mobile device if safe-area/browser chrome behavior needs confirmation.
+- Phase 96 is complete. Phase 97 is blocked until a real swap quote/broadcast provider is selected and configured; preserve the ledger-only disclosure and keep swap submission disabled until provider-backed signing, submission, and settlement are verified.
 - If an authenticated wallet is available, visually verify Receive and the shared picker from Receive, Swap, and token details against the supplied screenshot.
 - If an authenticated wallet is available, visually verify Token management against the supplied screenshot; do not create a wallet solely for verification.
 - If an authenticated wallet is available, visually verify Past Activity against the supplied screenshot; do not create a wallet solely for verification.

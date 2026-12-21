@@ -2,7 +2,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { parseBigInt, SignedPayload, simHash } from "./ledger";
 import { Asset, FEES } from "./constants";
 import { getAssetsForChain } from "./asset-metadata";
-import { createProtocolTransactionData } from "./protocol-transactions";
+import { createOptionalProtocolTransactionData } from "./protocol-transactions";
 
 export type SubmitInput = {
   payload: SignedPayload;
@@ -45,9 +45,10 @@ export async function submitLedgerTransaction(
   const fee = parseBigInt(input.payload.feeBase);
   if (amount <= BigInt(0)) throw new Error("Amount must be positive");
   if (input.payload.network !== "ult-demo-1") throw new Error("Invalid network");
-  if (input.payload.asset === "USDC" && input.payload.chain !== "ETH") throw new Error("USDC must use ETH chain");
-  if (input.payload.asset !== "USDC" && input.payload.asset !== input.payload.chain) throw new Error("Chain and asset mismatch");
-  if (fee !== BigInt(0) && fee !== BigInt(FEES[input.payload.asset])) {
+  if (!getAssetsForChain(input.payload.chain).includes(input.payload.asset)) {
+    throw new Error("Asset and chain mismatch");
+  }
+  if (fee !== BigInt(FEES[input.payload.asset])) {
     throw new Error("Fee does not match the fixed in-asset fee");
   }
 
@@ -141,7 +142,7 @@ export async function submitLedgerTransaction(
           },
         })
       : 0;
-    const protocolData = createProtocolTransactionData(input.payload, hash, evmNonce);
+    const protocolData = createOptionalProtocolTransactionData(input.payload, hash, evmNonce);
     const transaction = await tx.transaction.create({
       data: {
         simHash: hash,
@@ -151,7 +152,7 @@ export async function submitLedgerTransaction(
         asset: input.payload.asset,
         amountBase: input.payload.amountBase,
         feeBase: input.payload.feeBase,
-        protocolData,
+        protocolData: protocolData ?? Prisma.JsonNull,
         nonce,
         signedPayload: JSON.stringify(input.payload),
         signature: input.signature,

@@ -10,7 +10,7 @@ import { getAdminMnemonic } from "@/lib/platform";
 import { signTreasuryPayload, treasuryAddress } from "@/lib/treasury";
 import { isChainCompatible, validateAddress } from "@/lib/address";
 import { humanAmountToBase } from "@/lib/amount";
-import { SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import { ASSET_METADATA, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
 
   const mnemonic = getAdminMnemonic();
   const treasury = await deriveWallet(mnemonic);
-  const chain = body.data.asset === "USDC" ? "ETH" : body.data.asset;
+  const chain = ASSET_METADATA[body.data.asset].chain;
   if (!isChainCompatible(chain, recipient.chain) || !validateAddress(chain, recipient.address)) {
     return NextResponse.json({ error: `Recipient address is not compatible with ${chain}` }, { status: 400 });
   }

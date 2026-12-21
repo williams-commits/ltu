@@ -61,7 +61,7 @@ export function AssetList({
   return (
     <ul className="market-screen-list" aria-label="Market listings">
       {assets.length ? assets.map((asset) => (
-        <li key={asset.symbol}>
+        <li key={asset.id}>
           {onSelect
             ? (
               <button className="market-screen-row" type="button" onClick={() => onSelect(asset)}>
@@ -117,7 +117,7 @@ export function MarketTrendingCarousel({
           </>
         );
         return (
-          <li key={asset.symbol}>
+          <li key={asset.id}>
             {onSelect
               ? <button className="market-trending-card" data-tone={index % 4} type="button" onClick={() => onSelect(asset)}>{content}</button>
               : <div className="market-trending-card" data-tone={index % 4}>{content}</div>}

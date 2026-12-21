@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionWallet } from "@/lib/session";
 import { deriveWallet } from "@/lib/crypto/derivation";
 import { getAdminMnemonic } from "@/lib/platform";
-import { Asset } from "@/lib/constants";
+import { ASSET_DECIMALS, type Asset } from "@/lib/constants";
 import { treasuryAddress } from "@/lib/treasury";
 
 export async function GET() {
@@ -19,7 +19,7 @@ export async function GET() {
     where: { kind: { in: ["FAUCET_TREASURY", "ADMIN_TREASURY", "FEE_COLLECTOR"] } },
     include: { entries: true },
   });
-  const assets: Asset[] = ["ETH", "BTC", "SOL", "CRO", "USDC"];
+  const assets = Object.keys(ASSET_DECIMALS) as Asset[];
   const kinds = ["ADMIN_TREASURY", "FAUCET_TREASURY", "FEE_COLLECTOR"] as const;
   const treasury = Object.fromEntries(
     kinds.map((kind) => [kind, Object.fromEntries(assets.map((asset) => [asset, "0"]))]),
@@ -33,8 +33,13 @@ export async function GET() {
   const treasuryAddresses = {
     ETH: treasuryAddress(adminWallet, "ETH"),
     CRO: treasuryAddress(adminWallet, "CRO"),
+    BNB: treasuryAddress(adminWallet, "BNB"),
     BTC: treasuryAddress(adminWallet, "BTC"),
     SOL: treasuryAddress(adminWallet, "SOL"),
+    TRON: treasuryAddress(adminWallet, "TRON"),
+    DOGE: treasuryAddress(adminWallet, "DOGE"),
+    LTC: treasuryAddress(adminWallet, "LTC"),
+    XRP: treasuryAddress(adminWallet, "XRP"),
   };
   return NextResponse.json({ users: walletCount, wallets, transactions, treasury, treasuryAddresses });
 }

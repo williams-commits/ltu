@@ -52,7 +52,7 @@ const EvmReceiptSchema = z.object({
 
 const EvmTransactionFields = z.object({
   format: z.literal("evm-etherscan-v1"),
-  chain: z.enum(["ETH", "CRO"]),
+  chain: z.enum(["ETH", "CRO", "BNB"]),
   asset: z.string(),
   transactionHash: z.string().regex(/^0x[0-9a-f]{64}$/),
   chainId: z.number().int().positive(),
@@ -78,7 +78,7 @@ const EvmSchema = z.discriminatedUnion("assetKind", [
   }),
   EvmTransactionFields.extend({
     assetKind: z.literal("token"),
-    tokenStandard: z.literal("ERC-20"),
+    tokenStandard: z.enum(["ERC-20", "BEP-20"]),
     tokenContract: z.string().min(1),
     receipt: EvmReceiptSchema.extend({ logs: z.array(EvmLogSchema).min(1) }),
   }),
@@ -122,7 +122,7 @@ export type ProtocolTransactionData = z.infer<typeof ProtocolTransactionSchema>;
 
 const ERC20 = new Interface(["function transfer(address to, uint256 amount)"]);
 const SYSTEM_PROGRAM_ID = "11111111111111111111111111111111";
-const EVM_CHAIN_IDS = { ETH: 1, CRO: 25 } as const;
+const EVM_CHAIN_IDS = { ETH: 1, CRO: 25, BNB: 56 } as const;
 const EVM_GAS_LIMIT = { native: 21_000, token: 65_000 } as const;
 const TOKEN_GAS_PRICE_WEI = 20_000_000_000n;
 
@@ -186,6 +186,13 @@ function buildEvm(
 ): ProtocolTransactionData {
   const assetMetadata = ASSET_METADATA[payload.asset];
   const token = assetMetadata.kind === "token";
+  if (
+    assetMetadata.kind === "token" &&
+    assetMetadata.standard !== "ERC-20" &&
+    assetMetadata.standard !== "BEP-20"
+  ) {
+    throw new Error("EVM transaction metadata requires an EVM token standard");
+  }
   const gasLimit = EVM_GAS_LIMIT[token ? "token" : "native"];
   const gasPrice = token
     ? TOKEN_GAS_PRICE_WEI
@@ -275,8 +282,25 @@ export function createProtocolTransactionData(
   if (assetMetadata.chain !== payload.chain) throw new Error("Asset metadata does not match the transaction chain");
 
   if (payload.chain === "BTC") return buildBitcoin(payload, simHash);
-  if (payload.chain === "SOL") return buildSolana(payload, simHash);
-  return buildEvm(payload, simHash, evmNonce);
+  if (payload.chain === "SOL" && assetMetadata.kind === "native") return buildSolana(payload, simHash);
+  if (payload.chain === "ETH" || payload.chain === "CRO" || payload.chain === "BNB") {
+    return buildEvm(payload, simHash, evmNonce);
+  }
+  throw new Error(`Protocol transaction metadata is unavailable for ${payload.chain}`);
+}
+
+export function createOptionalProtocolTransactionData(
+  payload: SignedPayload,
+  simHash: string,
+  evmNonce: number,
+): ProtocolTransactionData | null {
+  if (
+    !["BTC", "SOL", "ETH", "CRO", "BNB"].includes(payload.chain) ||
+    (payload.chain === "SOL" && ASSET_METADATA[payload.asset].kind !== "native")
+  ) {
+    return null;
+  }
+  return createProtocolTransactionData(payload, simHash, evmNonce);
 }
 
 export function parseProtocolTransactionData(value: unknown): ProtocolTransactionData | null {

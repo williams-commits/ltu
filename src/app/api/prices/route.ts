@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ASSET_DECIMALS, type Asset } from "@/lib/constants";
+import { ASSET_METADATA } from "@/lib/asset-metadata";
 import {
   ALL_MARKET_ASSET_CATALOG,
   emptyMarketAssets,
@@ -8,12 +9,16 @@ import {
   type MarketAssetQuote,
 } from "@/lib/market-catalog";
 
-type PriceMap = Record<Asset, number>;
+type PriceMap = Record<Asset, number | null>;
 type PriceChanges = Record<Asset, number | null>;
 
 const ASSETS = Object.keys(ASSET_DECIMALS) as Asset[];
-const fallback: PriceMap = { ETH: 3521, BTC: 96420, SOL: 198, CRO: 0.12, USDC: 1 };
-const noChanges: PriceChanges = { BTC: null, ETH: null, USDC: null, CRO: null, SOL: null };
+const fallback: PriceMap = {
+  ETH: 3521, BTC: 96420, SOL: 198, CRO: 0.12, USDC: 1,
+  BNB: null, USDT_ETH: null, USDT_SOL: null, USDT_BNB: null,
+  TRX: null, USDT_TRON: null, DOGE: null, LTC: null, XRP: null,
+};
+const noChanges: PriceChanges = Object.fromEntries(ASSETS.map((asset) => [asset, null])) as PriceChanges;
 const logoHosts = new Set(["coin-images.coingecko.com", "assets.coingecko.com"]);
 
 type PriceCacheSnapshot = {
@@ -30,7 +35,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isPriceMap(value: unknown): value is PriceMap {
   return isRecord(value) && ASSETS.every((asset) => {
     const price = value[asset];
-    return typeof price === "number" && Number.isFinite(price) && price > 0;
+    return price === null || (typeof price === "number" && Number.isFinite(price) && price > 0);
   });
 }
 
@@ -68,7 +73,8 @@ function normalizeMarketAssets(value: unknown): MarketAssetQuote[] | null {
   }
 
   return ALL_MARKET_ASSET_CATALOG.map((definition) => {
-    const item = byId.get(definition.id);
+    const item = byId.get(definition.id) ??
+      (definition.providerId ? byId.get(definition.providerId) : undefined);
     const price = item?.priceUsd;
     const change = item?.change24h;
     return {
@@ -97,9 +103,10 @@ function readCache(value: unknown): PriceCacheSnapshot | null {
 
 function fallbackMarketAssets(prices: PriceMap, changes24h: PriceChanges): MarketAssetQuote[] {
   return emptyMarketAssets().map((asset) => {
-    const supportedAsset = ASSETS.find((candidate) => candidate === asset.symbol);
+    const supportedAsset = asset.walletAssets?.[0] ??
+      ASSETS.find((candidate) => ASSET_METADATA[candidate].symbol === asset.symbol);
     return supportedAsset
-      ? { ...asset, priceUsd: prices[supportedAsset], change24h: changes24h[supportedAsset] }
+      ? { ...asset, priceUsd: prices[supportedAsset] ?? null, change24h: changes24h[supportedAsset] }
       : asset;
   });
 }
@@ -121,7 +128,7 @@ function readProviderMarketAssets(value: unknown): MarketAssetQuote[] | null {
   if (byId.size === 0) return null;
 
   return ALL_MARKET_ASSET_CATALOG.map((definition) => {
-    const item = byId.get(definition.id);
+    const item = byId.get(definition.providerId ?? definition.id);
     return {
       ...definition,
       priceUsd: readPositiveNumber(item?.current_price),
@@ -133,14 +140,16 @@ function readProviderMarketAssets(value: unknown): MarketAssetQuote[] | null {
 
 function walletPrices(marketAssets: MarketAssetQuote[]): PriceMap {
   return Object.fromEntries(ASSETS.map((asset) => {
-    const marketAsset = marketAssets.find((item) => item.symbol === asset);
+    const marketAsset = marketAssets.find((item) => item.walletAssets?.includes(asset)) ??
+      marketAssets.find((item) => item.symbol === ASSET_METADATA[asset].symbol);
     return [asset, marketAsset?.priceUsd ?? fallback[asset]];
   })) as PriceMap;
 }
 
 function walletChanges(marketAssets: MarketAssetQuote[]): PriceChanges {
   return Object.fromEntries(ASSETS.map((asset) => {
-    const marketAsset = marketAssets.find((item) => item.symbol === asset);
+    const marketAsset = marketAssets.find((item) => item.walletAssets?.includes(asset)) ??
+      marketAssets.find((item) => item.symbol === ASSET_METADATA[asset].symbol);
     return [asset, marketAsset?.change24h ?? null];
   })) as PriceChanges;
 }
@@ -148,7 +157,8 @@ function walletChanges(marketAssets: MarketAssetQuote[]): PriceChanges {
 function providerUrl(): URL {
   const url = new URL("https://api.coingecko.com/api/v3/coins/markets");
   url.searchParams.set("vs_currency", "usd");
-  url.searchParams.set("ids", MARKET_ASSET_CATALOG.map((asset) => asset.id).join(","));
+  const providerIds = [...new Set(MARKET_ASSET_CATALOG.map((asset) => asset.providerId ?? asset.id))];
+  url.searchParams.set("ids", providerIds.join(","));
   url.searchParams.set("price_change_percentage", "24h");
   url.searchParams.set("sparkline", "false");
   return url;

@@ -16,8 +16,13 @@ enum Role {
 enum Chain {
   ETH
   CRO
+  BNB
   BTC
   SOL
+  TRON
+  DOGE
+  LTC
+  XRP
 }
 
 enum Asset {
@@ -26,6 +31,15 @@ enum Asset {
   SOL
   CRO
   USDC
+  BNB
+  USDT_ETH
+  USDT_SOL
+  USDT_BNB
+  TRX
+  USDT_TRON
+  DOGE
+  LTC
+  XRP
 }
 
 enum AccountKind {

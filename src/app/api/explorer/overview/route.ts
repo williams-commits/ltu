@@ -1,15 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Asset, Chain, Prisma, TransactionStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { SUPPORTED_ASSETS, getAssetsForChain } from "@/lib/asset-metadata";
+import { SUPPORTED_CHAINS } from "@/lib/constants";
 
-const assetsByChain: Record<Chain, Asset[]> = {
-  ETH: ["ETH", "USDC"],
-  CRO: ["CRO"],
-  BTC: ["BTC"],
-  SOL: ["SOL"],
-};
-const supportedChains = Object.keys(assetsByChain) as Chain[];
-const supportedAssets: Asset[] = ["ETH", "BTC", "SOL", "CRO", "USDC"];
+const supportedChains: readonly Chain[] = SUPPORTED_CHAINS;
+const supportedAssets: readonly Asset[] = SUPPORTED_ASSETS;
 const supportedStatuses: TransactionStatus[] = ["PENDING", "CONFIRMED", "FAILED"];
 
 export async function GET(request: NextRequest) {
@@ -24,7 +20,7 @@ export async function GET(request: NextRequest) {
 
   const where: Prisma.TransactionWhereInput = {};
   if (requestedChain && supportedChains.includes(requestedChain as Chain)) {
-    where.asset = { in: assetsByChain[requestedChain as Chain] };
+    where.asset = { in: getAssetsForChain(requestedChain as Chain) };
   }
   if (requestedAsset && supportedAssets.includes(requestedAsset as Asset)) {
     where.asset = requestedAsset as Asset;
