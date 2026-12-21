@@ -655,7 +655,7 @@
   - [x] Wire quote, review, passcode confirmation, submission, and wallet refresh into Swap UI with explicit simulated-network disclosure.
   - Acceptance: no swap executes without a fresh quote, valid signature, available user input and treasury output inventory, and unexpired unused quote; retries do not duplicate journal entries; both ledger legs commit together; swaps never imply public-chain broadcast.
   - Decision: this engine exchanges simulated internal-ledger balances against funded ADMIN_TREASURY inventory using fresh CoinGecko prices. It is not a public-chain DEX integration; no output balance may be minted to simulate liquidity.
-  - Final result: migration applied and Prisma reports the schema is current; the database-backed integration test confirms balanced atomic legs, exact user balances, and idempotent retry behavior. All 135 tests, lint, typecheck, production build, and diff checks pass. Fixed provider-ID resolution so the BNB-chain USDT quote uses its distinct CoinGecko listing. Authenticated visual verification remains conditional on an existing funded wallet.
+  - Final result: migration applied and Prisma reports the schema is current; the database-backed integration test confirms balanced atomic legs, exact user balances, and idempotent retry behavior. The receive-token picker checks actual treasury inventory and disables unfunded outputs; quote submission still rechecks amount-specific reserves. No balances are minted. All 137 tests, lint, typecheck, production build, migration status, and diff checks pass. Authenticated visual verification remains conditional on an existing funded wallet.
 
 ## Baseline Decisions
 

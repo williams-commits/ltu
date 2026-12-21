@@ -920,9 +920,13 @@ export default function WalletApp() {
   const [swapPasscode, setSwapPasscode] = useState("");
   const [swapError, setSwapError] = useState("");
   const [swapFeeSpeed, setSwapFeeSpeed] = useState<"standard" | "fast" | "priority">("standard");
+  const [swapLiquidityAssets, setSwapLiquidityAssets] = useState<Asset[]>([]);
+  const [swapLiquidityLoading, setSwapLiquidityLoading] = useState(false);
+  const [swapLiquidityError, setSwapLiquidityError] = useState("");
   const swapEntryDialogRef = useRef<HTMLDialogElement>(null);
   const swapAdvancedDialogRef = useRef<HTMLDialogElement>(null);
   const tokenPickerDialogRef = useRef<HTMLDialogElement>(null);
+  const swapLiquidityRequestRef = useRef(0);
   const earnDepositDialogRef = useRef<HTMLDialogElement>(null);
   const settingsSheetDialogRef = useRef<HTMLDialogElement>(null);
   const [settingsSheet, setSettingsSheet] = useState<"wallets" | "recovery" | "export" | "passcode" | "handle" | null>(null);
@@ -1924,6 +1928,36 @@ export default function WalletApp() {
   function openTokenPicker(target: TokenPickerTarget) {
     setTokenPickerSearch("");
     setTokenPickerTarget(target);
+    if (target === "swap-to") {
+      void loadSwapLiquidity();
+    } else {
+      swapLiquidityRequestRef.current += 1;
+    }
+  }
+
+  async function loadSwapLiquidity() {
+    const requestId = ++swapLiquidityRequestRef.current;
+    setSwapLiquidityLoading(true);
+    setSwapLiquidityError("");
+    try {
+      const response = await fetch("/api/swaps/liquidity", { cache: "no-store" });
+      const result = await readJsonObjectResponse(response, "Swap liquidity");
+      if (!response.ok) throw new Error(String(result.error ?? "Could not load swap liquidity"));
+      if (
+        !Array.isArray(result.availableAssets) ||
+        !result.availableAssets.every((asset): asset is Asset => typeof asset === "string" && ASSETS.includes(asset as Asset))
+      ) {
+        throw new Error("Swap liquidity response is invalid");
+      }
+      if (requestId === swapLiquidityRequestRef.current) setSwapLiquidityAssets(result.availableAssets);
+    } catch (error) {
+      if (requestId === swapLiquidityRequestRef.current) {
+        setSwapLiquidityAssets([]);
+        setSwapLiquidityError(error instanceof Error ? error.message : "Could not load swap liquidity");
+      }
+    } finally {
+      if (requestId === swapLiquidityRequestRef.current) setSwapLiquidityLoading(false);
+    }
   }
 
   function openGlobalSearch() {
@@ -4101,6 +4135,15 @@ export default function WalletApp() {
           />
         </label>
         <h3 className="swap-token-section-title">All tokens</h3>
+        {tokenPickerTarget === "swap-to" && (
+          <p className="swap-token-liquidity-status" role="status">
+            {swapLiquidityLoading
+              ? "Checking treasury liquidity…"
+              : swapLiquidityError
+                ? swapLiquidityError
+                : "Receive assets are selectable when the treasury has inventory."}
+          </p>
+        )}
         <ul className="swap-token-list">
           {filteredTokenPickerAssets.length ? filteredTokenPickerAssets.map((asset) => {
             const walletAsset = getAssetForMarketQuote(asset);
@@ -4108,7 +4151,17 @@ export default function WalletApp() {
             const sameAsOtherSwapAsset = tokenPickerTarget === "swap-from"
               ? walletAsset === swapToAsset
               : tokenPickerTarget === "swap-to" && walletAsset === swapFromAsset;
-            const optionDisabled = tokenPickerTarget !== "detail" && (!walletSupported || sameAsOtherSwapAsset);
+            const hasSwapOutputLiquidity = walletAsset !== undefined && swapLiquidityAssets.includes(walletAsset);
+            const outputLiquidityUnavailable = tokenPickerTarget === "swap-to" &&
+              walletSupported &&
+              !swapLiquidityLoading &&
+              !swapLiquidityError &&
+              !hasSwapOutputLiquidity;
+            const optionDisabled = tokenPickerTarget !== "detail" && (
+              !walletSupported ||
+              sameAsOtherSwapAsset ||
+              (tokenPickerTarget === "swap-to" && (swapLiquidityLoading || Boolean(swapLiquidityError) || !hasSwapOutputLiquidity))
+            );
             return (
               <li key={asset.id}>
                 <button className="swap-token-option" type="button" disabled={optionDisabled} onClick={() => selectTokenFromPicker(asset)}>
@@ -4127,6 +4180,18 @@ export default function WalletApp() {
                       )
                       : sameAsOtherSwapAsset
                         ? <small>Already selected</small>
+                        : tokenPickerTarget === "swap-to"
+                          ? (
+                            <small>
+                              {swapLiquidityLoading
+                                ? "Checking liquidity"
+                                : swapLiquidityError
+                                  ? "Liquidity unavailable"
+                                  : outputLiquidityUnavailable
+                                    ? "No treasury liquidity"
+                                    : "Treasury funded"}
+                            </small>
+                          )
                         : (
                           <>
                             <b>{asset.priceUsd === null ? "Unavailable" : formatUsd(asset.priceUsd)}</b>

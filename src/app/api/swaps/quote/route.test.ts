@@ -113,7 +113,7 @@ describe("internal swap quote API", () => {
     const response = await POST(request({ fromAsset: "USDC", toAsset: "ETH", amount: "1" }));
 
     expect(response.status).toBe(409);
-    expect((await response.json()).error).toMatch(/not have enough/i);
+    expect((await response.json()).error).toMatch(/treasury inventory is too low/i);
     expect(mocks.swapQuoteCreate).not.toHaveBeenCalled();
   });
 

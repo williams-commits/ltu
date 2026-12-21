@@ -1491,6 +1491,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .swap-token-search-input { width: 100%; height: 40px; min-height: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); box-shadow: none; font-size: 13px; }
 .swap-token-search-input:focus-visible { outline: 0; box-shadow: none; }
 .swap-token-section-title { margin: 18px 0 6px; color: var(--text-secondary); font-size: 11px; font-weight: 650; }
+.swap-token-liquidity-status { margin: 0 0 8px; color: var(--text-secondary); font-size: 10px; line-height: 1.4; }
 .swap-token-list { min-height: 0; margin: 0 -16px; padding: 0 16px; overflow: auto; list-style: none; scrollbar-width: thin; }
 .swap-token-list li { margin: 0; padding: 0; border-bottom: 1px solid #ffffff0d; }
 .swap-token-option { display: flex; width: 100%; min-height: 65px; align-items: center; gap: 11px; padding: 8px 0; border: 0; background: transparent; color: var(--text-primary); text-align: left; }

@@ -79,7 +79,7 @@ USDT variants are distinct assets and cannot be interchanged across networks. Th
 
 The market-only native assets ADA, SUI, and ZEC still require their own chain derivation and transaction support. FUL remains market-only because the configured market provider ID currently returns 404 and its canonical token contract has not been verified.
 
-Explorer profiles provide chain-appropriate external address/transaction links. In-app public-chain lookup remains limited to Bitcoin, Ethereum, and Solana; wallet sends and swaps are internal-ledger activity only. Swaps use fresh CoinGecko prices, a 30-second wallet-bound quote, user signature confirmation, and available ADMIN_TREASURY inventory; their two balanced journal legs commit atomically. No reserve is minted, no separate swap fee is charged, and no swap is broadcast to a public chain. Cross-chain public bridges are not implemented.
+Explorer profiles provide chain-appropriate external address/transaction links. In-app public-chain lookup remains limited to Bitcoin, Ethereum, and Solana; wallet sends and swaps are internal-ledger activity only. Swaps use fresh CoinGecko prices, a 30-second wallet-bound quote, user signature confirmation, and available ADMIN_TREASURY inventory; the receive-token picker disables assets with no treasury inventory, and each quote rechecks the requested amount against the current reserve. Their two balanced journal legs commit atomically. No reserve is minted, no separate swap fee is charged, and no swap is broadcast to a public chain. Cross-chain public bridges are not implemented.
 
 ## Wallet walkthrough
 

@@ -81,7 +81,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Could not calculate swap quote" }, { status: 422 });
   }
   if (reserveBase < BigInt(amountOutBase)) {
-    return NextResponse.json({ error: "The treasury does not have enough of the selected output asset" }, { status: 409 });
+    return NextResponse.json({
+      error: `Treasury inventory is too low for this amount of ${ASSET_METADATA[toAsset].symbol}. Try a smaller amount or another receive asset.`,
+    }, { status: 409 });
   }
 
   const adminWallet = await deriveWallet(getAdminMnemonic());
