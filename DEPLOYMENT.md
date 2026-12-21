@@ -87,6 +87,7 @@ docker compose --env-file .env.production -f docker-compose.production.yml ps
 ```
 
 The migration service runs `prisma migrate deploy`; it does not use development migrations. The app and worker only start after that migration container exits successfully.
+This release includes the internal swap quote/execution schema migration. No new secrets are required; swaps use the existing CoinGecko market feed and ADMIN_TREASURY ledger inventory, and do not broadcast on-chain.
 
 To populate the chain-shaped display metadata for eligible historical transfers, first take a database backup, then run a dry-run report from the release checkout:
 

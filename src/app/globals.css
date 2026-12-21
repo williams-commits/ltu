@@ -1438,8 +1438,15 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .swap-reverse-button:disabled { cursor: not-allowed; opacity: .8; }
 .swap-rate-message { margin: 11px 0 0; color: var(--text-secondary); font-size: 14px; }
 .swap-availability-note { max-width: 350px; margin: 9px 0 0; color: #777b86; font-size: 10px; line-height: 1.45; }
-.swap-review-button { position: fixed; z-index: 40; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; width: min(calc(100vw - 28px), 402px); height: 54px; transform: translateX(-50%); border: 0; border-radius: 13px; background: #31555b; color: #91a8ad; font-size: 15px; font-weight: 750; }
-.swap-review-button:disabled { cursor: not-allowed; opacity: 1; }
+.swap-quote-summary { display: grid; gap: 10px; margin-top: 16px; padding: 14px; border: 1px solid #37373b; border-radius: 14px; background: #1c1c1e; }
+.swap-quote-summary > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.swap-quote-summary > div span, .swap-quote-summary > small { color: var(--text-secondary); font-size: 12px; }
+.swap-quote-summary > div b { font-size: 13px; text-align: right; overflow-wrap: anywhere; }
+.swap-quote-summary > small { line-height: 1.4; }
+.swap-confirm-panel { display: grid; gap: 9px; margin: 14px 0 80px; padding: 14px; border: 1px solid #37373b; border-radius: 14px; background: #1c1c1e; }
+.swap-confirm-panel > p { margin: 0; color: var(--text-secondary); font-size: 11px; line-height: 1.45; }
+.swap-review-button { position: fixed; z-index: 40; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; width: min(calc(100vw - 28px), 402px); height: 54px; transform: translateX(-50%); border: 0; border-radius: 13px; background: var(--accent); color: #062329; font-size: 15px; font-weight: 750; }
+.swap-review-button:disabled { cursor: not-allowed; background: #31555b; color: #91a8ad; opacity: 1; }
 .swap-entry-dialog, .swap-advanced-dialog { position: fixed; display: none; max-width: none; border: 0; padding: 0; background: #1b1b1e; color: var(--text-primary); box-shadow: 0 -18px 55px #0008; }
 .swap-entry-dialog { inset: auto 0 0; width: min(100vw, 430px); height: 180px; flex-direction: column; align-items: center; margin: 0 auto; padding: 28px 14px 18px; border: 1px solid #39393e; border-bottom: 0; border-radius: 20px 20px 0 0; }
 .swap-entry-dialog[open] { display: flex; animation: swap-sheet-up 200ms ease-out; }

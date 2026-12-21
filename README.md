@@ -79,7 +79,7 @@ USDT variants are distinct assets and cannot be interchanged across networks. Th
 
 The market-only native assets ADA, SUI, and ZEC still require their own chain derivation and transaction support. FUL remains market-only because the configured market provider ID currently returns 404 and its canonical token contract has not been verified.
 
-Explorer profiles provide chain-appropriate external address/transaction links. In-app public-chain lookup remains limited to Bitcoin, Ethereum, and Solana; other activity shown by the wallet is internal-ledger activity only. Swap/bridge screens remain disabled until a real quote, signing, broadcast, and settlement provider is configured.
+Explorer profiles provide chain-appropriate external address/transaction links. In-app public-chain lookup remains limited to Bitcoin, Ethereum, and Solana; wallet sends and swaps are internal-ledger activity only. Swaps use fresh CoinGecko prices, a 30-second wallet-bound quote, user signature confirmation, and available ADMIN_TREASURY inventory; their two balanced journal legs commit atomically. No reserve is minted, no separate swap fee is charged, and no swap is broadcast to a public chain. Cross-chain public bridges are not implemented.
 
 ## Wallet walkthrough
 
@@ -89,8 +89,9 @@ Explorer profiles provide chain-appropriate external address/transaction links. 
 4. Users cannot self-credit balances or claim faucet funds; Top up buttons open Support, and balances are credited only through authorized asset sends.
 5. Watch wallet A move Pending → Confirming → Confirmed.
 6. Wallet A sends to wallet B and opens the transaction in `/terminal`.
-7. Restore wallet A in a fresh/incognito profile; balances reappear.
-8. Run reconciliation from the admin console and verify PASS.
+7. With current market prices and sufficient funded treasury inventory, request a swap quote, review the exact output, confirm with the wallet passcode, and verify both ledger legs in activity. The swap remains internal simulation, not a public-chain trade.
+8. Restore wallet A in a fresh/incognito profile; balances reappear.
+9. Run reconciliation from the admin console and verify PASS.
 
 `/terminal` is the Ult Explorer: it polls the ledger for new blocks and transactions, supports address/hash search and chain/status filters, paginates transaction history, and links to readable transaction details. Display IDs follow each chain's format but are ledger-generated, not on-chain identifiers.
 

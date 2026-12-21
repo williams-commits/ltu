@@ -13,6 +13,7 @@ describe("network-specific market assets", () => {
       ["tether-ethereum", ["USDT_ETH"]],
       ["tether-solana", ["USDT_SOL"]],
       ["tether-tron", ["USDT_TRON"]],
+      ["binance-bridged-usdt-bnb-smart-chain", ["USDT_BNB"]],
     ]);
     expect(
       MARKET_ASSET_CATALOG.find((asset) => asset.id === "binance-bridged-usdt-bnb-smart-chain")

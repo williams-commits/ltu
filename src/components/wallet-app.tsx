@@ -150,6 +150,21 @@ type TransactionRow = {
   from: string;
   to: string;
 };
+type InternalSwapQuote = {
+  quoteId: string;
+  fromAsset: Asset;
+  toAsset: Asset;
+  amountInBase: string;
+  amountOutBase: string;
+  fromPriceUsd: string;
+  toPriceUsd: string;
+  fromAddress: string;
+  inputTreasuryAddress: string;
+  nonce: number;
+  expiresAt: string;
+  feeBase: "0";
+  network: typeof NETWORK;
+};
 type SupportMessageRow = {
   id: string;
   conversationId: string;
@@ -325,6 +340,22 @@ function getWalletKeyForChain(keys: DerivedWallet, chain: Chain): DerivedWallet[
   if (chain === "BNB") return keys.bnb;
   if (chain === "CRO") return keys.cro;
   return keys.eth;
+}
+
+async function signWalletPayload(
+  payload: SignedPayload,
+  walletKey: DerivedWallet[keyof Omit<DerivedWallet, "mnemonic" | "walletId">],
+): Promise<string> {
+  const canonical = canonicalPayload(payload);
+  if (payload.chain === "ETH" || payload.chain === "CRO" || payload.chain === "BNB" || payload.chain === "TRON") {
+    return new EthersWallet(walletKey.privateKey).signMessage(canonical);
+  }
+  if (payload.chain === "BTC" || payload.chain === "DOGE" || payload.chain === "LTC" || payload.chain === "XRP") {
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
+    return hexFromBytes(ecc.sign(hash, bytesFromHex(walletKey.privateKey)));
+  }
+  const keyPair = nacl.sign.keyPair.fromSeed(bytesFromHex(walletKey.privateKey));
+  return hexFromBytes(nacl.sign.detached(new TextEncoder().encode(canonical), keyPair.secretKey));
 }
 
 type AuthCarouselToken = {
@@ -882,6 +913,12 @@ export default function WalletApp() {
   const [swapFromAsset, setSwapFromAsset] = useState<Asset>("ETH");
   const [swapToAsset, setSwapToAsset] = useState<Asset | null>(null);
   const [swapAmount, setSwapAmount] = useState("0");
+  const [swapQuote, setSwapQuote] = useState<InternalSwapQuote | null>(null);
+  const [swapQuoteExpired, setSwapQuoteExpired] = useState(false);
+  const [swapQuoteLoading, setSwapQuoteLoading] = useState(false);
+  const [swapConfirmOpen, setSwapConfirmOpen] = useState(false);
+  const [swapPasscode, setSwapPasscode] = useState("");
+  const [swapError, setSwapError] = useState("");
   const [swapFeeSpeed, setSwapFeeSpeed] = useState<"standard" | "fast" | "priority">("standard");
   const swapEntryDialogRef = useRef<HTMLDialogElement>(null);
   const swapAdvancedDialogRef = useRef<HTMLDialogElement>(null);
@@ -910,6 +947,13 @@ export default function WalletApp() {
   const [revealedMnemonic, setRevealedMnemonic] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!swapQuote) return;
+    const remaining = Date.parse(swapQuote.expiresAt) - Date.now();
+    const timer = window.setTimeout(() => setSwapQuoteExpired(true), Math.max(0, remaining));
+    return () => window.clearTimeout(timer);
+  }, [swapQuote]);
 
   const activeAddress = useMemo(
     () => {
@@ -1731,17 +1775,7 @@ export default function WalletApp() {
         nonce: quote.nonce,
         ts: new Date().toISOString(),
       };
-      const canonical = canonicalPayload(payload);
-      let signature: string;
-      if (chain === "ETH" || chain === "CRO" || chain === "BNB" || chain === "TRON") {
-        signature = await new EthersWallet(walletKey.privateKey).signMessage(canonical);
-      } else if (chain === "BTC" || chain === "DOGE" || chain === "LTC" || chain === "XRP") {
-        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
-        signature = hexFromBytes(ecc.sign(hash, bytesFromHex(walletKey.privateKey)));
-      } else {
-        const keyPair = nacl.sign.keyPair.fromSeed(bytesFromHex(walletKey.privateKey));
-        signature = hexFromBytes(nacl.sign.detached(new TextEncoder().encode(canonical), keyPair.secretKey));
-      }
+      const signature = await signWalletPayload(payload, walletKey);
 
       const response = await fetch("/api/transfers/submit", {
         method: "POST",
@@ -1871,6 +1905,10 @@ export default function WalletApp() {
   }
 
   function updateSwapAmount(value: string) {
+    setSwapQuote(null);
+    setSwapConfirmOpen(false);
+    setSwapPasscode("");
+    setSwapError("");
     const decimals = ASSET_DECIMALS[swapFromAsset];
     const cleaned = value.replace(/[^\d.]/g, "");
     const decimalIndex = cleaned.indexOf(".");
@@ -1897,6 +1935,10 @@ export default function WalletApp() {
   }
 
   function selectSwapToken(nextAsset: Asset, target: "from" | "to") {
+    setSwapQuote(null);
+    setSwapConfirmOpen(false);
+    setSwapPasscode("");
+    setSwapError("");
     if (target === "from") {
       setSwapFromAsset(nextAsset);
       if (swapToAsset === nextAsset) setSwapToAsset(null);
@@ -1933,6 +1975,152 @@ export default function WalletApp() {
     setSwapFromAsset(swapToAsset);
     setSwapToAsset(swapFromAsset);
     setSwapAmount("0");
+    setSwapQuote(null);
+    setSwapConfirmOpen(false);
+    setSwapPasscode("");
+    setSwapError("");
+  }
+
+  async function requestSwapQuote() {
+    if (!swapToAsset || !swapAmountHasValue || swapQuoteLoading) return;
+    setSwapQuoteLoading(true);
+    setSwapError("");
+    setSwapConfirmOpen(false);
+    setSwapPasscode("");
+    try {
+      const response = await fetch("/api/swaps/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ fromAsset: swapFromAsset, toAsset: swapToAsset, amount: swapAmount }),
+      });
+      const result = await readJsonObjectResponse(response, "Swap quote");
+      if (!response.ok) throw new Error(String(result.error ?? "Could not quote this swap"));
+      if (
+        typeof result.quoteId !== "string" ||
+        result.fromAsset !== swapFromAsset ||
+        result.toAsset !== swapToAsset ||
+        typeof result.amountInBase !== "string" ||
+        typeof result.amountOutBase !== "string" ||
+        typeof result.fromPriceUsd !== "string" ||
+        typeof result.toPriceUsd !== "string" ||
+        typeof result.fromAddress !== "string" ||
+        typeof result.inputTreasuryAddress !== "string" ||
+        typeof result.nonce !== "number" ||
+        !Number.isSafeInteger(result.nonce) ||
+        typeof result.expiresAt !== "string" ||
+        result.feeBase !== "0" ||
+        result.network !== NETWORK
+      ) {
+        throw new Error("Swap quote returned an invalid response.");
+      }
+      const expectedInput = amountToBase(swapAmount, swapFromAsset);
+      if (result.amountInBase !== expectedInput || !/^[1-9]\d*$/.test(result.amountOutBase)) {
+        throw new Error("Swap quote does not match the entered amount.");
+      }
+      const expiresAt = Date.parse(result.expiresAt);
+      if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+        throw new Error("Swap quote expired; request a new quote.");
+      }
+      setSwapQuote({
+        quoteId: result.quoteId,
+        fromAsset: swapFromAsset,
+        toAsset: swapToAsset,
+        amountInBase: result.amountInBase,
+        amountOutBase: result.amountOutBase,
+        fromPriceUsd: result.fromPriceUsd,
+        toPriceUsd: result.toPriceUsd,
+        fromAddress: result.fromAddress,
+        inputTreasuryAddress: result.inputTreasuryAddress,
+        nonce: result.nonce,
+        expiresAt: result.expiresAt,
+        feeBase: "0",
+        network: NETWORK,
+      });
+      setSwapQuoteExpired(false);
+    } catch (error) {
+      setSwapQuote(null);
+      setSwapError(error instanceof Error ? error.message : "Could not quote this swap.");
+    } finally {
+      setSwapQuoteLoading(false);
+    }
+  }
+
+  async function submitSwap() {
+    const quote = swapQuote;
+    if (!quote || !swapQuoteIsActive) {
+      setSwapError("Swap quote expired; request a new quote.");
+      setSwapQuote(null);
+      setSwapConfirmOpen(false);
+      return;
+    }
+    if (!/^\d{6}$/.test(swapPasscode)) {
+      setSwapError("Enter your 6-digit passcode to sign this swap.");
+      return;
+    }
+
+    setBusy(true);
+    setSwapError("");
+    try {
+      const keystore = await loadLocalKeystore();
+      if (!keystore) throw new Error("No encrypted wallet is saved on this device.");
+      const content = await decryptKeystore(swapPasscode, keystore) as { derived: DerivedWallet };
+      const keys = content.derived;
+      if (walletKeys && walletKeys.walletId !== keys.walletId) {
+        throw new Error("Unlocked wallet does not match the active wallet.");
+      }
+      const chain = ASSET_METADATA[quote.fromAsset].chain;
+      const walletKey = getWalletKeyForChain(keys, chain);
+      if (walletKey.address !== quote.fromAddress) {
+        throw new Error("Unlocked wallet address does not match this swap quote.");
+      }
+      const payload: SignedPayload = {
+        network: quote.network,
+        chain,
+        from: quote.fromAddress,
+        to: quote.inputTreasuryAddress,
+        asset: quote.fromAsset,
+        amountBase: quote.amountInBase,
+        feeBase: quote.feeBase,
+        nonce: quote.nonce,
+        ts: new Date().toISOString(),
+        swap: {
+          quoteId: quote.quoteId,
+          fromAsset: quote.fromAsset,
+          toAsset: quote.toAsset,
+          amountInBase: quote.amountInBase,
+          amountOutBase: quote.amountOutBase,
+        },
+      };
+      const signature = await signWalletPayload(payload, walletKey);
+      const response = await fetch("/api/swaps/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ quoteId: quote.quoteId, payload, signature }),
+      });
+      const result = await readJsonObjectResponse(response, "Swap submission");
+      if (!response.ok) throw new Error(String(result.error ?? "Swap could not be completed."));
+      if (typeof result.inputSimHash !== "string" || typeof result.outputSimHash !== "string") {
+        throw new Error("Swap response did not include both ledger transactions.");
+      }
+
+      setSwapQuote(null);
+      setSwapConfirmOpen(false);
+      setSwapPasscode("");
+      setView("activity");
+      setMessage(`Swap complete · ${result.inputSimHash}`);
+      try {
+        const walletRefreshed = await refreshWallet();
+        if (!walletRefreshed) setMessage("Swap completed, but wallet balances could not be refreshed.");
+      } catch {
+        setMessage("Swap completed, but wallet balances could not be refreshed.");
+      }
+    } catch (error) {
+      setSwapError(error instanceof Error ? error.message : "Swap could not be completed.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function sendSupportMessage(event: React.FormEvent<HTMLFormElement>) {
@@ -2075,6 +2263,7 @@ export default function WalletApp() {
       return false;
     }
   })();
+  const swapQuoteIsActive = Boolean(swapQuote && !swapQuoteExpired);
   const filteredPerpsPairs = perpsPairs.filter((pair) =>
     `${pair.symbol}-USD ${pair.asset.name}`.toLowerCase().includes(perpsPairSearch.trim().toLowerCase()),
   );
@@ -2701,7 +2890,11 @@ export default function WalletApp() {
 
   const renderTransaction = (transaction: TransactionRow, index: number) => {
     const isIncoming = wallets.some((wallet) => wallet.address === transaction.to);
-    const title = transaction.type === "FAUCET" ? "Faucet credit" : isIncoming ? "Received" : "Sent";
+    const title = transaction.type === "FAUCET"
+      ? "Faucet credit"
+      : transaction.type === "SWAP"
+        ? isIncoming ? "Swap received" : "Swap sent"
+        : isIncoming ? "Received" : "Sent";
     const amountValue = formatBase(transaction.amountBase, transaction.asset);
     return (
       <a className="activity-row" href={`/terminal/tx/${transaction.simHash}`} key={`${transaction.simHash}-${index}`}>
@@ -3515,7 +3708,7 @@ export default function WalletApp() {
             >
               <SlidersHorizontal size={20} />
             </button>
-            <h1>Swap &amp; Bridge</h1>
+            <h1>Swap</h1>
             <button className="swap-header-action" type="button" aria-label="Close swap" onClick={closeSwapPreview}>
               <X size={19} strokeWidth={3} />
             </button>
@@ -3524,7 +3717,7 @@ export default function WalletApp() {
           <section className="swap-pair-card" aria-label="Swap pair">
             <div className="swap-side">
               <div className="swap-side-meta">
-                <span className="swap-network-label" aria-label="Wallet network"><i />Network</span>
+                <span className="swap-network-label" aria-label="Simulated Ult Network ledger"><i />Ult Network · Simulation</span>
                 <button
                   type="button"
                   className="swap-max-button"
@@ -3573,7 +3766,7 @@ export default function WalletApp() {
             </button>
             <div className="swap-side swap-side-destination">
               <div className="swap-side-meta">
-                <span className="swap-network-label" aria-label="Wallet network"><i />Network</span>
+                <span className="swap-network-label" aria-label="Simulated Ult Network ledger"><i />Ult Network · Simulation</span>
               </div>
               <div className="swap-main-row">
                 <div className="swap-token-control">
@@ -3592,8 +3785,12 @@ export default function WalletApp() {
                 </div>
                 <Input
                   className="swap-amount-input swap-output-input"
-                  aria-label="Estimated output unavailable; swap rates are not configured"
-                  value={swapAmountHasValue && swapToAsset ? "—" : "0"}
+                  aria-label={swapQuoteIsActive && swapQuote
+                    ? `Quoted output in ${swapToAsset}`
+                    : `Quoted output unavailable for ${swapToAsset ?? "unselected token"}`}
+                  value={swapQuoteIsActive && swapQuote
+                    ? formatBase(swapQuote.amountOutBase, swapQuote.toAsset, ASSET_DECIMALS[swapQuote.toAsset])
+                    : swapToAsset ? "—" : "0"}
                   disabled
                   readOnly
                 />
@@ -3601,21 +3798,77 @@ export default function WalletApp() {
             </div>
           </section>
           <p className="swap-rate-message" role="status">
-            {!swapAmountHasValue
-              ? "Enter an amount to see the rate"
-              : !swapToAsset
-                ? "Select a token to see the rate"
-                : "Swap rates are unavailable"}
+            {swapError
+              ? swapError
+              : swapQuoteIsActive && swapQuote
+                ? `Live quote · ${formatBase(swapQuote.amountInBase, swapQuote.fromAsset, ASSET_DECIMALS[swapQuote.fromAsset])} ${getAssetSymbol(swapQuote.fromAsset)} → ${formatBase(swapQuote.amountOutBase, swapQuote.toAsset, ASSET_DECIMALS[swapQuote.toAsset])} ${getAssetSymbol(swapQuote.toAsset)}`
+                : swapQuote
+                  ? "Quote expired · request a new quote"
+                  : !swapAmountHasValue
+                    ? "Enter an amount to request a quote"
+                    : !swapToAsset
+                      ? "Select a token to request a quote"
+                      : "Request a fresh market quote"}
           </p>
-          <p className="swap-availability-note">Swap and bridge execution are unavailable. No transaction or network fee will be created.</p>
+          <p className="swap-availability-note">Swaps exchange internal ledger balances against funded treasury inventory using fresh market prices. This simulated transaction is not broadcast to a public chain.</p>
+          {swapQuoteIsActive && swapQuote && (
+            <section className="swap-quote-summary" aria-label="Swap quote details">
+              <div><span>You pay</span><b>{formatBase(swapQuote.amountInBase, swapQuote.fromAsset, ASSET_DECIMALS[swapQuote.fromAsset])} {getAssetSymbol(swapQuote.fromAsset)}</b></div>
+              <div><span>You receive</span><b>{formatBase(swapQuote.amountOutBase, swapQuote.toAsset, ASSET_DECIMALS[swapQuote.toAsset])} {getAssetSymbol(swapQuote.toAsset)}</b></div>
+              <div><span>Swap fee</span><b>None</b></div>
+              <small>Quote valid until {new Date(swapQuote.expiresAt).toLocaleTimeString()} · Internal ledger only</small>
+            </section>
+          )}
+          {swapConfirmOpen && swapQuoteIsActive && (
+            <section className="swap-confirm-panel">
+              <label className="field-label" htmlFor="swap-confirm-passcode">Confirm with your 6-digit passcode</label>
+              <Input
+                id="swap-confirm-passcode"
+                className="wallet-input passcode-field"
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                value={swapPasscode}
+                onChange={(event) => {
+                  setSwapPasscode(event.target.value.replace(/\D/g, ""));
+                  setSwapError("");
+                }}
+              />
+              <p>This signs two balanced simulated ledger entries. No public-chain transaction or gas fee is created.</p>
+            </section>
+          )}
 
           <button
             className="swap-review-button"
             type="button"
-            disabled
-            title="Swap execution is unavailable"
+            disabled={
+              busy ||
+              swapQuoteLoading ||
+              (!swapConfirmOpen && (!swapToAsset || !swapAmountHasValue)) ||
+              (swapConfirmOpen && swapQuoteIsActive && !/^\d{6}$/.test(swapPasscode))
+            }
+            onClick={() => {
+              if (swapConfirmOpen && swapQuoteIsActive) {
+                void submitSwap();
+              } else if (swapQuoteIsActive) {
+                setSwapConfirmOpen(true);
+                setSwapError("");
+              } else {
+                void requestSwapQuote();
+              }
+            }}
           >
-            Review swap
+            {busy
+              ? "Signing swap…"
+              : swapQuoteLoading
+                ? "Getting quote…"
+                : swapConfirmOpen && swapQuoteIsActive
+                  ? "Confirm swap"
+                  : swapQuoteIsActive
+                    ? "Review swap"
+                    : swapQuote
+                      ? "Get new quote"
+                      : "Get quote"}
           </button>
         </main>
       )}
@@ -3766,8 +4019,8 @@ export default function WalletApp() {
         <span className="swap-entry-handle" aria-hidden="true" />
         <button className="swap-entry-option" type="button" onClick={startSwapPreview}>
           <span>
-            <b>Swap &amp; bridge</b>
-            <small>Preview swaps and bridges across networks</small>
+            <b>Swap assets</b>
+            <small>Trade against funded internal ledger inventory</small>
           </span>
           <span className="swap-entry-icon" aria-hidden="true"><ArrowLeftRight size={18} /></span>
         </button>
@@ -3798,25 +4051,25 @@ export default function WalletApp() {
           </button>
         </div>
         <div className="swap-advanced-body">
-          <h3>Gas fee</h3>
+          <h3>Network fee</h3>
           <div className="swap-fee-notice" role="status">
-            {swapToAsset ? "Gas fee estimates are unavailable." : "Select a swap pair to view the gas fee."}
+            {swapToAsset ? "No public-chain fee applies to internal ledger swaps." : "Select a swap pair to review internal ledger pricing."}
           </div>
           <div className="swap-fee-options" role="group" aria-label="Fee priority preview">
             <button type="button" aria-pressed={swapFeeSpeed === "standard"} onClick={() => setSwapFeeSpeed("standard")}>
               <span className="swap-fee-choice"><i className="swap-fee-radio" />Standard<Leaf className="swap-fee-leaf" size={22} /></span>
-              <span className="swap-fee-value"><b>Unavailable</b><small>No estimate</small></span>
+              <span className="swap-fee-value"><b>None</b><small>Internal ledger</small></span>
             </button>
             <button type="button" aria-pressed={swapFeeSpeed === "fast"} onClick={() => setSwapFeeSpeed("fast")}>
               <span className="swap-fee-choice"><i className="swap-fee-radio" />Fast<Timer className="swap-fee-timer" size={22} /></span>
-              <span className="swap-fee-value"><b>Unavailable</b><small>No estimate</small></span>
+              <span className="swap-fee-value"><b>None</b><small>Internal ledger</small></span>
             </button>
             <button type="button" aria-pressed={swapFeeSpeed === "priority"} onClick={() => setSwapFeeSpeed("priority")}>
               <span className="swap-fee-choice"><i className="swap-fee-radio" />Priority<Rocket className="swap-fee-rocket" size={22} /></span>
-              <span className="swap-fee-value"><b>Unavailable</b><small>No estimate</small></span>
+              <span className="swap-fee-value"><b>None</b><small>Internal ledger</small></span>
             </button>
           </div>
-          <p className="swap-fee-disclaimer">Fee speed is a preview preference only. No gas fee is estimated or charged.</p>
+          <p className="swap-fee-disclaimer">Priority settings do not affect internal swaps. No public-chain fee is estimated or charged.</p>
         </div>
         <button className="swap-settings-save" type="button" onClick={() => setSwapAdvancedOpen(false)}>Save</button>
       </dialog>

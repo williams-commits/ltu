@@ -19,10 +19,17 @@ export type SignedPayload = {
   feeBase: string;
   nonce: number;
   ts: string;
+  swap?: {
+    quoteId: string;
+    fromAsset: Asset;
+    toAsset: Asset;
+    amountInBase: string;
+    amountOutBase: string;
+  };
 };
 
 export function canonicalPayload(payload: SignedPayload): string {
-  return JSON.stringify({
+  const canonical: Record<string, unknown> = {
     network: payload.network,
     chain: payload.chain,
     from: payload.from,
@@ -32,7 +39,9 @@ export function canonicalPayload(payload: SignedPayload): string {
     feeBase: payload.feeBase,
     nonce: payload.nonce,
     ts: payload.ts,
-  });
+  };
+  if (payload.swap) canonical.swap = payload.swap;
+  return JSON.stringify(canonical);
 }
 
 const ASSET_CHAINS: Record<Asset, Chain> = {

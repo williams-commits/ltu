@@ -140,8 +140,9 @@ function formatGwei(wei: string): string {
   return `${whole}${fraction ? `.${fraction}` : ""} Gwei`;
 }
 function walletTransactionLabel(type: string, networkName: string) {
+  if (type === "SWAP") return "Ult Network · Wallet swap";
   if (["ADMIN_SEND", "TRANSFER", "FAUCET", "RECEIVE"].includes(type)) {
-    return `${networkName} Mainnet${networkName === 'Solana' ? '-Beta' : ''} · Public transaction`;
+    return `${networkName} · Wallet transaction`;
   }
   return type.replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
 }
@@ -218,7 +219,14 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       )}
 
       <Card className="explorer-detail-card">
-        <CardHeader><CardTitle>Transaction payload</CardTitle><CardDescription>This is a public chain transaction payload.</CardDescription></CardHeader>
+        <CardHeader>
+          <CardTitle>Transaction payload</CardTitle>
+          <CardDescription>
+            {transaction.type === "SWAP"
+              ? "Signed internal-ledger swap instruction; this transaction was not broadcast to a public chain."
+              : "Signed wallet-ledger transaction payload; this transaction was not broadcast to a public chain."}
+          </CardDescription>
+        </CardHeader>
         <CardContent>
           <pre className="explorer-payload">{JSON.stringify(displayPayload, null, 2)}</pre>
           <details className="explorer-signature">

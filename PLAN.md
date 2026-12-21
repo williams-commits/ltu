@@ -648,6 +648,14 @@
   - Acceptance: each supported USDT variant displays the Tether mark and its own network logo badge without conflating same-symbol assets.
   - [x] Verify production build, TypeScript, lint, and diff checks.
   - Final result: all four USDT variants use their actual network logos as badges; production build, TypeScript, lint, and `git diff --check` pass.
+- [x] Phase 104: Implement funded, signed internal-ledger swaps
+  - [x] Quote supported asset pairs using fresh provider-backed market prices and exact integer base-unit arithmetic.
+  - [x] Persist short-lived, wallet-bound quotes; require client signatures binding both assets and the exact output.
+  - [x] Execute both swap legs atomically against actual ADMIN_TREASURY inventory, enforcing balances, account freezes, replay prevention, and idempotency.
+  - [x] Wire quote, review, passcode confirmation, submission, and wallet refresh into Swap UI with explicit simulated-network disclosure.
+  - Acceptance: no swap executes without a fresh quote, valid signature, available user input and treasury output inventory, and unexpired unused quote; retries do not duplicate journal entries; both ledger legs commit together; swaps never imply public-chain broadcast.
+  - Decision: this engine exchanges simulated internal-ledger balances against funded ADMIN_TREASURY inventory using fresh CoinGecko prices. It is not a public-chain DEX integration; no output balance may be minted to simulate liquidity.
+  - Final result: migration applied and Prisma reports the schema is current; the database-backed integration test confirms balanced atomic legs, exact user balances, and idempotent retry behavior. All 135 tests, lint, typecheck, production build, and diff checks pass. Fixed provider-ID resolution so the BNB-chain USDT quote uses its distinct CoinGecko listing. Authenticated visual verification remains conditional on an existing funded wallet.
 
 ## Baseline Decisions
 
@@ -656,7 +664,7 @@
 - Security: local keystores remain passcode-encrypted in the browser; signed wallet authentication sends the phrase over HTTPS so the server can store an AES-256-GCM recovery backup under a server-only key. Admin recovery also requires a configured master passphrase.
 - Explorer: BTC/ETH/SOL public-chain data is read-only and separate from Ult wallet records; internal transfers are not broadcast to those networks.
 - Network expansion: native coins and same-symbol tokens are separate ledger assets; USDT identity always includes its network. Existing wallet IDs stay anchored to the current Ethereum address.
-- Swap safety: internal ledger balances are not public-chain funds or liquidity. Swaps require a real quote/transaction provider, signing, broadcast, and verifiable settlement.
+- Swap safety: internal ledger swaps require fresh CoinGecko prices and funded ADMIN_TREASURY inventory, are signed and recorded atomically, and remain explicitly simulated on the Ult internal ledger. They are never represented as public-chain execution or real-funds settlement.
 
 ## NEXT STEPS
 
@@ -665,11 +673,11 @@
 - Existing wallets receive a server backup the next time they successfully sign in after this feature is deployed.
 - For real account-data verification, open `/admin?tab=wallets` in an authenticated admin session; the previous UI pass verified search, pagination, and collapsing with synthetic browser responses.
 - If an authenticated wallet is already available, visually verify the Assets screen without creating persistent wallet state.
-- If an authenticated wallet is already available, visually verify the Swap entry sheet, swap preview, and Advanced settings without creating persistent wallet state.
+- If an authenticated wallet and funded treasury are available, visually verify quote expiry, passcode confirmation, both swap activity legs, and the internal-ledger disclosure; do not create a wallet or execute a user swap solely for visual verification.
 - If an authenticated wallet is already available, visually verify the Perps screen and pair sheet without creating persistent wallet state.
 - If an authenticated wallet is available, visually verify the token detail page, token selector sheet, and Explore leaderboard against the supplied screenshots.
 - Re-check the loading splash on a physical mobile device if safe-area/browser chrome behavior needs confirmation.
-- Phase 96 is complete. Phase 97 is blocked until a real swap quote/broadcast provider is selected and configured; preserve the ledger-only disclosure and keep swap submission disabled until provider-backed signing, submission, and settlement are verified.
+- Public-chain swap execution remains out of scope until a real provider, chain signing, broadcast, and verifiable settlement are selected and integrated.
 - Production rollout: apply the Prisma migrations, then run the normal seed with the existing configured admin/support mnemonics; new-token supplies stay zero and their faucet drips stay disabled unless funded.
 - Keep ADA, SUI, ZEC, and FUL market-only until native-chain derivation or verified FUL contract/provider metadata is added; do not enable support based on ticker alone.
 - If an authenticated wallet is available, visually verify Receive and the shared picker from Receive, Swap, and token details against the supplied screenshot.

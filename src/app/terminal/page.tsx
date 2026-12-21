@@ -83,6 +83,7 @@ function publicStatusLabel(status: LiveExplorerTransaction["status"]) {
 }
 
 function walletTransactionLabel(type: string, networkName: string) {
+  if (type === "SWAP") return "Swap";
   if (["ADMIN_SEND", "TRANSFER", "FAUCET", "RECEIVE"].includes(type)) {
     return `${networkName} transaction`;
   }
@@ -356,7 +357,7 @@ export default function TerminalPage() {
                       {transaction.status === "CONFIRMED" ? "Success" : transaction.status === "PENDING" ? "Pending" : "Failed"}
                     </Badge>
                   </div>
-                  <small className="explorer-tx-id-label">{profile?.transactionIdLabel ?? "Transaction ID"} · Public Chain</small>
+                  <small className="explorer-tx-id-label">Ult Network · Wallet transaction</small>
                   <code title={transaction.simHash}>{transaction.simHash}</code>
                   <span><b>{networkName}</b> · {short(transaction.from)} <ArrowRight size={12} /> {short(transaction.to)}</span>
                   <small>{formatTimestamp(transaction.createdAt)} · Block/slot #{transaction.blockHeight?.toLocaleString()}</small>

@@ -68,6 +68,7 @@ enum TransactionType {
   TRANSFER
   ADMIN_SEND
   FEE
+  SWAP
 }
 
 enum TransactionStatus {
@@ -190,11 +191,45 @@ model Transaction {
   ts             DateTime
   createdAt      DateTime          @default(now())
   entries        JournalEntry[]
+  swapInput      SwapExecution?    @relation("SwapInput")
+  swapOutput     SwapExecution?    @relation("SwapOutput")
 
   @@unique([from, asset, nonce])
   @@index([status, createdAt])
   @@index([from, asset])
   @@index([to, asset])
+}
+
+model SwapQuote {
+  id            String         @id @default(cuid())
+  walletId      String
+  fromAsset     Asset
+  toAsset       Asset
+  amountInBase  String
+  amountOutBase String
+  fromPriceUsd  String
+  toPriceUsd    String
+  fromAddress   String
+  toAddress     String
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  createdAt     DateTime       @default(now())
+  execution     SwapExecution?
+
+  @@index([walletId, createdAt])
+  @@index([expiresAt])
+}
+
+model SwapExecution {
+  id                  String      @id @default(cuid())
+  walletId            String
+  quoteId             String      @unique
+  inputTransactionId  String      @unique
+  outputTransactionId String      @unique
+  createdAt           DateTime    @default(now())
+  quote               SwapQuote   @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  inputTransaction    Transaction @relation("SwapInput", fields: [inputTransactionId], references: [id], onDelete: Restrict)
+  outputTransaction   Transaction @relation("SwapOutput", fields: [outputTransactionId], references: [id], onDelete: Restrict)
 }
 
 model SimBlock {

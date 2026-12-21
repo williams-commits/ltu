@@ -131,7 +131,8 @@ function readProviderMarketAssets(value: unknown): MarketAssetQuote[] | null {
   if (byId.size === 0) return null;
 
   return ALL_MARKET_ASSET_CATALOG.map((definition) => {
-    const item = byId.get(definition.providerId ?? definition.id);
+    const item = byId.get(definition.id) ??
+      (definition.providerId ? byId.get(definition.providerId) : undefined);
     return {
       ...definition,
       priceUsd: readPositiveNumber(item?.current_price),

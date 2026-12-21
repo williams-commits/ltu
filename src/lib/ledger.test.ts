@@ -102,6 +102,34 @@ describe("ledger primitives", () => {
     expect(verifySenderSignature(payload, signature, signer.address, signer.publicKey)).toBe(true);
   });
 
+  it("binds signed swap output and quote identity into the payload", async () => {
+    const signer = Wallet.createRandom();
+    const payload: SignedPayload = {
+      network: "ult-demo-1",
+      chain: "ETH",
+      from: signer.address,
+      to: Wallet.createRandom().address,
+      asset: "USDC",
+      amountBase: "1000000",
+      feeBase: "0",
+      nonce: 1,
+      ts: "2026-12-16T00:00:00.000Z",
+      swap: {
+        quoteId: "quote-1",
+        fromAsset: "USDC",
+        toAsset: "ETH",
+        amountInBase: "1000000",
+        amountOutBase: "500000000000000",
+      },
+    };
+    const signature = await signer.signMessage(canonicalPayload(payload));
+    expect(verifySenderSignature(payload, signature, signer.address, signer.publicKey)).toBe(true);
+    expect(verifySenderSignature({
+      ...payload,
+      swap: { ...payload.swap!, amountOutBase: "1" },
+    }, signature, signer.address, signer.publicKey)).toBe(false);
+  });
+
   it("formats simulated transaction and block IDs for each supported chain", () => {
     const data = '{"demo":true}';
     const signature = "test-signature";
