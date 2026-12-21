@@ -10,7 +10,7 @@ import type {
 const FETCH_TIMEOUT_MS = 8_000;
 const SNAPSHOT_CACHE_MS = 15_000;
 const BLOCK_COUNT = 4;
-const TRANSACTION_COUNT = 8;
+const TRANSACTION_COUNT = 60;
 
 const NETWORKS = {
   BTC: {
@@ -268,10 +268,22 @@ async function readBitcoinNetwork(): Promise<LiveExplorerNetwork> {
   let error: string | null = null;
   let transactions: LiveExplorerTransaction[] = [];
   try {
-    const latestHash = requiredString(latest.id, "Bitcoin block hash");
-    const transactionsValue = await readJson(endpointPath(base, `block/${encodeURIComponent(latestHash)}/txs`));
-    if (!Array.isArray(transactionsValue)) throw new ProviderFailure("Bitcoin returned invalid block transactions");
-    transactions = transactionsValue.slice(0, TRANSACTION_COUNT).map((value) => {
+    const rawTransactions: unknown[] = [];
+    for (const block of sourceBlocks) {
+      if (rawTransactions.length >= TRANSACTION_COUNT) break;
+      const blockHash = requiredString(block.id, "Bitcoin block hash");
+      const blockTransactionCount = safeInteger(block.tx_count, "Bitcoin transaction count");
+      const remaining = Math.min(TRANSACTION_COUNT - rawTransactions.length, blockTransactionCount);
+      const pageOffsets = Array.from({ length: Math.ceil(remaining / 25) }, (_, index) => index * 25);
+      const pages = await Promise.all(pageOffsets.map(async (offset) => {
+        const path = `block/${encodeURIComponent(blockHash)}/txs${offset === 0 ? "" : `/${offset}`}`;
+        const page = await readJson(endpointPath(base, path));
+        if (!Array.isArray(page)) throw new ProviderFailure("Bitcoin returned invalid block transactions");
+        return page;
+      }));
+      rawTransactions.push(...pages.flat().slice(0, remaining));
+    }
+    transactions = rawTransactions.slice(0, TRANSACTION_COUNT).map((value) => {
       const tx = requiredRecord(value, "Bitcoin transaction");
       const id = requiredString(tx.txid, "Bitcoin transaction ID");
       if (!/^[0-9a-f]{64}$/i.test(id)) throw new ProviderFailure("Invalid Bitcoin transaction ID");
@@ -343,6 +355,8 @@ async function readEthereumNetwork(): Promise<LiveExplorerNetwork> {
   if (!Array.isArray(latestBlock.transactions)) {
     throw new ProviderFailure("Ethereum returned no transaction list");
   }
+  const latestTransactions: unknown[] = latestBlock.transactions;
+  const latestTransactionCount = latestTransactions.length;
   const latestHeight = hexInteger(latestBlock.number, "Ethereum block height");
   const latestSummary = readEthereumBlock(latestBlock);
   const blocks = [latestSummary];
@@ -352,8 +366,12 @@ async function readEthereumNetwork(): Promise<LiveExplorerNetwork> {
   const olderCalls = Array.from({ length: BLOCK_COUNT - 1 }, (_, index) => ({
     id: index + 1,
     method: "eth_getBlockByNumber",
-    params: [`0x${(latestHeight - index - 1).toString(16)}`, false],
+    params: [
+      `0x${(latestHeight - index - 1).toString(16)}`,
+      latestTransactionCount < TRANSACTION_COUNT,
+    ],
   })).filter((call) => latestHeight >= call.id);
+  const olderTransactions: unknown[] = [];
   try {
     const olderResults = await rpcBatch(url, olderCalls);
     for (const call of olderCalls) {
@@ -365,6 +383,12 @@ async function readEthereumNetwork(): Promise<LiveExplorerNetwork> {
         continue;
       }
       blocks.push(readEthereumBlock(result.result));
+      if (latestTransactionCount < TRANSACTION_COUNT) {
+        const previousBlock = requiredRecord(result.result, "Ethereum previous block");
+        if (Array.isArray(previousBlock.transactions)) {
+          olderTransactions.push(...previousBlock.transactions);
+        }
+      }
     }
   } catch (cause) {
     if (!(cause instanceof ProviderFailure)) throw cause;
@@ -373,7 +397,10 @@ async function readEthereumNetwork(): Promise<LiveExplorerNetwork> {
     error = "The latest Ethereum block is available, but previous blocks could not be loaded.";
   }
 
-  const rawTransactions = latestBlock.transactions.slice(0, TRANSACTION_COUNT);
+  const rawTransactions = [
+    ...latestTransactions,
+    ...olderTransactions,
+  ].slice(0, TRANSACTION_COUNT);
   const parsedTransactions = rawTransactions.map((value) => {
     const tx = requiredRecord(value, "Ethereum transaction");
     const id = requiredString(tx.hash, "Ethereum transaction hash");
@@ -505,7 +532,7 @@ async function readSolanaNetwork(): Promise<LiveExplorerNetwork> {
     },
   ])));
   const blocks: LiveExplorerBlock[] = [];
-  let latestSignatures: string[] = [];
+  const latestSignatures: string[] = [];
   for (const [index, result] of blockResults.entries()) {
     if (result.status === "rejected") {
       if (!(result.reason instanceof ProviderFailure)) throw result.reason;
@@ -521,36 +548,49 @@ async function readSolanaNetwork(): Promise<LiveExplorerNetwork> {
     }
     const parsed = readSolanaBlock(slots[index], result.value);
     blocks.push(parsed.summary);
-    if (latestSignatures.length === 0) latestSignatures = parsed.signatures.slice(0, TRANSACTION_COUNT);
+    if (latestSignatures.length < TRANSACTION_COUNT) {
+      latestSignatures.push(...parsed.signatures.slice(0, TRANSACTION_COUNT - latestSignatures.length));
+    }
   }
   if (blocks.length === 0) throw new ProviderFailure("Solana returned no readable recent blocks");
 
-  const transactionResults = await Promise.allSettled(latestSignatures.map((signature) =>
-    rpcCall(url, "getTransaction", [
-      signature,
-      {
-        commitment: "finalized",
-        encoding: "json",
-        maxSupportedTransactionVersion: 1,
-      },
-    ]),
-  ));
+  let transactionResults = new Map<number, RpcBatchResult>();
+  if (latestSignatures.length > 0) {
+    try {
+      transactionResults = await rpcBatch(url, latestSignatures.map((signature, id) => ({
+        id,
+        method: "getTransaction",
+        params: [
+          signature,
+          {
+            commitment: "finalized",
+            encoding: "json",
+            maxSupportedTransactionVersion: 1,
+          },
+        ],
+      })));
+    } catch (cause) {
+      if (!(cause instanceof ProviderFailure)) throw cause;
+      logProviderFailure("SOL", cause);
+      status = "degraded";
+      error = "Solana signatures are available, but transaction details could not be loaded.";
+    }
+  }
   const latestBlock = blocks[0];
   const transactions = latestSignatures.map((signature, index) => {
-    const result = transactionResults[index];
-    if (result.status === "rejected") {
-      if (!(result.reason instanceof ProviderFailure)) throw result.reason;
-      logProviderFailure("SOL", result.reason);
+    const result = transactionResults.get(index);
+    if (result?.error || !result) {
+      if (result?.error) logProviderFailure("SOL", new ProviderFailure(result.error));
       status = "degraded";
       error = "Solana signatures are available, but some transaction details could not be loaded.";
       return unavailableTransaction("SOL", signature, latestBlock.height, latestBlock.timestamp, "finalized");
     }
-    if (result.value === null) {
+    if (result.result === null) {
       status = "degraded";
       error = "Solana signatures are available, but some transaction details could not be loaded.";
       return unavailableTransaction("SOL", signature, latestBlock.height, latestBlock.timestamp, "finalized");
     }
-    const tx = requiredRecord(result.value, "Solana transaction");
+    const tx = requiredRecord(result.result, "Solana transaction");
     const meta = isRecord(tx.meta) ? tx.meta : null;
     const feeBase = meta?.fee === undefined ? null : decimalBaseUnits(meta.fee, "Solana transaction fee");
     const txStatus = meta && "err" in meta && meta.err !== null ? "failed" : "finalized";

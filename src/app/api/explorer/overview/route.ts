@@ -11,12 +11,12 @@ const supportedStatuses: TransactionStatus[] = ["PENDING", "CONFIRMED", "FAILED"
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const rawPage = Number(params.get("page") ?? "1");
-  const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const requestedPage = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   const query = params.get("q")?.trim().slice(0, 120) ?? "";
   const requestedChain = params.get("chain");
   const requestedAsset = params.get("asset");
   const requestedStatus = params.get("status");
-  const pageSize = 12;
+  const pageSize = 10;
 
   const where: Prisma.TransactionWhereInput = {};
   if (requestedChain && supportedChains.includes(requestedChain as Chain)) {
@@ -36,33 +36,34 @@ export async function GET(request: NextRequest) {
     ];
   }
 
-  const [transactions, totalTransactions, statusGroups] = await Promise.all([
-    prisma.transaction.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-      select: {
-        simHash: true,
-        type: true,
-        from: true,
-        to: true,
-        asset: true,
-        amountBase: true,
-        feeBase: true,
-        status: true,
-        confirmations: true,
-        blockHeight: true,
-        createdAt: true,
-      },
-    }),
+  const [totalTransactions, statusGroups, matchingTransactions] = await Promise.all([
     prisma.transaction.count(),
     prisma.transaction.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.transaction.count({ where }),
   ]);
+  const page = requestedPage;
+  const transactions = await prisma.transaction.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: 0,
+    take: Math.min(page * pageSize, matchingTransactions),
+    select: {
+      simHash: true,
+      type: true,
+      from: true,
+      to: true,
+      asset: true,
+      amountBase: true,
+      feeBase: true,
+      status: true,
+      confirmations: true,
+      blockHeight: true,
+      createdAt: true,
+    },
+  });
   const statusCounts = Object.fromEntries(
     statusGroups.map((row) => [row.status, row._count._all]),
   );
-  const matchingTransactions = await prisma.transaction.count({ where });
 
   return NextResponse.json({
     transactions,
@@ -75,6 +76,5 @@ export async function GET(request: NextRequest) {
     },
     page,
     pageSize,
-    totalPages: Math.max(1, Math.ceil(matchingTransactions / pageSize)),
   });
 }

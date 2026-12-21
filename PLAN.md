@@ -618,6 +618,14 @@
   - [x] Use stable market asset IDs for token management, market listings, trending cards, and the token picker.
   - Acceptance: network-specific assets sharing a ticker render with unique React keys; typecheck, lint, focused market tests, and diff checks pass.
   - Final result: USDT network variants now use `asset.id` keys across market and token-management lists; swap selection also compares exact wallet asset identities.
+- [x] Phase 99: Set terminal wallet pagination to ten transactions
+  - [x] Paginate the merged public-chain and wallet activity list as one stream with a ten-row display limit.
+  - [x] Prefetch the wallet rows needed for the requested combined page and keep timestamp tie ordering stable.
+  - Acceptance: the terminal displays no more than ten combined activity rows per page, counts both sources for page totals, and clamps stale page selections after result counts shrink.
+- [x] Phase 100: Increase live public explorer records to 60 per network
+  - [x] Load up to 60 transaction records for each currently configured public network: Bitcoin, Ethereum, and Solana.
+  - [x] Follow Bitcoin's 25-transaction Esplora page size and batch Solana transaction detail lookups.
+  - Acceptance: provider tests verify 60 parsed records per configured network without fabricating records.
 
 ## Baseline Decisions
 

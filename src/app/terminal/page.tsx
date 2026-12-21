@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatAssetAmount } from "@/lib/format-asset-amount";
 import { getExplorerChainForAsset, getExplorerNetwork } from "@/lib/explorer-networks";
+import { getExplorerPagination } from "@/lib/explorer-pagination";
 import type { LiveExplorerSnapshot, LiveExplorerTransaction } from "@/lib/explorer-live-types";
 import { LivePublicExplorer } from "./live-public-explorer";
 
@@ -34,7 +35,6 @@ type ExplorerData = {
   stats: { matchingTransactions: number };
   page: number;
   pageSize: number;
-  totalPages: number;
 };
 
 type ExplorerRow =
@@ -227,8 +227,22 @@ export default function TerminalPage() {
   ].sort((left, right) => {
     const leftTime = left.timestamp ? Date.parse(left.timestamp) : 0;
     const rightTime = right.timestamp ? Date.parse(right.timestamp) : 0;
-    return rightTime - leftTime;
+    if (leftTime !== rightTime) return rightTime - leftTime;
+    const leftId = left.source === "public"
+      ? `${left.transaction.chain}:${left.transaction.id}`
+      : left.transaction.simHash;
+    const rightId = right.source === "public"
+      ? `${right.transaction.chain}:${right.transaction.id}`
+      : right.transaction.simHash;
+    return leftId.localeCompare(rightId);
   });
+  const pageSize = data?.pageSize ?? 10;
+  const pagination = getExplorerPagination(
+    matchingPublicTransactions.length + (data?.stats.matchingTransactions ?? 0),
+    page,
+    pageSize,
+  );
+  const visibleRows = rows.slice(pagination.start, pagination.end);
 
   return (
     <main className="wallet-main subpage-main explorer-page">
@@ -293,7 +307,7 @@ export default function TerminalPage() {
         </CardHeader>
         <CardContent className="explorer-tx-list">
           {error && <p className="explorer-error" role="alert">{error}</p>}
-          {rows.map((row) => {
+          {visibleRows.map((row) => {
             if (row.source === "public") {
               const transaction = row.transaction;
               const profile = getExplorerNetwork(transaction.chain);
@@ -354,14 +368,14 @@ export default function TerminalPage() {
             );
           })}
           {loading && !data && <p className="explorer-empty">Loading wallet activity…</p>}
-          {!loading && rows.length === 0 && <p className="explorer-empty">No public-chain or wallet transactions match these filters.</p>}
+          {!loading && visibleRows.length === 0 && <p className="explorer-empty">No public-chain or wallet transactions match these filters.</p>}
         </CardContent>
         {data && (
           <div className="explorer-pagination">
-            <span>Wallet activity page {data.page} of {data.totalPages}</span>
+            <span>Explorer activity · page {pagination.page} of {pagination.totalPages} · {pageSize} per page</span>
             <div>
-              <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}><ArrowLeft size={14} />Previous</Button>
-              <Button variant="secondary" size="sm" disabled={page >= data.totalPages} onClick={() => setPage((value) => Math.min(data.totalPages, value + 1))}>Next<ArrowRight size={14} /></Button>
+              <Button variant="secondary" size="sm" disabled={pagination.page <= 1} onClick={() => setPage(pagination.page - 1)}><ArrowLeft size={14} />Previous</Button>
+              <Button variant="secondary" size="sm" disabled={pagination.page >= pagination.totalPages} onClick={() => setPage(pagination.page + 1)}>Next<ArrowRight size={14} /></Button>
             </div>
           </div>
         )}

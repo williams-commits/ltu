@@ -43,6 +43,12 @@ export const MARKET_ASSET_CATALOG: readonly MarketAssetDefinition[] = [
   { id: "pax-gold", symbol: "PAXG", name: "PAX Gold", category: "rwa", walletSupported: false, provider: "coingecko", filters: ["gold-silver", "precious-metals"] },
   { id: "tether-gold", symbol: "XAUT", name: "Tether Gold", category: "rwa", walletSupported: false, provider: "coingecko", filters: ["gold-silver", "precious-metals"] },
   { id: "ondo-finance", symbol: "ONDO", name: "Ondo", category: "rwa", walletSupported: false, provider: "coingecko", filters: ["defi", "hot"] },
+  { id: "aave", symbol: "AAVE", name: "Aave", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi"] },
+  { id: "maker", symbol: "MKR", name: "Maker", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi"] },
+  { id: "compound-governance-token", symbol: "COMP", name: "Compound", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi"] },
+  { id: "curve-dao-token", symbol: "CRV", name: "Curve DAO", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi"] },
+  { id: "1inch", symbol: "1INCH", name: "1inch", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["defi"] },
+  {id: "pepe", symbol: "PEPE", name: "Pepe", category: "crypto", walletSupported: false, provider: "coingecko", filters: ["memecoins", "hot"]},
 ];
 
 export const STOCK_ASSET_CATALOG: readonly MarketAssetDefinition[] = [
