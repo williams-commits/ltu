@@ -721,6 +721,14 @@
   - Acceptance: selecting a token updates the open Earn deposit sheet and resets its entered amount; unsupported, disabled, or full pools cannot be selected; logo marks remain circular and un-stretched.
   - Decision: reuse the existing wallet token selector and only expose it for deposits; withdrawals and claims stay bound to the selected position asset.
   - Final result: deposit-card token selection now reuses the shared wallet picker, reports balances/pool availability, disables full or unavailable pools, and resets the amount on selection. Asset images render at fixed square intrinsic sizes with contain behavior. All 147 tests, lint, typecheck, production build, and diff checks pass; no authenticated browser session was available for visual verification.
+- [x] Phase 113: Limit and prioritize wallet assets
+  - [x] Default newly initialized or unset asset preferences to ten supported wallet assets; keep Manage Crypto available for additional selections.
+  - [x] Auto-include every asset with a nonzero wallet balance and prevent it from being hidden while held.
+  - [x] Sort the Assets page by descending balance value in USD and cover default, explicit selection, auto-inclusion, and sorting behavior with tests.
+  - [x] Run focused tests, lint, typecheck, production build, and diff checks.
+  - Acceptance: unset preferences show ten assets; user-added selections survive refresh; every nonzero balance is visible regardless of saved selection; assets are ordered from highest to lowest current USD value.
+  - Decision: use the first ten supported assets in existing catalog order as the initial set; retain explicitly saved selections without imposing a maximum.
+  - Final result: unset preferences now default to ten, explicit Manage Crypto selections persist, positive-balance assets are always shown and cannot be hidden while held, and the Assets page sorts by USD value descending. Seven focused preference/visibility tests pass, along with lint, typecheck, production build, and diff checks.
 
 ## Baseline Decisions
 

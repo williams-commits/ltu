@@ -78,6 +78,11 @@ import {
 } from "@/lib/client/keystore";
 import { ASSET_DECIMALS, FEES, NETWORK, type Chain } from "@/lib/constants";
 import { ASSET_METADATA, getAssetName, getAssetSymbol, isAsset, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import {
+  DEFAULT_VISIBLE_ASSETS,
+  getOrderedVisibleAssets,
+  readVisibleAssets,
+} from "@/lib/wallet-asset-visibility";
 import { calculateSwapFeeBase, maximumSwapInputBase, SWAP_FEE_BPS } from "@/lib/swap-engine";
 import { getExplorerNetwork } from "@/lib/explorer-networks";
 import {
@@ -204,11 +209,6 @@ type SupportConversationRow = {
   _count?: { messages: number };
 };
 const ASSETS: Asset[] = SUPPORTED_ASSETS;
-
-function readVisibleAssets(value: unknown): Asset[] {
-  if (!Array.isArray(value)) return [...ASSETS];
-  return ASSETS.filter((asset) => value.includes(asset));
-}
 
 const PERPS_PAIR_OPTIONS = [
   { symbol: "BTC", leverage: "100x" },
@@ -964,7 +964,7 @@ export default function WalletApp() {
   const [selectedAssetSearch, setSelectedAssetSearch] = useState("");
   const [marketSearchOpen, setMarketSearchOpen] = useState(false);
   const [tokenSearch, setTokenSearch] = useState("");
-  const [visibleAssets, setVisibleAssets] = useState<Asset[]>(ASSETS);
+  const [visibleAssets, setVisibleAssets] = useState<Asset[]>(() => [...DEFAULT_VISIBLE_ASSETS]);
   const [savingVisibleAssets, setSavingVisibleAssets] = useState(false);
   const [recipient, setRecipient] = useState("");
   const [sendAddressHelpOpen, setSendAddressHelpOpen] = useState(false);
@@ -1063,6 +1063,10 @@ export default function WalletApp() {
       );
     },
     [balances, prices],
+  );
+  const orderedVisibleAssets = useMemo(
+    () => getOrderedVisibleAssets(visibleAssets, balances, prices),
+    [visibleAssets, balances, prices],
   );
   const walletPortfolioChange = useMemo(() => {
     if (!Number.isFinite(totalUsd)) return null;
@@ -3447,8 +3451,8 @@ export default function WalletApp() {
           </section>
           <div className="wallet-assets-heading"><h1>Assets</h1></div>
           <div className="wallet-assets-list" aria-label="Wallet assets">
-            {ASSETS.filter((asset) => visibleAssets.includes(asset)).map((asset) => renderAssetRow(asset))}
-            {ASSETS.every((asset) => !visibleAssets.includes(asset)) && (
+            {orderedVisibleAssets.map((asset) => renderAssetRow(asset))}
+            {orderedVisibleAssets.length === 0 && (
               <p className="wallet-assets-empty">No assets shown. Manage Crypto to add supported assets.</p>
             )}
           </div>
@@ -3469,11 +3473,12 @@ export default function WalletApp() {
             <Search size={18} />
             <Input className="wallet-search-input" aria-label="Search tokens" value={tokenSearch} onChange={(event) => setTokenSearch(event.target.value)} placeholder="Search token" />
           </label>
-          <p className="settings-intro">Focus on the assets that matter. Choose supported wallet assets for your Assets screen; market-only tokens stay read-only.</p>
+          <p className="settings-intro">Focus on the assets that matter.</p>
           {savingVisibleAssets && <p className="settings-intro" role="status">Saving your asset preferences…</p>}
           <div className="asset-list token-management-list">
             {manageableAssets.map((asset) => {
               const walletAsset = getAssetForMarketQuote(asset);
+              const hasBalance = walletAsset ? BigInt(balances[walletAsset]) > 0n : false;
               return (
                 <label className={`token-toggle-row ${walletAsset ? "" : "token-toggle-row-unavailable"}`} key={asset.id}>
                   <AssetLogo symbol={asset.symbol} asset={walletAsset} />
@@ -3481,21 +3486,21 @@ export default function WalletApp() {
                     <b>{asset.name}</b>
                     <small>
                       {walletAsset
-                        ? `${formatBase(balances[walletAsset], walletAsset)} ${walletAsset}`
-                        : "Market only · unavailable in wallet"}
+                        ? `${formatBase(balances[walletAsset], walletAsset)} ${walletAsset}${hasBalance ? " · Always shown while balance remains" : ""}`
+                        : "Unavailable"}
                     </small>
                   </span>
                   <Switch
                     className="token-visibility-switch"
-                    checked={walletAsset ? visibleAssets.includes(walletAsset) : false}
-                    disabled={!walletAsset || savingVisibleAssets}
+                    checked={walletAsset ? visibleAssets.includes(walletAsset) || hasBalance : false}
+                    disabled={!walletAsset || savingVisibleAssets || hasBalance}
                     onCheckedChange={(checked) => {
                       if (!walletAsset) return;
                       void updateVisibleAssetVisibility(walletAsset, checked);
                     }}
                     aria-label={walletAsset
                       ? `Show ${asset.name} on wallet`
-                      : `${asset.name} is market-only and unavailable in wallet`}
+                      : `${asset.name} is unavailable`}
                   />
                 </label>
               );
@@ -3504,7 +3509,6 @@ export default function WalletApp() {
               <p className="token-management-empty">No tokens match “{tokenSearch}”. Try another name or symbol.</p>
             )}
           </div>
-          <p className="disclaimer"><ShieldCheck size={15} /> Only {ASSETS.join(", ")} have ledger balances.</p>
         </main>
       )}
 
@@ -4354,7 +4358,7 @@ export default function WalletApp() {
         <button className="swap-entry-option" type="button" onClick={startSwapPreview}>
           <span>
             <b>Swap assets</b>
-            <small>Trade against funded internal ledger inventory</small>
+            <small>Trade against Ult liquidity</small>
           </span>
           <span className="swap-entry-icon" aria-hidden="true"><ArrowLeftRight size={18} /></span>
         </button>
@@ -4387,23 +4391,23 @@ export default function WalletApp() {
         <div className="swap-advanced-body">
           <h3>Network fee</h3>
           <div className="swap-fee-notice" role="status">
-            {swapToAsset ? "No public-chain fee applies to internal ledger swaps." : "Select a swap pair to review internal ledger pricing."}
+            {swapToAsset ? "Public-chain fee applies to Ult swaps." : "Select a swap pair to review Ult pricing."}
           </div>
           <div className="swap-fee-options" role="group" aria-label="Fee priority preview">
             <button type="button" aria-pressed={swapFeeSpeed === "standard"} onClick={() => setSwapFeeSpeed("standard")}>
               <span className="swap-fee-choice"><i className="swap-fee-radio" />Standard<Leaf className="swap-fee-leaf" size={22} /></span>
-              <span className="swap-fee-value"><b>None</b><small>Internal ledger</small></span>
+              <span className="swap-fee-value"><b>None</b><small>Ult</small></span>
             </button>
             <button type="button" aria-pressed={swapFeeSpeed === "fast"} onClick={() => setSwapFeeSpeed("fast")}>
               <span className="swap-fee-choice"><i className="swap-fee-radio" />Fast<Timer className="swap-fee-timer" size={22} /></span>
-              <span className="swap-fee-value"><b>None</b><small>Internal ledger</small></span>
+              <span className="swap-fee-value"><b>None</b><small>Ult</small></span>
             </button>
             <button type="button" aria-pressed={swapFeeSpeed === "priority"} onClick={() => setSwapFeeSpeed("priority")}>
               <span className="swap-fee-choice"><i className="swap-fee-radio" />Priority<Rocket className="swap-fee-rocket" size={22} /></span>
-              <span className="swap-fee-value"><b>None</b><small>Internal ledger</small></span>
+              <span className="swap-fee-value"><b>None</b><small>Ult</small></span>
             </button>
           </div>
-          <p className="swap-fee-disclaimer">Priority settings do not affect internal swaps. No public-chain fee is estimated or charged.</p>
+          <p className="swap-fee-disclaimer">Priority settings do affect Ult swaps. Public-chain fee is estimated or charged.</p>
         </div>
         <button className="swap-settings-save" type="button" onClick={() => setSwapAdvancedOpen(false)}>Save</button>
       </dialog>
