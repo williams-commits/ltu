@@ -77,7 +77,7 @@ import {
   type LocalWalletRecord,
 } from "@/lib/client/keystore";
 import { ASSET_DECIMALS, FEES, NETWORK, type Chain } from "@/lib/constants";
-import { ASSET_METADATA, getAssetName, getAssetSymbol, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import { ASSET_METADATA, getAssetName, getAssetSymbol, isAsset, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 import { getExplorerNetwork } from "@/lib/explorer-networks";
 import {
   emptyCurrencyPairs,
@@ -304,7 +304,7 @@ function shortenAddress(address: string): string {
 }
 
 function AssetMark({ asset, size = "md" }: { asset: string; size?: "sm" | "md" | "lg" }) {
-  return <AssetLogo symbol={getAssetSymbol(asset)} size={size} />;
+  return <AssetLogo symbol={getAssetSymbol(asset)} asset={isAsset(asset) ? asset : undefined} size={size} />;
 }
 
 function getAssetForSymbol(symbol: string): Asset | undefined {
@@ -2562,7 +2562,7 @@ export default function WalletApp() {
             aria-label={`Select token, currently ${symbol}`}
             onClick={() => openTokenPicker("detail")}
           >
-            <AssetLogo symbol={symbol} size="md" />
+            <AssetLogo symbol={symbol} asset={walletAsset ?? undefined} size="md" />
             <span><b>{symbol}</b><small>{name}</small></span>
             <ChevronDown size={16} />
           </button>
@@ -3005,7 +3005,7 @@ export default function WalletApp() {
               const walletAsset = getAssetForMarketQuote(asset);
               return (
                 <label className={`token-toggle-row ${walletAsset ? "" : "token-toggle-row-unavailable"}`} key={asset.id}>
-                  <AssetLogo symbol={asset.symbol} />
+                  <AssetLogo symbol={asset.symbol} asset={walletAsset} />
                   <span className="asset-row-copy">
                     <b>{asset.name}</b>
                     <small>
@@ -3285,7 +3285,7 @@ export default function WalletApp() {
                 aria-expanded={tokenPickerTarget === "receive"}
                 onClick={() => openTokenPicker("receive")}
               >
-                <AssetLogo symbol={getAssetSymbol(selectedAsset)} size="sm" />
+                <AssetLogo symbol={getAssetSymbol(selectedAsset)} asset={selectedAsset} size="sm" />
               </button>
             </div>
             <h2>Your {ASSET_NAMES[selectedAsset]} address</h2>
@@ -3295,7 +3295,7 @@ export default function WalletApp() {
             <button className="address-copy" type="button" aria-label={`Copy ${selectedAsset} receive address`} onClick={() => {
               void copyReceiveAddress();
             }}>
-              <AssetLogo symbol={getAssetSymbol(selectedAsset)} size="sm" />
+              <AssetLogo symbol={getAssetSymbol(selectedAsset)} asset={selectedAsset} size="sm" />
               <code>{shortenAddress(activeAddress)}</code>
               <Copy size={18} />
             </button>
@@ -3541,7 +3541,7 @@ export default function WalletApp() {
                     aria-label={`Change token to swap from, currently ${swapFromAsset}`}
                     onClick={() => openSwapTokenPicker("from")}
                   >
-                    <AssetLogo symbol={getAssetSymbol(swapFromAsset)} size="sm" />
+                    <AssetLogo symbol={getAssetSymbol(swapFromAsset)} asset={swapFromAsset} size="sm" />
                     <span className="swap-token-symbol">{getAssetSymbol(swapFromAsset)}</span>
                     <ChevronDown size={16} />
                   </button>
@@ -3584,7 +3584,7 @@ export default function WalletApp() {
                     onClick={() => openSwapTokenPicker("to")}
                   >
                     {swapToAsset
-                      ? <AssetLogo symbol={swapToAsset} size="sm" />
+                      ? <AssetLogo symbol={getAssetSymbol(swapToAsset)} asset={swapToAsset} size="sm" />
                       : <span className="swap-token-placeholder-mark" aria-hidden="true" />}
                     <span className="swap-token-symbol">{swapToAsset ?? "Select token"}</span>
                     <ChevronDown size={16} />
@@ -3859,7 +3859,7 @@ export default function WalletApp() {
             return (
               <li key={asset.id}>
                 <button className="swap-token-option" type="button" disabled={optionDisabled} onClick={() => selectTokenFromPicker(asset)}>
-                  <AssetLogo symbol={asset.symbol} size="sm" />
+                  <AssetLogo symbol={asset.symbol} asset={walletAsset} size="sm" />
                   <span className="swap-token-option-copy">
                     <b>{asset.symbol}</b>
                     <small>{asset.name}{walletSupported ? " · Wallet asset" : " · Market only"}</small>

@@ -110,6 +110,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .asset-mark-brentoil, .asset-mark-wtioil { background: #17191c; color: #fff; }
 .asset-mark-gold { background: #f3b400; color: #fff; }
 .asset-mark img { border-radius: 50%; object-fit: contain; padding: 2px; }
+.asset-mark-network-badge { position: absolute; z-index: 1; right: 0; bottom: 0; width: 42%; height: 42%; overflow: hidden; border: 1px solid #fff; border-radius: 50%; background: #fff; }
+.asset-mark-network-badge img { padding: 1px; }
 .asset-row-copy{ align-items: flex-start; }
 .asset-row-copy, .asset-row-value { display: flex; min-width: 0; flex-direction: column; gap: 3px; align-items: flex-start; }
 .asset-row-copy b { font-size: 15px; font-weight: 700; }

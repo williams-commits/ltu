@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import type { MarketAssetQuote } from "@/lib/market-catalog";
+import type { Asset } from "@/lib/constants";
 
 const AssetLogoUrls = createContext<ReadonlyMap<string, string>>(new Map());
 const BuiltInAssetLogoUrls: Record<string, string> = {
@@ -41,6 +42,12 @@ const BuiltInAssetLogoUrls: Record<string, string> = {
   PALLADIUM: "/commodity-palladium.svg",
   SILVER: "/commodity-silver.svg",
 };
+const NetworkLogoUrls: Partial<Record<Asset, string>> = {
+  USDT_ETH: BuiltInAssetLogoUrls.ETH,
+  USDT_SOL: BuiltInAssetLogoUrls.SOL,
+  USDT_BNB: BuiltInAssetLogoUrls.BNB,
+  USDT_TRON: BuiltInAssetLogoUrls.TRX,
+};
 
 export function AssetLogoProvider({
   assets,
@@ -58,14 +65,19 @@ export function AssetLogoProvider({
 
 export function AssetLogo({
   symbol,
+  asset,
   size = "md",
 }: {
   symbol: string;
+  asset?: Asset;
   size?: "sm" | "md" | "lg";
 }) {
   const logos = useContext(AssetLogoUrls);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const logoUrl = logos.get(symbol) ?? BuiltInAssetLogoUrls[symbol];
+  const networkLogoUrl = asset ? NetworkLogoUrls[asset] : undefined;
+  const logoUrl = networkLogoUrl
+    ? BuiltInAssetLogoUrls.USDT
+    : logos.get(symbol) ?? BuiltInAssetLogoUrls[symbol];
   const fallbacks: Record<string, string> = {
     BTC: "₿",
     ETH: "◆",
@@ -116,6 +128,11 @@ export function AssetLogo({
             onError={() => setFailedUrl(logoUrl)}
           />
         : fallback}
+      {networkLogoUrl && (
+        <span className="asset-mark-network-badge">
+          <Image src={networkLogoUrl} alt="" fill unoptimized sizes="16px" />
+        </span>
+      )}
     </span>
   );
 }

@@ -14,6 +14,7 @@ import { formatAssetAmount } from "@/lib/format-asset-amount";
 import { getExplorerChainForAsset, getExplorerNetwork } from "@/lib/explorer-networks";
 import { getExplorerPagination } from "@/lib/explorer-pagination";
 import type { LiveExplorerSnapshot, LiveExplorerTransaction } from "@/lib/explorer-live-types";
+import { getAssetSymbol, isAsset } from "@/lib/asset-metadata";
 import { LivePublicExplorer } from "./live-public-explorer";
 
 type ExplorerTransaction = {
@@ -343,7 +344,11 @@ export default function TerminalPage() {
             const networkName = profile?.name ?? transaction.asset;
             return (
               <Link className="explorer-tx-row" href={`/terminal/tx/${encodeURIComponent(transaction.simHash)}`} key={`wallet:${transaction.simHash}`}>
-                <AssetLogo symbol={transaction.asset} size="sm" />
+                <AssetLogo
+                  symbol={getAssetSymbol(transaction.asset)}
+                  asset={isAsset(transaction.asset) ? transaction.asset : undefined}
+                  size="sm"
+                />
                 <div className="explorer-tx-main">
                   <div className="explorer-tx-topline">
                     <strong>{walletTransactionLabel(transaction.type, networkName)}</strong>

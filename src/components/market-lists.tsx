@@ -65,7 +65,7 @@ export function AssetList({
           {onSelect
             ? (
               <button className="market-screen-row" type="button" onClick={() => onSelect(asset)}>
-                <AssetLogo symbol={asset.symbol} size="sm" />
+                <AssetLogo symbol={asset.symbol} asset={asset.walletAssets?.[0]} size="sm" />
                 <span className="market-screen-row-copy">
                   <b>{asset.symbol}</b>
                   <small>{asset.name}</small>
@@ -78,7 +78,7 @@ export function AssetList({
             )
             : (
               <div className="market-screen-row">
-                <AssetLogo symbol={asset.symbol} size="sm" />
+                <AssetLogo symbol={asset.symbol} asset={asset.walletAssets?.[0]} size="sm" />
                 <span className="market-screen-row-copy">
                   <b>{asset.symbol}</b>
                   <small>{asset.name}</small>
@@ -107,9 +107,9 @@ export function MarketTrendingCarousel({
       {assets.length ? assets.map((asset, index) => {
         const content = (
           <>
-            <span className="market-trending-watermark"><AssetLogo symbol={asset.symbol} size="lg" /></span>
+            <span className="market-trending-watermark"><AssetLogo symbol={asset.symbol} asset={asset.walletAssets?.[0]} size="lg" /></span>
             <span className="market-trending-identity">
-              <AssetLogo symbol={asset.symbol} size="sm" />
+              <AssetLogo symbol={asset.symbol} asset={asset.walletAssets?.[0]} size="sm" />
               <b>{asset.symbol}</b>
             </span>
             <span className="market-trending-price">{formatUsd(asset.priceUsd)}</span>

@@ -642,6 +642,12 @@
   - Acceptance: enabled token entries resolve to a unique wallet asset and correct existing chain; all wallet actions remain disclosed as simulated; unsupported/stale listings do not receive fabricated chain identities or balances.
   - [x] Verify chain/token metadata, migrations, tests, lint, typecheck, and production build.
   - Final result: enabled 13 catalog tokens with network-specific metadata and unique ledger assets; account balances and drips start at zero. ADA, SUI, ZEC, and the unverified FUL listing remain read-only instead of receiving guessed chain identities. All checks listed above pass.
+- [x] Phase 103: Distinguish network-specific USDT logos
+  - [x] Keep Tether's logo and overlay the corresponding Ethereum, Solana, BNB Chain, or Tron logo on network-specific USDT assets.
+  - [x] Pass exact wallet asset identity through market lists, token management, receive, swap, token detail, and terminal rows.
+  - Acceptance: each supported USDT variant displays the Tether mark and its own network logo badge without conflating same-symbol assets.
+  - [x] Verify production build, TypeScript, lint, and diff checks.
+  - Final result: all four USDT variants use their actual network logos as badges; production build, TypeScript, lint, and `git diff --check` pass.
 
 ## Baseline Decisions
 

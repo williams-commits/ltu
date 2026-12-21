@@ -74,7 +74,7 @@ Use restrained 160–220 ms opacity/transform transitions; no spring-heavy or de
 
 ## Imagery
 The browser favicon and phone home-screen icon use the existing cyan Ult flame on a near-black square; provide standard 192px/512px install icons and a 180px Apple touch icon, with ample mark padding for adaptive masking.
-Token marks use validated CoinGecko logo URLs with styled symbol fallbacks. Currency pairs use a white-rimmed circular emblem with base and quote emoji flags clipped across a diagonal split, plus provider-backed rates; follow the supplied bright blue/magenta quote-card treatment and compact dark asset rows.
+Token marks use validated CoinGecko logo URLs with styled symbol fallbacks. Network-specific USDT marks retain the Tether logo and show the corresponding Ethereum, Solana, BNB Chain, or Tron logo as a small overlapping badge. Currency pairs use a white-rimmed circular emblem with base and quote emoji flags clipped across a diagonal split, plus provider-backed rates; follow the supplied bright blue/magenta quote-card treatment and compact dark asset rows.
 The signed-out welcome screen uses the centered 430px wallet frame, an accessible carousel of the five supplied market scenes, their matching floating coin artwork and cyan sparks, and familiar asset marks; keep onboarding actions local to wallet creation and recovery.
 
 ## Do / Don't
