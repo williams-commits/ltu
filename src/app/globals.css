@@ -74,9 +74,9 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .asset-row { width: 100%; min-height: 80px; display: flex; align-items: center; gap: 13px; padding: 13px 15px; border: 0; border-bottom: 1px solid #303034; background: transparent; text-align: left; transition: background .18s ease; }
 .asset-row:last-child { border-bottom: 0; }
 .asset-row:hover { background: #ffffff06; }
-.asset-mark { position: relative; flex: 0 0 auto; display: inline-grid; place-items: center; overflow: hidden; width: 46px; height: 46px; border-radius: 50%; font-size: 25px; font-weight: 750; line-height: 1; }
-.asset-mark-sm { width: 30px; height: 30px; font-size: 17px; }
-.asset-mark-lg { width: 62px; height: 62px; font-size: 34px; }
+.asset-mark { position: relative; flex: 0 0 auto; display: inline-grid; place-items: center; overflow: hidden; width: 46px; height: 46px; aspect-ratio: 1; border-radius: 50%; font-size: 25px; font-weight: 750; line-height: 1; }
+.asset-mark-sm { width: 30px; height: 30px; aspect-ratio: 1; font-size: 17px; }
+.asset-mark-lg { width: 62px; height: 62px; aspect-ratio: 1; font-size: 34px; }
 .asset-mark-btc { background: #f7931a; color: white; }
 .asset-mark-eth { background: #f2f3f5; color: #53545b; }
 .asset-mark-usdc { background: #2775ca; color: white; }
@@ -109,7 +109,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .asset-mark-natgas, .asset-mark-copper { background: #303238; color: #d0d5dd; }
 .asset-mark-brentoil, .asset-mark-wtioil { background: #17191c; color: #fff; }
 .asset-mark-gold { background: #f3b400; color: #fff; }
-.asset-mark img { border-radius: 50%; object-fit: contain; padding: 2px; }
+.asset-mark > .asset-logo-image { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; border-radius: 50%; object-fit: contain; padding: 2px; }
 .asset-mark-network-badge { position: absolute; z-index: 1; right: 0; bottom: 0; width: 42%; height: 42%; overflow: hidden; border: 1px solid #fff; border-radius: 50%; background: #fff; }
 .asset-mark-network-badge img { padding: 1px; }
 .asset-row-copy{ align-items: flex-start; }
@@ -964,7 +964,6 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .earn-filter-row .filter-selected { border-color: var(--accent); color: var(--accent); }
 .wallet-shell-earn { min-height: 100dvh; padding-bottom: 0; }
 .earn-page { width: min(calc(100% - 40px), 430px); min-height: 100dvh; padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(24px, env(safe-area-inset-bottom)); }
-.earn-page .screen-header { min-height: 72px; border-bottom: 1px solid var(--divider); }
 .earn-page .earn-hero { gap: 5px; padding: 8px 0 18px; }
 .earn-balance-label { display: flex; align-items: center; gap: 8px; }
 .earn-balance-label span { color: var(--text-secondary); font-size: 15px; }
@@ -1001,42 +1000,75 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .earn-pool-row .asset-row-copy b { font-size: 15px; }
 .earn-pool-row .asset-row-copy small { font-size: 12px; }
 .earn-pool-unavailable { margin-left: auto; color: var(--text-secondary); font-size: 11px; text-align: right; }
+.earn-positions { margin: 24px 0; }
+.earn-positions > .section-heading { margin-bottom: 12px; }
+.earn-position-card { display: grid; gap: 14px; padding: 15px; border: 1px solid var(--divider); border-radius: 20px; background: var(--surface); }
+.earn-position-heading { display: flex; min-width: 0; align-items: center; gap: 11px; }
+.earn-position-heading > .asset-mark { flex: 0 0 42px; width: 42px; height: 42px; aspect-ratio: 1; }
+.earn-position-heading .asset-row-copy { min-width: 0; flex: 1; gap: 3px; }
+.earn-position-heading .asset-row-copy b { font-size: 15px; }
+.earn-position-heading .asset-row-copy small { font-size: 12px; }
+.earn-position-apy { flex: 0 0 auto; padding: 6px 9px; border: 1px solid #42d5eb3d; border-radius: 999px; background: #42d5eb12; color: var(--accent); font-size: 12px; font-variant-numeric: tabular-nums; }
+.earn-position-values { display: grid; }
+.earn-position-values > span { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--divider); color: var(--text-secondary); font-size: 12px; line-height: 1.35; }
+.earn-position-values b { min-width: 0; color: var(--text-primary); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.earn-position-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.earn-position-actions button { min-width: 0; min-height: 40px; padding: 0 10px; border: 1px solid var(--divider); border-radius: 13px; background: var(--surface-raised); color: var(--text-primary); font-size: 13px; font-weight: 650; }
+.earn-position-actions button:last-child { border-color: #42d5eb4d; background: #42d5eb14; color: var(--accent); }
+.earn-position-actions button:disabled { opacity: .48; }
 .earn-pools-empty { display: flex; min-height: 146px; flex-direction: column; align-items: center; justify-content: center; padding: 20px; border: 1px solid var(--divider); border-radius: 20px; background: var(--surface); text-align: center; }
 .earn-empty-icon { display: grid; width: 38px; height: 38px; place-items: center; margin-bottom: 10px; border-radius: 13px; background: #42d5eb14; color: var(--accent); }
 .earn-pools-empty h2 { margin: 0; font-size: 15px; }
 .earn-pools-empty p { max-width: 280px; margin: 6px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
-.earn-deposit-dialog { position: fixed; inset: 0; display: none; width: min(100vw, 430px); max-width: none; height: 100dvh; max-height: 100dvh; flex-direction: column; margin: 0 auto; padding: 0 12px max(14px, env(safe-area-inset-bottom)); border: 0; background: #111111; color: var(--text-primary); }
+.earn-deposit-dialog { position: fixed; inset: 0; display: none; width: min(100vw, 430px); max-width: none; height: 100dvh; max-height: 100dvh; flex-direction: column; margin: 0 auto; padding: 0 12px max(14px, env(safe-area-inset-bottom)); overflow: hidden; border: 0; background: #111111; color: var(--text-primary); }
 .earn-deposit-dialog[open] { display: flex; animation: earn-deposit-sheet-up 220ms ease-out; }
 .earn-deposit-dialog::backdrop { background: #000a; }
-.earn-deposit-header { height: 72px; min-height: 72px; flex: 0 0 auto; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; border-bottom: 1px solid var(--divider); }
 .earn-deposit-header button { display: grid; width: 38px; height: 38px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-primary); }
 .earn-deposit-header h1 { margin: 0; font-size: 18px; font-weight: 700; text-align: center; }
 .earn-deposit-header > span { width: 40px; }
-.earn-deposit-balance { display: flex; min-height: 82px; flex: 0 0 auto; align-items: center; gap: 9px; padding: 0 14px; }
-.earn-deposit-balance > .asset-mark { flex: 0 0 36px; width: 36px; height: 36px; aspect-ratio: 1; }
-.earn-deposit-balance > span { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
-.earn-deposit-balance > span b { font-size: 16px; white-space: nowrap; }
-.earn-deposit-balance > span small { color: var(--text-secondary); font-size: 11px; }
-.earn-deposit-balance > strong { font-size: 13px; white-space: nowrap; }
-.earn-deposit-add { min-height: 38px; padding: 0 15px; border: 0; border-radius: 15px; background: var(--accent); color: #062329; font-size: 14px; font-weight: 750; white-space: nowrap; }
-.earn-deposit-content { display: flex; min-height: 0; flex: 1; flex-direction: column; }
-.earn-deposit-amount { padding-top: clamp(34px, 3vh, 44px); text-align: center; }
+.earn-deposit-balance { display: grid; flex: 0 0 auto; gap: 12px; margin-top: 12px; padding: 13px 14px; border: 1px solid var(--divider); border-radius: 20px; background: var(--surface); }
+.earn-deposit-balance-heading { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.earn-deposit-balance-heading > .asset-mark { flex: 0 0 36px; width: 36px; height: 36px; aspect-ratio: 1; }
+.earn-deposit-token-select { position: relative; display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; padding: 0; border: 1px solid var(--divider); border-radius: 14px; background: var(--surface-raised); }
+.earn-deposit-token-select > .asset-mark { width: 30px; height: 30px; aspect-ratio: 1; }
+.earn-deposit-token-select > svg { position: absolute; right: -4px; bottom: -4px; width: 17px; height: 17px; padding: 2px; border: 1px solid var(--divider); border-radius: 50%; background: var(--surface); color: var(--accent); }
+.earn-deposit-balance-heading > span:not(.earn-deposit-apy) { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.earn-deposit-balance-heading b { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.earn-deposit-balance-heading small { color: var(--text-secondary); font-size: 11px; }
+.earn-deposit-apy { display: inline-flex; align-items: baseline; gap: 4px; padding: 5px 8px; border: 1px solid #42d5eb3d; border-radius: 999px; background: #42d5eb12; color: var(--accent); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.earn-deposit-apy small { color: var(--accent); font-size: 10px; font-weight: 500; }
+.earn-deposit-balance-value { display: flex; min-width: 0; align-items: center; gap: 6px; padding-left: 46px; }
+.earn-deposit-balance-value > strong { min-width: 0; overflow: hidden; font-size: clamp(20px, 5.8vw, 24px); font-weight: 700; letter-spacing: -.5px; text-overflow: ellipsis; white-space: nowrap; }
+.earn-deposit-balance-value > span { flex: 0 0 auto; color: var(--text-secondary); font-size: 12px; font-weight: 650; }
+.earn-deposit-add { min-height: 34px; flex: 0 0 auto; margin-left: auto; padding: 0 12px; border: 1px solid #42d5eb4d; border-radius: 12px; background: #42d5eb14; color: var(--accent); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.earn-deposit-content { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+.earn-deposit-content::-webkit-scrollbar { display: none; }
+.earn-deposit-amount { padding-top: clamp(16px, 2.4vh, 26px); text-align: center; }
+.earn-deposit-amount-label { display: block; margin-bottom: 2px; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
 .earn-deposit-amount-line { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
 .earn-deposit-amount-line strong { max-width: calc(100vw - 130px); overflow: hidden; font-size: clamp(46px, 12vw, 58px); font-weight: 750; letter-spacing: -2px; text-overflow: ellipsis; white-space: nowrap; }
 .earn-deposit-amount-line span { color: #92959f; font-size: clamp(30px, 8vw, 42px); font-weight: 700; }
-.earn-deposit-accent-line { width: 132px; height: 4px; margin: 5px auto 13px; border-radius: 99px; background: #299cf2; }
-.earn-deposit-amount p { margin: 5px 0; color: var(--text-secondary); font-size: 14px; }
-.earn-yearly-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-top: 12px; color: var(--text-secondary); font-size: 16px; }
-.earn-yearly-row > span:last-child { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; text-align: right; }
-.earn-yearly-row b { color: var(--text-primary); font-size: 16px; }
-.earn-yearly-row small { font-size: 11px; }
-.earn-deposit-controls { flex: 0 0 auto; }
-.earn-deposit-tools { display: flex; height: 43px; align-items: center; justify-content: space-between; border-top: 1px solid var(--divider); }
+.earn-deposit-accent-line { width: 56px; height: 3px; margin: 3px auto 8px; border-radius: 99px; background: var(--accent); }
+.earn-deposit-amount > p { margin: 4px 0; color: var(--text-secondary); font-size: 13px; }
+.earn-deposit-capacity { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--divider); border-radius: 14px; background: var(--surface); color: var(--text-secondary); font-size: 11px; text-align: left; }
+.earn-deposit-capacity b { min-width: 0; overflow: hidden; color: var(--text-primary); font-size: 11px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.earn-yearly-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid #42d5eb35; border-radius: 16px; background: #42d5eb0c; color: var(--text-secondary); font-size: 12px; }
+.earn-yearly-row > span:first-child { max-width: 45%; }
+.earn-yearly-row > span:last-child { display: flex; min-width: 0; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+.earn-yearly-row b { overflow: hidden; color: var(--text-primary); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.earn-yearly-row small { font-size: 10px; }
+.earn-deposit-controls { flex: 0 0 auto; padding-top: 5px; }
+.earn-deposit-tools { display: flex; height: 38px; align-items: center; justify-content: space-between; border-top: 1px solid var(--divider); }
 .earn-deposit-tools button { padding: 0 3px; border: 0; background: transparent; color: var(--text-primary); font-size: 14px; font-weight: 600; }
 .earn-deposit-dialog .numeric-keypad { grid-template-columns: repeat(3, 1fr); }
-.earn-deposit-dialog .numeric-keypad button { min-height: 54px; }
-.earn-deposit-submit { width: 100%; min-height: 44px; margin-top: 10px; border: 0; border-radius: 19px; background: #31555b; color: #b6c8cb; font-size: 15px; font-weight: 750; }
-.earn-deposit-submit:disabled { opacity: 1; }
+.earn-deposit-dialog .numeric-keypad button { min-height: clamp(42px, 6.5vh, 49px); }
+.earn-deposit-submit { width: 100%; min-height: 46px; margin-top: 8px; border: 0; border-radius: 16px; background: var(--accent); color: #062329; font-size: 15px; font-weight: 750; }
+.earn-deposit-submit:disabled { opacity: .48; }
+@media (max-height: 640px) {
+  .earn-deposit-header { height: 58px; min-height: 58px; }
+  .earn-deposit-balance { gap: 8px; margin-top: 8px; padding: 9px 12px; }
+  .earn-deposit-amount { padding-top: 10px; }
+}
 @keyframes earn-deposit-sheet-up { from { transform: translateY(28px); opacity: .8; } to { transform: translateY(0); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .earn-deposit-dialog[open] { animation: none; }

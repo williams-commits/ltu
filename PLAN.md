@@ -683,6 +683,44 @@
   - Acceptance: a valid swap debits amount plus fee, treasury receives only the amount exchanged, FEE_COLLECTOR receives the fee, and both transaction legs plus fee journal rows commit atomically; tampering or insufficient fee balance rejects before settlement.
   - Decision: charge 30 basis points (0.30%) of the swapped input amount, rounded up to the nearest base unit and added to the debit; output amount is calculated from the full swap amount.
   - Final result: database-backed settlement confirms the input account is debited by amount plus fee, ADMIN_TREASURY receives the swapped amount, and FEE_COLLECTOR receives the exact fee; transaction replay remains idempotent and fee tampering is rejected. Migration is applied; all 141 tests, lint, typecheck, production build, migration status, and diff checks pass.
+- [x] Phase 109: Implement a complete simulated Earn system
+  - [x] Add persistent pool configuration and earn positions with exact base-unit ledger accounting.
+  - [x] Add authenticated pool/position/reward queries and signed, atomic deposit, withdraw, and reward-claim actions.
+  - [x] Fund reward payouts only from available treasury inventory and enforce pool liquidity/reserve limits.
+  - [x] Replace the Earn preview UI with live pool balances, APY disclosure, position actions, and passcode-confirmed flows.
+  - [x] Add focused API, arithmetic, authorization, replay/concurrency, and database settlement tests.
+  - [x] Update user and deployment documentation.
+  - [x] Finish migration status, full test suite, lint, typecheck, production build, and diff checks.
+  - Acceptance: deposits move user principal to pool accounts; withdrawals return only available principal; rewards accrue from elapsed time using integer math and can only be claimed from funded reserves; signed actions are wallet-bound and replay-safe; pool liquidity and all earned balances survive refresh; the UI states yields and transactions are simulated, not real or guaranteed.
+  - Decision: expose a small set of explicit, seeded demo pools (USDC, ETH, BTC, SOL) with fixed disclosed demonstration APYs and no lockup; yield is virtual/internal-ledger simulation backed by existing treasury inventory, never external staking or guaranteed real yield.
+  - Decision update: all 27 wallet-supported assets now have seeded Earn pool configurations; fixed demonstration APYs are clearly labeled, and capacity/rewards remain bounded by configured limits and treasury reserves.
+  - Final result: migrations and seed applied; all 27 pool configurations and ledger accounts are present. Authenticated GET and signed deposit/withdraw/claim flows pass database integration checks, including exact replay, signature tampering, reserve-backed rewards, and ledger balance assertions. All 147 tests, lint, typecheck, production build, migration status, and diff checks pass.
+- [x] Phase 110: Refine Earn amount sheet
+  - [x] Reorganize the wallet balance and demo APY into a compact card that avoids overlapping the amount and action.
+  - [x] Clarify amount, remaining pool capacity, and estimated reward hierarchy using the existing cyan/dark design system.
+  - [x] Keep keypad and primary action bottom-aligned and correct the simulated-yield confirmation disclosure.
+  - [x] Run lint, typecheck, production build, and diff checks.
+  - [x] Check browser availability for visual inspection; the existing browser is signed out, so no wallet was created solely for verification.
+  - Acceptance: the balance header never overlaps at narrow phone widths; pool/reward information is clearly grouped; the amount/action controls remain reachable; copy never describes simulated Earn as guaranteed or public-chain staking.
+  - Decision: preserve the screenshot-derived near-black/cyan palette and improve hierarchy rather than introducing a new visual language.
+  - Final result: redesigned the amount sheet into a responsive two-row balance card, cyan demo-APY badge, labeled amount, grouped pool-capacity and reward summaries, and compact bottom keypad/action. Corrected the confirmation disclosure to state that Earn is internal simulation, not guaranteed yield or public-chain staking. Lint, typecheck, production build, and diff checks pass; visual inspection is deferred until an authenticated wallet session is already available.
+- [x] Phase 111: Repair Earn position layout and token marks
+  - [x] Add responsive position card, metric, APY, and action styles to prevent values and controls from running together.
+  - [x] Constrain shared token-logo images to square aspect-ratio viewports with contain behavior.
+  - [x] Clarify the reward-claimable metric label and extend the Earn design anchor.
+  - [x] Run lint, typecheck, production build, and diff checks.
+  - [x] Check for an available authenticated browser page; none was available, so no wallet was created solely for verification.
+  - Acceptance: position labels, values, and action buttons remain distinct at phone widths; the BTC and other asset logos render as circular marks without horizontal distortion.
+  - Decision: preserve existing shared logo assets and correct their sizing/clipping at the component boundary rather than replacing network branding.
+  - Final result: position cards now separate identity/APY, principal/reward metrics, and paired actions; asset marks use square dimensions and contained images; reward availability is labeled clearly. Lint, typecheck, production build, and diff checks pass. Runtime visual inspection awaits an existing authenticated browser session.
+- [x] Phase 112: Add Earn token selection
+  - [x] Make the deposit balance token mark open the shared token picker.
+  - [x] Limit choices to wallet-supported tokens with enabled pools and remaining capacity; show each wallet balance and pool availability.
+  - [x] Change the shared logo image sizing to fixed intrinsic dimensions and contained square rendering.
+  - [x] Run lint, typecheck, all tests, production build, and diff checks.
+  - Acceptance: selecting a token updates the open Earn deposit sheet and resets its entered amount; unsupported, disabled, or full pools cannot be selected; logo marks remain circular and un-stretched.
+  - Decision: reuse the existing wallet token selector and only expose it for deposits; withdrawals and claims stay bound to the selected position asset.
+  - Final result: deposit-card token selection now reuses the shared wallet picker, reports balances/pool availability, disables full or unavailable pools, and resets the amount on selection. Asset images render at fixed square intrinsic sizes with contain behavior. All 147 tests, lint, typecheck, production build, and diff checks pass; no authenticated browser session was available for visual verification.
 
 ## Baseline Decisions
 

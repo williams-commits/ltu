@@ -4,6 +4,7 @@ import { deriveWallet } from "../src/lib/crypto/derivation";
 import { DRIPS, ASSET_DECIMALS } from "../src/lib/constants";
 import { getAdminMnemonic, getSupportMnemonic } from "../src/lib/platform";
 import { simulatedTransactionHash } from "../src/lib/ledger";
+import { EARN_POOL_CONFIG } from "../src/lib/earn-engine";
 
 const prisma = new PrismaClient();
 
@@ -158,6 +159,29 @@ async function main() {
         await prisma.journalEntry.create({
           data: { txId: existing.id, accountId: genesis.id, amountBase: `-${total}`, asset },
         });
+      }
+    }
+
+    for (const pool of EARN_POOL_CONFIG) {
+      await prisma.earnPool.upsert({
+        where: { asset: pool.asset },
+        update: {
+          apyBps: pool.apyBps,
+          maxTvlBase: pool.maxTvlBase,
+          enabled: true,
+        },
+        create: {
+          asset: pool.asset,
+          apyBps: pool.apyBps,
+          maxTvlBase: pool.maxTvlBase,
+          enabled: true,
+        },
+      });
+      const account = await prisma.account.findFirst({
+        where: { walletId: null, kind: "EARN_POOL", asset: pool.asset },
+      });
+      if (!account) {
+        await prisma.account.create({ data: { kind: "EARN_POOL", asset: pool.asset } });
       }
     }
   }

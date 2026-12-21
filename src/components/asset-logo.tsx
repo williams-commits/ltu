@@ -78,6 +78,7 @@ export function AssetLogo({
   const logoUrl = networkLogoUrl
     ? BuiltInAssetLogoUrls.USDT
     : logos.get(symbol) ?? BuiltInAssetLogoUrls[symbol];
+  const logoSize = size === "sm" ? 30 : size === "lg" ? 62 : 46;
   const fallbacks: Record<string, string> = {
     BTC: "₿",
     ETH: "◆",
@@ -122,9 +123,11 @@ export function AssetLogo({
         ? <Image
             src={logoUrl}
             alt=""
-            fill
+            width={logoSize}
+            height={logoSize}
             unoptimized
-            sizes={size === "sm" ? "30px" : size === "lg" ? "62px" : "46px"}
+            sizes={`${logoSize}px`}
+            className="asset-logo-image"
             onError={() => setFailedUrl(logoUrl)}
           />
         : fallback}

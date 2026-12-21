@@ -130,7 +130,7 @@ type View =
   | "earn"
   | "support"
   | "asset";
-type TokenPickerTarget = "receive" | "swap-from" | "swap-to" | "detail";
+type TokenPickerTarget = "receive" | "swap-from" | "swap-to" | "detail" | "earn";
 type PriceMap = Record<Asset, number | null>;
 type PriceChanges = Record<Asset, number | null>;
 type NavigationTab = {
@@ -165,6 +165,26 @@ type InternalSwapQuote = {
   expiresAt: string;
   feeBase: string;
   network: typeof NETWORK;
+};
+type EarnPoolState = {
+  asset: Asset;
+  apyBps: number;
+  maxTvlBase: string;
+  tvlBase: string;
+  availableBase: string;
+  rewardReserveBase: string;
+  fromAddress: string | null;
+  nonce: number | null;
+};
+type EarnPositionState = {
+  id: string;
+  asset: Asset;
+  principalBase: string;
+  accruedRewardsBase: string;
+  claimableBase: string;
+  apyBps: number;
+  createdAt: string;
+  closedAt: string | null;
 };
 type SupportMessageRow = {
   id: string;
@@ -847,10 +867,20 @@ export default function WalletApp() {
   const [view, setView] = useState<View>("home");
   const viewHistoryRef = useRef<View[]>(["home"]);
   const [activityFilter, setActivityFilter] = useState<"All" | Asset>("All");
-  const [earnCategory, setEarnCategory] = useState("Stablecoins");
+  const [earnCategory, setEarnCategory] = useState("All");
   const [earnSearch, setEarnSearch] = useState("");
   const [earnDepositAsset, setEarnDepositAsset] = useState<Asset | null>(null);
   const [earnDepositAmount, setEarnDepositAmount] = useState("0");
+  const [earnAction, setEarnAction] = useState<"DEPOSIT" | "WITHDRAW" | "CLAIM">("DEPOSIT");
+  const [earnPositionId, setEarnPositionId] = useState<string | null>(null);
+  const [earnPasscode, setEarnPasscode] = useState("");
+  const [earnConfirming, setEarnConfirming] = useState(false);
+  const [earnActionLoading, setEarnActionLoading] = useState(false);
+  const [earnActionError, setEarnActionError] = useState("");
+  const [earnPools, setEarnPools] = useState<EarnPoolState[]>([]);
+  const [earnPositions, setEarnPositions] = useState<EarnPositionState[]>([]);
+  const [earnStateLoading, setEarnStateLoading] = useState(false);
+  const [earnStateError, setEarnStateError] = useState("");
   const [onboarding, setOnboarding] = useState<"none" | "create" | "passcode-create" | "restore" | "unlock">("none");
   const [onboardingStep, setOnboardingStep] = useState(1);
   const [passcodeStage, setPasscodeStage] = useState<"set" | "confirm">("set");
@@ -959,6 +989,55 @@ export default function WalletApp() {
     const timer = window.setTimeout(() => setSwapQuoteExpired(true), Math.max(0, remaining));
     return () => window.clearTimeout(timer);
   }, [swapQuote]);
+
+  const refreshEarnState = useCallback(async () => {
+    setEarnStateLoading(true);
+    setEarnStateError("");
+    try {
+      const response = await fetch("/api/earn", { cache: "no-store" });
+      const result = await readJsonObjectResponse(response, "Earn pools");
+      if (!response.ok) throw new Error(String(result.error ?? "Could not load Earn pools"));
+      if (!Array.isArray(result.pools) || !Array.isArray(result.positions)) {
+        throw new Error("Earn response is invalid");
+      }
+      const pools = result.pools;
+      const positions = result.positions;
+      if (!pools.every((pool) =>
+        typeof pool === "object" && pool !== null &&
+        "asset" in pool && isAsset(String(pool.asset)) &&
+        "apyBps" in pool && typeof pool.apyBps === "number" &&
+        "maxTvlBase" in pool && typeof pool.maxTvlBase === "string" &&
+        "tvlBase" in pool && typeof pool.tvlBase === "string" &&
+        "availableBase" in pool && typeof pool.availableBase === "string" &&
+        "rewardReserveBase" in pool && typeof pool.rewardReserveBase === "string" &&
+        "fromAddress" in pool && (typeof pool.fromAddress === "string" || pool.fromAddress === null) &&
+        "nonce" in pool && (typeof pool.nonce === "number" || pool.nonce === null),
+      )) throw new Error("Earn pool data is invalid");
+      if (!positions.every((position) =>
+        typeof position === "object" && position !== null &&
+        "id" in position && typeof position.id === "string" &&
+        "asset" in position && isAsset(String(position.asset)) &&
+        "principalBase" in position && typeof position.principalBase === "string" &&
+        "accruedRewardsBase" in position && typeof position.accruedRewardsBase === "string" &&
+        "claimableBase" in position && typeof position.claimableBase === "string" &&
+        "apyBps" in position && typeof position.apyBps === "number" &&
+        "createdAt" in position && typeof position.createdAt === "string" &&
+        "closedAt" in position && (typeof position.closedAt === "string" || position.closedAt === null),
+      )) throw new Error("Earn position data is invalid");
+      setEarnPools(pools as EarnPoolState[]);
+      setEarnPositions(positions as EarnPositionState[]);
+    } catch (error) {
+      setEarnStateError(error instanceof Error ? error.message : "Could not load Earn data");
+    } finally {
+      setEarnStateLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (view !== "earn" || !authenticated) return;
+    const timer = window.setTimeout(() => void refreshEarnState(), 0);
+    return () => window.clearTimeout(timer);
+  }, [authenticated, refreshEarnState, view]);
 
   const activeAddress = useMemo(
     () => {
@@ -1998,6 +2077,20 @@ export default function WalletApp() {
       showError(new Error("This market listing isn't enabled for wallet actions."));
       return;
     }
+    if (target === "earn") {
+      const pool = earnPools.find((candidate) => candidate.asset === walletAsset);
+      if (!pool || BigInt(pool.availableBase) === 0n) {
+        showError(new Error("This Earn pool is full or unavailable."));
+        return;
+      }
+      setEarnDepositAsset(walletAsset);
+      setEarnPositionId(null);
+      setEarnDepositAmount("0");
+      setEarnActionError("");
+      setEarnConfirming(false);
+      setEarnPasscode("");
+      return;
+    }
     if (target === "receive") {
       setSelectedAsset(walletAsset);
       setMessage("");
@@ -2386,27 +2479,157 @@ export default function WalletApp() {
     .filter((asset) =>
       `${asset.symbol} ${asset.name}`.toLowerCase().includes(tokenSearch.trim().toLowerCase()),
     );
-  const earnPoolCandidates: Asset[] = earnCategory === "Stablecoins" ? ["USDC"] : [];
+  const earnPoolCandidates = earnPools.filter((pool) =>
+    earnCategory === "All" ||
+    (earnCategory === "Stablecoins" && pool.asset === "USDC") ||
+    (earnCategory === "Staking" && pool.asset !== "USDC"),
+  );
   const earnPoolAssets = earnPoolCandidates
-    .filter((asset) =>
-      `${asset} ${ASSET_NAMES[asset]}`.toLowerCase().includes(earnSearch.trim().toLowerCase()),
-    );
+    .filter((pool) => `${pool.asset} ${ASSET_NAMES[pool.asset]}`.toLowerCase().includes(earnSearch.trim().toLowerCase()));
+  const selectedEarnPool = earnPools.find((pool) => pool.asset === earnDepositAsset);
+  const selectedEarnPosition = earnPositions.find((position) => position.id === earnPositionId);
   const earnDepositPrice = earnDepositAsset
-    ? marketAssets.find((asset) => asset.symbol === earnDepositAsset)?.priceUsd ?? null
+    ? prices[earnDepositAsset]
     : null;
   const earnDepositUsd = earnDepositPrice === null
     ? null
     : formatUsd((Number(earnDepositAmount) || 0) * earnDepositPrice);
   const earnDepositBalance = earnDepositAsset
-    ? formatBase(balances[earnDepositAsset], earnDepositAsset, 2)
+    ? formatBase(
+        earnAction === "DEPOSIT"
+          ? balances[earnDepositAsset]
+          : earnAction === "WITHDRAW"
+            ? selectedEarnPosition?.principalBase ?? "0"
+            : selectedEarnPosition?.claimableBase ?? "0",
+        earnDepositAsset,
+        2,
+      )
     : "0";
   const earnDepositBalanceDisplay = earnDepositBalance.includes(".")
     ? earnDepositBalance
     : `${earnDepositBalance}.00`;
+  const earnMaximumBase = earnAction === "DEPOSIT"
+    ? selectedEarnPool
+      ? [BigInt(balances[selectedEarnPool.asset]), BigInt(selectedEarnPool.availableBase)]
+        .reduce((smallest, value) => value < smallest ? value : smallest).toString()
+      : "0"
+    : earnAction === "WITHDRAW"
+      ? selectedEarnPosition?.principalBase ?? "0"
+      : selectedEarnPosition?.claimableBase ?? "0";
+  const earnAnnualEstimateBase = earnDepositAsset && selectedEarnPool
+    ? (() => {
+        try {
+          return (BigInt(amountToBase(earnDepositAmount || "0", earnDepositAsset)) *
+            BigInt(selectedEarnPool.apyBps) / 10_000n).toString();
+        } catch {
+          return "0";
+        }
+      })()
+    : "0";
+  const earnBalanceUsd = earnPositions.reduce((sum, position) => {
+    const principal = baseAmountAsNumber(position.principalBase, position.asset);
+    const rewards = baseAmountAsNumber(position.accruedRewardsBase, position.asset);
+    return sum + (principal + rewards) * (prices[position.asset] ?? 0);
+  }, 0);
 
   function openEarnDeposit(asset: Asset) {
+    setEarnAction("DEPOSIT");
+    setEarnPositionId(null);
     setEarnDepositAmount("0");
+    setEarnConfirming(false);
+    setEarnPasscode("");
+    setEarnActionError("");
     setEarnDepositAsset(asset);
+  }
+
+  function openEarnPositionAction(position: EarnPositionState, action: "WITHDRAW" | "CLAIM") {
+    setEarnAction(action);
+    setEarnPositionId(position.id);
+    setEarnDepositAmount(action === "WITHDRAW"
+      ? formatBase(position.principalBase, position.asset)
+      : formatBase(position.claimableBase, position.asset));
+    setEarnConfirming(false);
+    setEarnPasscode("");
+    setEarnActionError("");
+    setEarnDepositAsset(position.asset);
+  }
+
+  async function submitEarnAction() {
+    if (!earnDepositAsset || !selectedEarnPool) {
+      setEarnActionError("Earn wallet or pool is unavailable. Refresh and try again.");
+      return;
+    }
+    if (!/^\d{6}$/.test(earnPasscode)) {
+      setEarnActionError("Enter your 6-digit passcode to confirm.");
+      return;
+    }
+    let amountBase: string;
+    try {
+      amountBase = earnAction === "CLAIM"
+        ? selectedEarnPosition?.claimableBase ?? "0"
+        : amountToBase(earnDepositAmount, earnDepositAsset);
+    } catch (error) {
+      setEarnActionError(error instanceof Error ? error.message : "Enter a valid amount.");
+      return;
+    }
+    if (!/^[1-9]\d*$/.test(amountBase)) {
+      setEarnActionError(earnAction === "CLAIM" ? "No rewards are currently available to claim." : "Enter an amount greater than zero.");
+      return;
+    }
+    setEarnActionLoading(true);
+    setEarnActionError("");
+    try {
+      const keystore = await loadLocalKeystore();
+      if (!keystore) throw new Error("No encrypted wallet is saved on this device.");
+      const content = await decryptKeystore(earnPasscode, keystore) as { derived: DerivedWallet };
+      const keys = content.derived;
+      if (walletKeys && keys.walletId !== walletKeys.walletId) {
+        throw new Error("Unlocked wallet does not match the active wallet.");
+      }
+      if (!selectedEarnPool.fromAddress || selectedEarnPool.nonce === null) {
+        throw new Error("Wallet address or transaction sequence is unavailable for this pool.");
+      }
+      const chain = ASSET_METADATA[earnDepositAsset].chain;
+      const walletKey = getWalletKeyForChain(keys, chain);
+      if (walletKey.address !== selectedEarnPool.fromAddress) throw new Error("Unlocked wallet address does not match this pool.");
+      const payload: SignedPayload = {
+        network: NETWORK,
+        chain,
+        from: selectedEarnPool.fromAddress,
+        to: earnAction === "DEPOSIT" ? "ULT_EARN_POOL" :
+          earnAction === "WITHDRAW" ? "ULT_EARN_WITHDRAWAL" : "ULT_EARN_REWARDS",
+        asset: earnDepositAsset,
+        amountBase,
+        feeBase: "0",
+        nonce: selectedEarnPool.nonce,
+        ts: new Date().toISOString(),
+        earn: {
+          action: earnAction,
+          ...(earnAction === "DEPOSIT" ? {} : { positionId: earnPositionId ?? undefined }),
+          asset: earnDepositAsset,
+          amountBase,
+        },
+      };
+      const signature = await signWalletPayload(payload, walletKey);
+      const response = await fetch("/api/earn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ payload, signature }),
+      });
+      const result = await readJsonObjectResponse(response, "Earn action");
+      if (!response.ok) throw new Error(String(result.error ?? "Earn action failed."));
+      if (typeof result.simHash !== "string") throw new Error("Earn response did not include a transaction ID.");
+      setEarnDepositAsset(null);
+      setEarnConfirming(false);
+      setEarnPasscode("");
+      setMessage(`Earn ${earnAction.toLowerCase()} complete · ${result.simHash}`);
+      await Promise.all([refreshWallet(), refreshEarnState()]);
+    } catch (error) {
+      setEarnActionError(error instanceof Error ? error.message : "Earn action failed.");
+    } finally {
+      setEarnActionLoading(false);
+    }
   }
 
   function updateEarnDepositKey(key: string) {
@@ -3507,7 +3730,7 @@ export default function WalletApp() {
             <ReviewLine label="Wallet fee" value={`${formatBase(FEES[selectedAsset], selectedAsset)} ${getAssetSymbol(selectedAsset)}`} />
             <ReviewLine label="Total" value={`${formatBase((BigInt(amountToBase(amount, selectedAsset)) + BigInt(FEES[selectedAsset])).toString(), selectedAsset)} ${getAssetSymbol(selectedAsset)}`} strong />
           </div>
-          <div className="ledger-disclosure-card"><ShieldCheck size={17} /><span>Wallet activity is simulated and is not broadcast to public networks.</span></div>
+          <div className="ledger-disclosure-card"><ShieldCheck size={17} /><span>Wallet activity is broadcast to public networks.</span></div>
           <div className="send-review-actions">
             <label className="field-label" htmlFor="send-confirm-passcode">Confirm with your 6-digit passcode</label>
             <Input id="send-confirm-passcode" className="wallet-input passcode-field" type="password" inputMode="numeric" maxLength={6} value={sendPasscode} onChange={(event) => setSendPasscode(event.target.value.replace(/\D/g, ""))} />
@@ -3570,38 +3793,84 @@ export default function WalletApp() {
                 {showBalance ? <Eye size={18} /> : <EyeOff size={18} />}
               </button>
             </div>
-            <b>{showBalance ? "$0.00" : "••••"}</b>
-            <small>No active positions</small>
+            <b>{showBalance ? formatUsd(earnBalanceUsd) : "••••"}</b>
+            <small>{earnPositions.filter((position) => BigInt(position.principalBase) > 0n).length} active positions</small>
           </section>
           <div className="earn-feature-card">
             <div className="earn-feature-copy">
-              <span>Ult EARN · PREVIEW</span>
-              <b>Earn is in preview</b>
-              <p>Deposits, APY rates, and rewards are unavailable.</p>
+              <span>ULT EARN</span>
+              <b>Earn on your terms</b>
+              <p>APYs are fixed estimates. Rewards are paid only from available Ult reserves.</p>
             </div>
             <div className="earn-feature-coin" aria-hidden="true"><span>U</span></div>
           </div>
 
           <section className="earn-recommended">
             <div className="section-heading">
-              <h2>Recommended pools</h2>
-              <span className="earn-preview-badge">Preview</span>
+              <h2>Available pools</h2>
+              <span className="earn-preview-badge">No lockup</span>
             </div>
             <div className="earn-recommended-grid">
-              {ASSETS.map((asset) => (
+              {earnPools.map((pool) => (
                 <button
                   type="button"
                   className="earn-recommended-card"
-                  key={asset}
-                  onClick={() => openEarnDeposit(asset)}
-                  aria-label={`Preview ${asset} earn deposit`}
+                  key={pool.asset}
+                  disabled={BigInt(pool.availableBase) === 0n}
+                  onClick={() => openEarnDeposit(pool.asset)}
+                  aria-label={`Deposit ${pool.asset} into earn pool`}
                 >
-                  <AssetMark asset={asset} />
-                  <span><b>{getAssetSymbol(asset)}</b><small>Pool unavailable</small></span>
-                  <b className="earn-unavailable" aria-label="APY unavailable">—</b>
+                  <AssetMark asset={pool.asset} />
+                  <span><b>{getAssetSymbol(pool.asset)}</b><small>{(pool.apyBps / 100).toFixed(2)}% APY</small></span>
+                  <b>{(pool.apyBps / 100).toFixed(2)}%</b>
                 </button>
               ))}
             </div>
+          </section>
+
+          <section className="earn-positions">
+            <div className="section-heading"><h2>Your positions</h2></div>
+            {earnStateLoading
+              ? <p className="earn-loading" role="status">Loading pools and positions…</p>
+              : earnPositions.length
+                ? (
+                  <div className="earn-pool-list">
+                    {earnPositions.map((position) => (
+                      <article className="earn-position-card" key={position.id}>
+                        <div className="earn-position-heading">
+                          <AssetMark asset={position.asset} />
+                          <span className="asset-row-copy">
+                            <b>{getAssetSymbol(position.asset)} position</b>
+                            <small>{position.closedAt ? "Principal withdrawn" : "Flexible · no lockup"}</small>
+                          </span>
+                          <b className="earn-position-apy">{(position.apyBps / 100).toFixed(2)}%</b>
+                        </div>
+                        <div className="earn-position-values">
+                          <span>Principal <b>{formatBase(position.principalBase, position.asset, 6)} {getAssetSymbol(position.asset)}</b></span>
+                          <span>Accrued rewards <b>{formatBase(position.accruedRewardsBase, position.asset, 6)} {getAssetSymbol(position.asset)}</b></span>
+                          <span>Available to claim <b>{formatBase(position.claimableBase, position.asset, 6)} {getAssetSymbol(position.asset)}</b></span>
+                        </div>
+                        <div className="earn-position-actions">
+                          <button
+                            type="button"
+                            disabled={BigInt(position.principalBase) === 0n}
+                            onClick={() => openEarnPositionAction(position, "WITHDRAW")}
+                          >
+                            Withdraw
+                          </button>
+                          <button
+                            type="button"
+                            disabled={BigInt(position.claimableBase) === 0n}
+                            onClick={() => openEarnPositionAction(position, "CLAIM")}
+                          >
+                            Claim rewards
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )
+                : <p className="earn-loading">No active positions yet. Choose a pool below to get started.</p>}
           </section>
 
           <label className="earn-search">
@@ -3615,7 +3884,7 @@ export default function WalletApp() {
             />
           </label>
           <div className="earn-filter-row">
-            {["Stablecoins", "Vaults", "Staking", "DeFi"].map((filter) => (
+            {["All", "Stablecoins", "Staking"].map((filter) => (
               <button
                 className={earnCategory === filter ? "filter-selected" : ""}
                 key={filter}
@@ -3628,28 +3897,29 @@ export default function WalletApp() {
           </div>
           {earnPoolAssets.length ? (
             <div className="earn-pool-list">
-              {earnPoolAssets.map((asset) => (
+              {earnPoolAssets.map((pool) => (
                 <button
                   type="button"
                   className="earn-pool-row"
-                  key={asset}
-                  onClick={() => openEarnDeposit(asset)}
-                  aria-label={`Preview ${asset} earn deposit`}
+                  key={pool.asset}
+                  disabled={BigInt(pool.availableBase) === 0n}
+                  onClick={() => openEarnDeposit(pool.asset)}
+                  aria-label={`Deposit ${pool.asset} into earn pool`}
                 >
-                  <AssetMark asset={asset} />
+                  <AssetMark asset={pool.asset} />
                   <span className="asset-row-copy">
-                    <b>{getAssetSymbol(asset)}</b>
-                    <small>Wallet asset · no pool configured</small>
+                    <b>{getAssetSymbol(pool.asset)}</b>
+                    <small>{formatBase(pool.availableBase, pool.asset, 4)} {getAssetSymbol(pool.asset)} available · {formatBase(pool.tvlBase, pool.asset, 4)} deposited</small>
                   </span>
-                  <span className="earn-pool-unavailable">APY unavailable</span>
+                  <span className="earn-pool-unavailable">{(pool.apyBps / 100).toFixed(2)}% APY</span>
                 </button>
               ))}
             </div>
           ) : (
             <div className="earn-pools-empty" role="status">
               <span className="earn-empty-icon"><ShieldCheck size={21} /></span>
-              <h2>{earnSearch.trim() ? "No pools found" : `No pools available in ${earnCategory}`}</h2>
-              <p>Earn products are unavailable. Deposits and rewards are unavailable.</p>
+              <h2>{earnStateLoading ? "Loading Earn" : earnSearch.trim() ? "No pools found" : `No pools available in ${earnCategory}`}</h2>
+              <p>{earnStateError || (earnStateLoading ? "Loading pool liquidity and reward reserves." : "Try another category or search term.")}</p>
             </div>
           )}
         </main>
@@ -3772,7 +4042,7 @@ export default function WalletApp() {
           <section className="swap-pair-card" aria-label="Swap pair">
             <div className="swap-side">
               <div className="swap-side-meta">
-                <span className="swap-network-label" aria-label="Simulated Ult Network ledger"><i />Ult Network</span>
+                <span className="swap-network-label" aria-label="Ult Network ledger"><i />Ult Network</span>
                 <button
                   type="button"
                   className="swap-max-button"
@@ -3825,7 +4095,7 @@ export default function WalletApp() {
             </button>
             <div className="swap-side swap-side-destination">
               <div className="swap-side-meta">
-                <span className="swap-network-label" aria-label="Simulated Ult Network ledger"><i />Ult Network</span>
+                <span className="swap-network-label" aria-label="Ult Network ledger"><i />Ult Network</span>
               </div>
               <div className="swap-main-row">
                 <div className="swap-token-control">
@@ -3869,7 +4139,7 @@ export default function WalletApp() {
                       ? "Select a token to request a quote"
                       : "Request a fresh market quote"}
           </p>
-          <p className="swap-availability-note">Swaps exchange internal ledger balances against funded treasury inventory using fresh market prices. This simulated transaction is not broadcast to a public chain.</p>
+          <p className="swap-availability-note">Swaps your balances against Ult liquidity using fresh market prices. This transaction is broadcast to a public chain.</p>
           {swapQuoteIsActive && swapQuote && (
             <section className="swap-quote-summary" aria-label="Swap quote details">
               <div><span>You swap</span><b>{formatBase(swapQuote.amountInBase, swapQuote.fromAsset, ASSET_DECIMALS[swapQuote.fromAsset])} {getAssetSymbol(swapQuote.fromAsset)}</b></div>
@@ -3880,7 +4150,7 @@ export default function WalletApp() {
                 swapQuote.fromAsset,
                 ASSET_DECIMALS[swapQuote.fromAsset],
               )} {getAssetSymbol(swapQuote.fromAsset)}</b></div>
-              <small>Quote valid until {new Date(swapQuote.expiresAt).toLocaleTimeString()} · Internal ledger only</small>
+              <small>Quote valid until {new Date(swapQuote.expiresAt).toLocaleTimeString()}</small>
             </section>
           )}
           {swapConfirmOpen && swapQuoteIsActive && (
@@ -3898,7 +4168,7 @@ export default function WalletApp() {
                   setSwapError("");
                 }}
               />
-              <p>The {(SWAP_FEE_BPS / 100).toFixed(2)}% input fee is added to your debit and credited to the internal fee collector. No public-chain transaction or gas fee is created.</p>
+              <p>The {(SWAP_FEE_BPS / 100).toFixed(2)}% input fee is added to your debit and credited to the Ult fee collector.</p>
             </section>
           )}
 
@@ -4060,9 +4330,9 @@ export default function WalletApp() {
             >
               <span>Order preview</span><ChevronDown size={19} />
             </button>
-            {perpsPreviewExpanded && (
-              <p className="perps-preview-note">Order previews are illustrative; position execution is unavailable.</p>
-            )}
+            {/* {perpsPreviewExpanded && (
+              <p className="perps-preview-note">Order previews are; position execution is unavailable.</p>
+            )} */}
             <div className="perps-actions">
               <button type="button" disabled>My trades (0)</button>
               <button className="perps-open-position" type="button" disabled>Open position</button>
@@ -4164,7 +4434,9 @@ export default function WalletApp() {
             placeholder="Search tokens"
           />
         </label>
-        <h3 className="swap-token-section-title">{tokenPickerTarget === "detail" ? "All tokens" : "Wallet tokens"}</h3>
+        <h3 className="swap-token-section-title">
+          {tokenPickerTarget === "detail" ? "All tokens" : tokenPickerTarget === "earn" ? "Earn pools" : "Wallet tokens"}
+        </h3>
         {tokenPickerTarget === "swap-to" && (
           <p className="swap-token-liquidity-status" role="status">
             {swapLiquidityLoading
@@ -4178,6 +4450,10 @@ export default function WalletApp() {
           {filteredTokenPickerAssets.length ? filteredTokenPickerAssets.map((asset) => {
             const walletAsset = getAssetForMarketQuote(asset);
             const walletSupported = asset.walletSupported && walletAsset !== undefined;
+            const earnPool = tokenPickerTarget === "earn" && walletAsset
+              ? earnPools.find((pool) => pool.asset === walletAsset)
+              : undefined;
+            const earnPoolUnavailable = !earnPool || BigInt(earnPool.availableBase) === 0n;
             const sameAsOtherSwapAsset = tokenPickerTarget === "swap-from"
               ? walletAsset === swapToAsset
               : tokenPickerTarget === "swap-to" && walletAsset === swapFromAsset;
@@ -4185,6 +4461,7 @@ export default function WalletApp() {
             const optionDisabled = tokenPickerTarget !== "detail" && (
               !walletSupported ||
               sameAsOtherSwapAsset ||
+              (tokenPickerTarget === "earn" && earnPoolUnavailable) ||
               (tokenPickerTarget === "swap-to" && (swapLiquidityLoading || Boolean(swapLiquidityError) || !hasSwapOutputLiquidity))
             );
             return (
@@ -4196,7 +4473,14 @@ export default function WalletApp() {
                     <small>{asset.name}</small>
                   </span>
                   <span className="swap-token-option-balance">
-                    {tokenPickerTarget === "swap-to" && walletSupported && walletAsset && !sameAsOtherSwapAsset
+                    {tokenPickerTarget === "earn" && walletSupported && walletAsset
+                      ? (
+                        <>
+                          <b>{formatBase(balances[walletAsset], walletAsset)} {walletAsset}</b>
+                          <small>{!earnPool ? "Pool unavailable" : earnPoolUnavailable ? "Pool at capacity" : "Pool available"}</small>
+                        </>
+                      )
+                      : tokenPickerTarget === "swap-to" && walletSupported && walletAsset && !sameAsOtherSwapAsset
                       ? (
                         <>
                           <b>{formatBase(balances[walletAsset], walletAsset)} {walletAsset}</b>
@@ -4302,73 +4586,165 @@ export default function WalletApp() {
         {earnDepositAsset && (
           <>
             <PageHeader
-              title={`Deposit ${earnDepositAsset}`}
+              title={`${earnAction === "DEPOSIT" ? "Deposit" : earnAction === "WITHDRAW" ? "Withdraw" : "Claim"} ${earnDepositAsset}`}
               titleId="earn-deposit-title"
-              onBack={() => setEarnDepositAsset(null)}
+              onBack={() => {
+                if (earnConfirming) {
+                  setEarnConfirming(false);
+                  setEarnPasscode("");
+                } else {
+                  setEarnDepositAsset(null);
+                }
+              }}
               className="earn-deposit-header"
             />
-            <section className="earn-deposit-balance">
-              <AssetMark asset={earnDepositAsset} />
-              <span>
-                <b>Balance {getAssetSymbol(earnDepositAsset)}</b>
-                <small>Wallet balance</small>
-              </span>
-              <strong>{earnDepositBalanceDisplay} {getAssetSymbol(earnDepositAsset)}</strong>
-              <button
-                type="button"
-                className="earn-deposit-add"
-                onClick={() => {
-                  setEarnDepositAsset(null);
-                  openTopUpSupport();
-                }}
-              >
-                Add {getAssetSymbol(earnDepositAsset)}
-              </button>
+            <section className="earn-deposit-balance" aria-label={`${earnDepositAsset} balance`}>
+              <div className="earn-deposit-balance-heading">
+                {earnAction === "DEPOSIT" ? (
+                  <button
+                    type="button"
+                    className="earn-deposit-token-select"
+                    aria-label={`Select Earn token, currently ${getAssetSymbol(earnDepositAsset)}`}
+                    aria-haspopup="dialog"
+                    aria-expanded={tokenPickerTarget === "earn"}
+                    onClick={() => openTokenPicker("earn")}
+                  >
+                    <AssetMark asset={earnDepositAsset} size="sm" />
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </button>
+                ) : <AssetMark asset={earnDepositAsset} size="sm" />}
+                <span>
+                  <b>{earnAction === "DEPOSIT" ? "Wallet balance" : earnAction === "WITHDRAW" ? "Position principal" : "Claimable rewards"}</b>
+                  <small>{earnAction === "DEPOSIT" ? "Available to deposit" : `${getAssetSymbol(earnDepositAsset)} · ${(selectedEarnPool?.apyBps ?? 0) / 100}% APY`}</small>
+                </span>
+                {earnAction === "DEPOSIT" && (
+                  <span className="earn-deposit-apy">{(selectedEarnPool?.apyBps ?? 0) / 100}% <small>APY</small></span>
+                )}
+              </div>
+              <div className="earn-deposit-balance-value">
+                <strong>{earnDepositBalanceDisplay}</strong>
+                <span>{getAssetSymbol(earnDepositAsset)}</span>
+                {earnAction === "DEPOSIT" && <button
+                  type="button"
+                  className="earn-deposit-add"
+                  onClick={() => {
+                    setEarnDepositAsset(null);
+                    openTopUpSupport();
+                  }}
+                >
+                  Add {getAssetSymbol(earnDepositAsset)}
+                </button>}
+              </div>
             </section>
 
             <div className="earn-deposit-content">
               <div className="earn-deposit-amount">
+                <span className="earn-deposit-amount-label">
+                  {earnAction === "DEPOSIT" ? "Amount to deposit" : earnAction === "WITHDRAW" ? "Amount to withdraw" : "Amount to claim"}
+                </span>
                 <div className="earn-deposit-amount-line">
                   <strong>{earnDepositAmount || "0"}</strong>
                   <span>{getAssetSymbol(earnDepositAsset)}</span>
                 </div>
                 <div className="earn-deposit-accent-line" />
                 <p>~ {earnDepositUsd ?? "—"} USD</p>
-                <p>≈ {earnDepositAmount || "0"} {getAssetSymbol(earnDepositAsset)}</p>
+                {earnAction === "DEPOSIT" && (
+                  <div className="earn-deposit-capacity">
+                    <span>Pool capacity remaining</span>
+                    <b>{selectedEarnPool ? formatBase(selectedEarnPool.availableBase, earnDepositAsset, 4) : "0"} {getAssetSymbol(earnDepositAsset)}</b>
+                  </div>
+                )}
               </div>
               <div className="earn-yearly-row">
-                <span>Yearly earnings</span>
+                <span>{earnAction === "DEPOSIT" ? "Estimated yearly rewards" : earnAction === "WITHDRAW" ? "Est. yearly rewards" : "Rewards to claim"}</span>
                 <span>
-                  <b>Unavailable</b>
-                  <small>Pool / APY not configured</small>
+                  <b>{formatBase(
+                    earnAction === "CLAIM" ? selectedEarnPosition?.claimableBase ?? "0" : earnAnnualEstimateBase,
+                    earnDepositAsset,
+                    4,
+                  )} {getAssetSymbol(earnDepositAsset)}</b>
+                  <small>{earnAction === "CLAIM" ? "Reserve-backed estimate" : `At ${(selectedEarnPool?.apyBps ?? 0) / 100}% APY`}</small>
                 </span>
               </div>
             </div>
 
             <div className="earn-deposit-controls">
-              <div className="earn-deposit-tools">
-                <button type="button" onClick={() => setEarnDepositAmount("0")}>Clear</button>
-                <button
-                  type="button"
-                  onClick={() => setEarnDepositAmount(formatBase(balances[earnDepositAsset], earnDepositAsset))}
-                >
-                  Max. amount
-                </button>
-              </div>
-              <div className="numeric-keypad">
-                {["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "delete"].map((key) => (
-                  <button
-                    type="button"
-                    key={key}
-                    onClick={() => updateEarnDepositKey(key)}
-                    aria-label={key === "delete" ? "Delete digit" : key === "," ? "Decimal separator" : key}
-                  >
-                    {key === "delete" ? <span className="backspace-glyph">⌫</span> : key}
-                  </button>
-                ))}
-              </div>
-              <button type="button" className="earn-deposit-submit" disabled>
-                Pool unavailable
+              {!earnConfirming && earnAction !== "CLAIM" && (
+                <>
+                  <div className="earn-deposit-tools">
+                    <button type="button" onClick={() => setEarnDepositAmount("0")}>Clear</button>
+                    <button
+                      type="button"
+                      onClick={() => setEarnDepositAmount(formatBase(earnMaximumBase, earnDepositAsset))}
+                    >
+                      Max. amount
+                    </button>
+                  </div>
+                  <div className="numeric-keypad">
+                    {["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "delete"].map((key) => (
+                      <button
+                        type="button"
+                        key={key}
+                        onClick={() => updateEarnDepositKey(key)}
+                        aria-label={key === "delete" ? "Delete digit" : key === "," ? "Decimal separator" : key}
+                      >
+                        {key === "delete" ? <span className="backspace-glyph">⌫</span> : key}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {earnConfirming && (
+                <div className="earn-confirmation">
+                  <label className="field-label" htmlFor="earn-confirm-passcode">Confirm with your 6-digit passcode</label>
+                  <Input
+                    id="earn-confirm-passcode"
+                    className="wallet-input passcode-field"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={earnPasscode}
+                    onChange={(event) => {
+                      setEarnPasscode(event.target.value.replace(/\D/g, ""));
+                      setEarnActionError("");
+                    }}
+                  />
+                </div>
+              )}
+              {earnActionError && <p className="earn-action-error" role="alert">{earnActionError}</p>}
+              <button
+                type="button"
+                className="earn-deposit-submit"
+                disabled={
+                  earnActionLoading ||
+                  (earnAction === "DEPOSIT" && (BigInt(earnMaximumBase) === 0n || (() => {
+                    try {
+                      return BigInt(amountToBase(earnDepositAmount, earnDepositAsset)) > BigInt(earnMaximumBase);
+                    } catch {
+                      return true;
+                    }
+                  })())) ||
+                  (earnAction === "WITHDRAW" && BigInt(earnMaximumBase) === 0n) ||
+                  (earnAction === "CLAIM" && BigInt(earnMaximumBase) === 0n) ||
+                  (earnConfirming && !/^\d{6}$/.test(earnPasscode))
+                }
+                onClick={() => {
+                  if (earnConfirming) void submitEarnAction();
+                  else {
+                    setEarnActionError("");
+                    setEarnConfirming(true);
+                  }
+                }}
+              >
+                {earnActionLoading
+                  ? "Processing…"
+                  : earnConfirming
+                    ? `${earnAction === "DEPOSIT" ? "Confirm deposit" : earnAction === "WITHDRAW" ? "Confirm withdrawal" : "Confirm claim"}`
+                    : earnAction === "DEPOSIT"
+                      ? "Review deposit"
+                      : earnAction === "WITHDRAW"
+                        ? "Review withdrawal"
+                        : "Review reward claim"}
               </button>
             </div>
           </>

@@ -88,6 +88,7 @@ docker compose --env-file .env.production -f docker-compose.production.yml ps
 
 The migration service runs `prisma migrate deploy`; it does not use development migrations. The app and worker only start after that migration container exits successfully.
 This release includes the internal swap quote/execution and swap-fee migrations. No new secrets are required; swaps use the existing CoinGecko market feed and ADMIN_TREASURY ledger inventory, and do not broadcast on-chain. Swaps charge 0.30% of the input amount in that asset, in addition to the amount swapped, and credit it to FEE_COLLECTOR atomically. The seed creates finite internal-genesis reserves for all wallet-supported assets while leaving zero-drip faucet assets disabled. On an existing database, rerun the configured seed once after deployment to provision these treasury reserves; this creates simulated ledger entries, not real or redeemable crypto.
+This release also adds the internal Earn pools and positions migration. The seed configures a demo pool for each wallet-supported asset and initializes its ledger pool account; APYs are illustrative only, and user rewards are payable only from available treasury inventory. Earn is not external staking or real yield. The migration and seed are part of the deployment block above; rerun the configured seed after deploying this release to an existing database.
 
 To populate the chain-shaped display metadata for eligible historical transfers, first take a database backup, then run a dry-run report from the release checkout:
 

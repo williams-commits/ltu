@@ -26,6 +26,12 @@ export type SignedPayload = {
     amountInBase: string;
     amountOutBase: string;
   };
+  earn?: {
+    action: "DEPOSIT" | "WITHDRAW" | "CLAIM";
+    positionId?: string;
+    asset: Asset;
+    amountBase: string;
+  };
 };
 
 export function canonicalPayload(payload: SignedPayload): string {
@@ -41,6 +47,7 @@ export function canonicalPayload(payload: SignedPayload): string {
     ts: payload.ts,
   };
   if (payload.swap) canonical.swap = payload.swap;
+  if (payload.earn) canonical.earn = payload.earn;
   return JSON.stringify(canonical);
 }
 

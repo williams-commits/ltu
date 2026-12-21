@@ -61,6 +61,7 @@ enum AccountKind {
   FAUCET_TREASURY
   ADMIN_TREASURY
   FEE_COLLECTOR
+  EARN_POOL
 }
 
 enum TransactionType {
@@ -69,6 +70,9 @@ enum TransactionType {
   ADMIN_SEND
   FEE
   SWAP
+  EARN_DEPOSIT
+  EARN_WITHDRAW
+  EARN_REWARD
 }
 
 enum TransactionStatus {
@@ -96,6 +100,7 @@ model User {
   wallets              Wallet[]
   recoveryBackup       WalletRecoveryBackup?
   accounts             Account[]
+  earnPositions        EarnPosition[]
   sessions             Session[]
   claims               FaucetClaim[]
   audits               AuditLog[]
@@ -231,6 +236,32 @@ model SwapExecution {
   quote               SwapQuote   @relation(fields: [quoteId], references: [id], onDelete: Restrict)
   inputTransaction    Transaction @relation("SwapInput", fields: [inputTransactionId], references: [id], onDelete: Restrict)
   outputTransaction   Transaction @relation("SwapOutput", fields: [outputTransactionId], references: [id], onDelete: Restrict)
+}
+
+model EarnPool {
+  asset        Asset    @id
+  apyBps       Int
+  maxTvlBase   String
+  enabled      Boolean  @default(true)
+  updatedAt    DateTime @updatedAt
+  positions    EarnPosition[]
+}
+
+model EarnPosition {
+  id                 String    @id @default(cuid())
+  walletId           String
+  asset              Asset
+  principalBase      String
+  accruedRewardsBase String    @default("0")
+  lastAccruedAt      DateTime  @default(now())
+  closedAt           DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  pool               EarnPool  @relation(fields: [asset], references: [asset], onDelete: Restrict)
+  user               User      @relation(fields: [walletId], references: [walletId], onDelete: Cascade)
+
+  @@index([walletId, closedAt, createdAt])
+  @@index([asset, closedAt])
 }
 
 model SimBlock {
