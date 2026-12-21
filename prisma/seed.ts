@@ -13,28 +13,28 @@ const SUPPLY_UNITS: Record<Asset, bigint> = {
   SOL: BigInt("10000000000000000000000000000000"),
   CRO: BigInt("10000000000000000000000000000000"),
   USDC: BigInt("10000000000000000000000000000000"),
-  BNB: 0n,
-  USDT_ETH: 0n,
-  USDT_SOL: 0n,
-  USDT_BNB: 0n,
-  TRX: 0n,
-  USDT_TRON: 0n,
-  DOGE: 0n,
-  LTC: 0n,
-  XRP: 0n,
-  LINK: 0n,
-  UNI: 0n,
-  PUMP: 0n,
-  WLFI: 0n,
-  PAXG: 0n,
-  XAUT: 0n,
-  ONDO: 0n,
-  AAVE: 0n,
-  MKR: 0n,
-  COMP: 0n,
-  CRV: 0n,
-  ONEINCH: 0n,
-  PEPE: 0n,
+  BNB: 2_000n,
+  USDT_ETH: 1_000_000n,
+  USDT_SOL: 1_000_000n,
+  USDT_BNB: 1_000_000n,
+  TRX: 3_000_000n,
+  USDT_TRON: 1_000_000n,
+  DOGE: 7_000_000n,
+  LTC: 12_500n,
+  XRP: 500_000n,
+  LINK: 75_000n,
+  UNI: 200_000n,
+  PUMP: 250_000_000n,
+  WLFI: 5_500_000n,
+  PAXG: 230n,
+  XAUT: 230n,
+  ONDO: 1_250_000n,
+  AAVE: 5_000n,
+  MKR: 550n,
+  COMP: 20_000n,
+  CRV: 2_000_000n,
+  ONEINCH: 5_000_000n,
+  PEPE: 100_000_000_000n,
 };
 
 function units(asset: Asset, amount: bigint): string {
@@ -116,8 +116,9 @@ async function main() {
 
     if (SUPPLY_UNITS[asset] === 0n) continue;
 
-    const faucetSupply = units(asset, SUPPLY_UNITS[asset] * BigInt(30) / BigInt(100));
-    const adminSupply = units(asset, SUPPLY_UNITS[asset] * BigInt(70) / BigInt(100));
+    const faucetPercentage = DRIPS[asset] === "0" ? 0n : 30n;
+    const faucetSupply = units(asset, SUPPLY_UNITS[asset] * faucetPercentage / BigInt(100));
+    const adminSupply = units(asset, SUPPLY_UNITS[asset] - SUPPLY_UNITS[asset] * faucetPercentage / BigInt(100));
     const genesisPayload = JSON.stringify({ network: "ult-demo-1", genesis: true, asset });
     const genesisSignature = "sim_genesis";
     const genesisHash = simulatedTransactionHash(asset, genesisPayload, genesisSignature);

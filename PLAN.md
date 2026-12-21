@@ -641,7 +641,7 @@
   - [x] Keep native ADA, SUI, and ZEC market-only until their distinct address derivation/signature/network support is implemented; keep FUL market-only while its listed provider ID returns 404 and no canonical contract is verified.
   - Acceptance: enabled token entries resolve to a unique wallet asset and correct existing chain; all wallet actions remain disclosed as simulated; unsupported/stale listings do not receive fabricated chain identities or balances.
   - [x] Verify chain/token metadata, migrations, tests, lint, typecheck, and production build.
-  - Final result: enabled 13 catalog tokens with network-specific metadata and unique ledger assets; account balances and drips start at zero. ADA, SUI, ZEC, and the unverified FUL listing remain read-only instead of receiving guessed chain identities. All checks listed above pass.
+  - Final result: enabled 13 catalog tokens with network-specific metadata and unique ledger assets; user balances and faucet drips start at zero. ADA, SUI, ZEC, and the unverified FUL listing remain read-only instead of receiving guessed chain identities. Finite admin-only swap reserves are provisioned later in Phase 105. All checks listed above pass.
 - [x] Phase 103: Distinguish network-specific USDT logos
   - [x] Keep Tether's logo and overlay the corresponding Ethereum, Solana, BNB Chain, or Tron logo on network-specific USDT assets.
   - [x] Pass exact wallet asset identity through market lists, token management, receive, swap, token detail, and terminal rows.
@@ -654,8 +654,15 @@
   - [x] Execute both swap legs atomically against actual ADMIN_TREASURY inventory, enforcing balances, account freezes, replay prevention, and idempotency.
   - [x] Wire quote, review, passcode confirmation, submission, and wallet refresh into Swap UI with explicit simulated-network disclosure.
   - Acceptance: no swap executes without a fresh quote, valid signature, available user input and treasury output inventory, and unexpired unused quote; retries do not duplicate journal entries; both ledger legs commit together; swaps never imply public-chain broadcast.
-  - Decision: this engine exchanges simulated internal-ledger balances against funded ADMIN_TREASURY inventory using fresh CoinGecko prices. It is not a public-chain DEX integration; no output balance may be minted to simulate liquidity.
-  - Final result: migration applied and Prisma reports the schema is current; the database-backed integration test confirms balanced atomic legs, exact user balances, and idempotent retry behavior. The receive-token picker checks actual treasury inventory and disables unfunded outputs; quote submission still rechecks amount-specific reserves. No balances are minted. All 137 tests, lint, typecheck, production build, migration status, and diff checks pass. Authenticated visual verification remains conditional on an existing funded wallet.
+  - Decision: this engine exchanges simulated internal-ledger balances against finite, explicitly seeded ADMIN_TREASURY inventory using fresh CoinGecko prices. It is not a public-chain DEX integration; the seed reserves are disclosed simulated-genesis balances and are not real or redeemable crypto.
+  - Final result: migration applied and Prisma reports the schema is current; the database-backed integration test confirms balanced atomic legs, exact user balances, and idempotent retry behavior. The receive-token picker checks actual treasury inventory and disables unfunded outputs; quote submission still rechecks amount-specific reserves. All 137 tests, lint, typecheck, production build, migration status, and diff checks pass.
+- [x] Phase 105: Fund swap inventory for all wallet-supported assets
+  - [x] Add finite, per-asset internal-genesis allocation amounts for every wallet-supported asset missing initial treasury inventory.
+  - [x] Allocate assets with zero drip to ADMIN_TREASURY rather than an unusable faucet reserve; keep their faucet drips disabled.
+  - [x] Run the idempotent seed and verify positive journal-derived treasury balances for every wallet-supported asset.
+  - [x] Run tests, lint, typecheck, build, and diff checks.
+  - Acceptance: every wallet-supported asset can be selected as swap output when a valid fresh price exists; persisted treasury inventory covers quotes; faucet-configured-zero assets remain unavailable from faucet; no on-chain or redeemable balance is implied.
+  - Final result: reran the seed twice; all 27/27 wallet-supported assets have positive ADMIN_TREASURY balances, all 22 zero-drip assets remain faucet-disabled, and repeated seeding leaves exactly 27 genesis transactions/81 journal entries. All 137 tests, lint, typecheck, production build, Prisma status, and `git diff --check` pass. Reserves are simulated-genesis ledger balances only.
 
 ## Baseline Decisions
 
@@ -678,7 +685,7 @@
 - If an authenticated wallet is available, visually verify the token detail page, token selector sheet, and Explore leaderboard against the supplied screenshots.
 - Re-check the loading splash on a physical mobile device if safe-area/browser chrome behavior needs confirmation.
 - Public-chain swap execution remains out of scope until a real provider, chain signing, broadcast, and verifiable settlement are selected and integrated.
-- Production rollout: apply the Prisma migrations, then run the normal seed with the existing configured admin/support mnemonics; new-token supplies stay zero and their faucet drips stay disabled unless funded.
+- Production rollout: apply the Prisma migrations, then run the normal seed with the configured admin/support mnemonics; supported assets receive finite simulated-genesis treasury reserves for swaps, while zero-drip faucet assets remain disabled.
 - Keep ADA, SUI, ZEC, and FUL market-only until native-chain derivation or verified FUL contract/provider metadata is added; do not enable support based on ticker alone.
 - If an authenticated wallet is available, visually verify Receive and the shared picker from Receive, Swap, and token details against the supplied screenshot.
 - If an authenticated wallet is available, visually verify Token management against the supplied screenshot; do not create a wallet solely for verification.
@@ -699,5 +706,5 @@
 - If an authenticated wallet is available, verify switching and confirmed deletion across multiple saved wallets; do not alter or delete an existing wallet solely for verification.
 - Choose a VPS/domain, create production-only secrets, and review the Prisma 7 migration needed to resolve current runtime dependency advisories before public launch.
 - Re-check the loading splash on a physical mobile device if safe-area/browser chrome behavior needs confirmation.
-- Production rollout: apply the new Prisma migrations, then run the normal seed with the existing configured admin/support mnemonics; new-token supplies remain zero and drips disabled.
+- Production rollout: apply the new Prisma migrations, then rerun the normal seed with the configured admin/support mnemonics to create finite simulated-genesis swap reserves; zero-drip faucet assets remain disabled.
 - Keep ADA, SUI, ZEC, and FUL market-only until native-chain derivation or verified FUL contract/provider metadata is added; do not enable based on ticker alone.
