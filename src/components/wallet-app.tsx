@@ -2240,7 +2240,7 @@ export default function WalletApp() {
       const result = await readJsonObjectResponse(response, "Swap submission");
       if (!response.ok) throw new Error(String(result.error ?? "Swap could not be completed."));
       if (typeof result.inputSimHash !== "string" || typeof result.outputSimHash !== "string") {
-        throw new Error("Swap response did not include both ledger transactions.");
+        throw new Error("Swap response did not include both transactions.");
       }
 
       setSwapQuote(null);
