@@ -206,6 +206,7 @@ model SwapQuote {
   fromAsset     Asset
   toAsset       Asset
   amountInBase  String
+  feeBase       String         @default("0")
   amountOutBase String
   fromPriceUsd  String
   toPriceUsd    String

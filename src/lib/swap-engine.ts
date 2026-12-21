@@ -3,6 +3,8 @@ import { ASSET_METADATA } from "@/lib/asset-metadata";
 
 export const SWAP_QUOTE_TTL_MS = 30_000;
 export const SWAP_MARKET_MAX_AGE_MS = 90_000;
+export const SWAP_FEE_BPS = 30;
+const SWAP_FEE_DENOMINATOR = 10_000n;
 
 type MarketAssetPrice = {
   symbol?: unknown;
@@ -25,6 +27,26 @@ function decimalFraction(value: string): { numerator: bigint; denominator: bigin
   return scale < 0
     ? { numerator: digits * 10n ** BigInt(-scale), denominator: 1n }
     : { numerator: digits, denominator: 10n ** BigInt(scale) };
+}
+
+export function calculateSwapFeeBase(amountInBase: string): string {
+  if (!/^[1-9]\d*$/.test(amountInBase)) throw new Error("Swap amount must be positive");
+  const amount = BigInt(amountInBase);
+  const fee = (amount * BigInt(SWAP_FEE_BPS) + SWAP_FEE_DENOMINATOR - 1n) / SWAP_FEE_DENOMINATOR;
+  if (fee >= amount) throw new Error("Swap amount is too small to cover the fee");
+  return fee.toString();
+}
+
+export function maximumSwapInputBase(balanceBase: string): string {
+  if (!/^\d+$/.test(balanceBase)) throw new Error("Balance must be an unsigned base-unit integer");
+  const balance = BigInt(balanceBase);
+  let amount = balance * SWAP_FEE_DENOMINATOR / (SWAP_FEE_DENOMINATOR + BigInt(SWAP_FEE_BPS));
+  while (amount > 0n) {
+    const fee = (amount * BigInt(SWAP_FEE_BPS) + SWAP_FEE_DENOMINATOR - 1n) / SWAP_FEE_DENOMINATOR;
+    if (fee < amount && amount + fee <= balance) break;
+    amount -= 1n;
+  }
+  return amount.toString();
 }
 
 export function calculateSwapOutputBase(input: {

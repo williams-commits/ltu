@@ -78,6 +78,7 @@ import {
 } from "@/lib/client/keystore";
 import { ASSET_DECIMALS, FEES, NETWORK, type Chain } from "@/lib/constants";
 import { ASSET_METADATA, getAssetName, getAssetSymbol, isAsset, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import { calculateSwapFeeBase, maximumSwapInputBase, SWAP_FEE_BPS } from "@/lib/swap-engine";
 import { getExplorerNetwork } from "@/lib/explorer-networks";
 import {
   emptyCurrencyPairs,
@@ -162,7 +163,7 @@ type InternalSwapQuote = {
   inputTreasuryAddress: string;
   nonce: number;
   expiresAt: string;
-  feeBase: "0";
+  feeBase: string;
   network: typeof NETWORK;
 };
 type SupportMessageRow = {
@@ -2039,18 +2040,23 @@ export default function WalletApp() {
         typeof result.amountOutBase !== "string" ||
         typeof result.fromPriceUsd !== "string" ||
         typeof result.toPriceUsd !== "string" ||
+        typeof result.feeBase !== "string" ||
+        !/^\d+$/.test(result.feeBase) ||
         typeof result.fromAddress !== "string" ||
         typeof result.inputTreasuryAddress !== "string" ||
         typeof result.nonce !== "number" ||
         !Number.isSafeInteger(result.nonce) ||
         typeof result.expiresAt !== "string" ||
-        result.feeBase !== "0" ||
         result.network !== NETWORK
       ) {
         throw new Error("Swap quote returned an invalid response.");
       }
       const expectedInput = amountToBase(swapAmount, swapFromAsset);
-      if (result.amountInBase !== expectedInput || !/^[1-9]\d*$/.test(result.amountOutBase)) {
+      if (
+        result.amountInBase !== expectedInput ||
+        result.feeBase !== calculateSwapFeeBase(expectedInput) ||
+        !/^[1-9]\d*$/.test(result.amountOutBase)
+      ) {
         throw new Error("Swap quote does not match the entered amount.");
       }
       const expiresAt = Date.parse(result.expiresAt);
@@ -2069,7 +2075,7 @@ export default function WalletApp() {
         inputTreasuryAddress: result.inputTreasuryAddress,
         nonce: result.nonce,
         expiresAt: result.expiresAt,
-        feeBase: "0",
+        feeBase: result.feeBase,
         network: NETWORK,
       });
       setSwapQuoteExpired(false);
@@ -2282,9 +2288,13 @@ export default function WalletApp() {
   const filteredTokenPickerAssets = useMemo(() => {
     const search = tokenPickerSearch.trim().toLowerCase();
     return marketAssets.filter((asset) =>
-      `${asset.symbol} ${asset.name}`.toLowerCase().includes(search),
+      `${asset.symbol} ${asset.name}`.toLowerCase().includes(search) &&
+      (
+        tokenPickerTarget === "detail" ||
+        (asset.walletSupported && getAssetForMarketQuote(asset) !== undefined)
+      ),
     );
-  }, [marketAssets, tokenPickerSearch]);
+  }, [marketAssets, tokenPickerSearch, tokenPickerTarget]);
   const perpsPairs = PERPS_PAIR_OPTIONS.flatMap((option) => {
     const asset = marketAssets.find((marketAsset) => marketAsset.symbol === option.symbol);
     return asset ? [{ ...option, asset }] : [];
@@ -2298,6 +2308,7 @@ export default function WalletApp() {
       return false;
     }
   })();
+  const swapMaxInputBase = maximumSwapInputBase(balances[swapFromAsset]);
   const swapQuoteIsActive = Boolean(swapQuote && !swapQuoteExpired);
   const filteredPerpsPairs = perpsPairs.filter((pair) =>
     `${pair.symbol}-USD ${pair.asset.name}`.toLowerCase().includes(perpsPairSearch.trim().toLowerCase()),
@@ -3761,13 +3772,17 @@ export default function WalletApp() {
           <section className="swap-pair-card" aria-label="Swap pair">
             <div className="swap-side">
               <div className="swap-side-meta">
-                <span className="swap-network-label" aria-label="Simulated Ult Network ledger"><i />Ult Network · Simulation</span>
+                <span className="swap-network-label" aria-label="Simulated Ult Network ledger"><i />Ult Network</span>
                 <button
                   type="button"
                   className="swap-max-button"
-                  onClick={() => setSwapAmount(formatBase(balances[swapFromAsset], swapFromAsset, ASSET_DECIMALS[swapFromAsset]))}
+                  onClick={() => setSwapAmount(formatBase(
+                    swapMaxInputBase,
+                    swapFromAsset,
+                    ASSET_DECIMALS[swapFromAsset],
+                  ))}
                 >
-                  Max {formatBase(balances[swapFromAsset], swapFromAsset)} {swapFromAsset}
+                  Max {formatBase(swapMaxInputBase, swapFromAsset)} {swapFromAsset}
                 </button>
               </div>
               <div className="swap-main-row">
@@ -3810,7 +3825,7 @@ export default function WalletApp() {
             </button>
             <div className="swap-side swap-side-destination">
               <div className="swap-side-meta">
-                <span className="swap-network-label" aria-label="Simulated Ult Network ledger"><i />Ult Network · Simulation</span>
+                <span className="swap-network-label" aria-label="Simulated Ult Network ledger"><i />Ult Network</span>
               </div>
               <div className="swap-main-row">
                 <div className="swap-token-control">
@@ -3857,9 +3872,14 @@ export default function WalletApp() {
           <p className="swap-availability-note">Swaps exchange internal ledger balances against funded treasury inventory using fresh market prices. This simulated transaction is not broadcast to a public chain.</p>
           {swapQuoteIsActive && swapQuote && (
             <section className="swap-quote-summary" aria-label="Swap quote details">
-              <div><span>You pay</span><b>{formatBase(swapQuote.amountInBase, swapQuote.fromAsset, ASSET_DECIMALS[swapQuote.fromAsset])} {getAssetSymbol(swapQuote.fromAsset)}</b></div>
+              <div><span>You swap</span><b>{formatBase(swapQuote.amountInBase, swapQuote.fromAsset, ASSET_DECIMALS[swapQuote.fromAsset])} {getAssetSymbol(swapQuote.fromAsset)}</b></div>
               <div><span>You receive</span><b>{formatBase(swapQuote.amountOutBase, swapQuote.toAsset, ASSET_DECIMALS[swapQuote.toAsset])} {getAssetSymbol(swapQuote.toAsset)}</b></div>
-              <div><span>Swap fee</span><b>None</b></div>
+              <div><span>Swap fee ({(SWAP_FEE_BPS / 100).toFixed(2)}%)</span><b>{formatBase(swapQuote.feeBase, swapQuote.fromAsset, ASSET_DECIMALS[swapQuote.fromAsset])} {getAssetSymbol(swapQuote.fromAsset)}</b></div>
+              <div><span>Total debit</span><b>{formatBase(
+                (BigInt(swapQuote.amountInBase) + BigInt(swapQuote.feeBase)).toString(),
+                swapQuote.fromAsset,
+                ASSET_DECIMALS[swapQuote.fromAsset],
+              )} {getAssetSymbol(swapQuote.fromAsset)}</b></div>
               <small>Quote valid until {new Date(swapQuote.expiresAt).toLocaleTimeString()} · Internal ledger only</small>
             </section>
           )}
@@ -3878,7 +3898,7 @@ export default function WalletApp() {
                   setSwapError("");
                 }}
               />
-              <p>This signs two balanced simulated ledger entries. No public-chain transaction or gas fee is created.</p>
+              <p>The {(SWAP_FEE_BPS / 100).toFixed(2)}% input fee is added to your debit and credited to the internal fee collector. No public-chain transaction or gas fee is created.</p>
             </section>
           )}
 
@@ -4144,7 +4164,7 @@ export default function WalletApp() {
             placeholder="Search tokens"
           />
         </label>
-        <h3 className="swap-token-section-title">All tokens</h3>
+        <h3 className="swap-token-section-title">{tokenPickerTarget === "detail" ? "All tokens" : "Wallet tokens"}</h3>
         {tokenPickerTarget === "swap-to" && (
           <p className="swap-token-liquidity-status" role="status">
             {swapLiquidityLoading
@@ -4162,11 +4182,6 @@ export default function WalletApp() {
               ? walletAsset === swapToAsset
               : tokenPickerTarget === "swap-to" && walletAsset === swapFromAsset;
             const hasSwapOutputLiquidity = walletAsset !== undefined && swapLiquidityAssets.includes(walletAsset);
-            const outputLiquidityUnavailable = tokenPickerTarget === "swap-to" &&
-              walletSupported &&
-              !swapLiquidityLoading &&
-              !swapLiquidityError &&
-              !hasSwapOutputLiquidity;
             const optionDisabled = tokenPickerTarget !== "detail" && (
               !walletSupported ||
               sameAsOtherSwapAsset ||
@@ -4178,10 +4193,25 @@ export default function WalletApp() {
                   <AssetLogo symbol={asset.symbol} asset={walletAsset} size="sm" />
                   <span className="swap-token-option-copy">
                     <b>{asset.symbol}</b>
-                    <small>{asset.name}{walletSupported ? " · Wallet asset" : " · Market only"}</small>
+                    <small>{asset.name}</small>
                   </span>
                   <span className="swap-token-option-balance">
-                    {tokenPickerTarget !== "detail" && walletSupported && walletAsset && !sameAsOtherSwapAsset
+                    {tokenPickerTarget === "swap-to" && walletSupported && walletAsset && !sameAsOtherSwapAsset
+                      ? (
+                        <>
+                          <b>{formatBase(balances[walletAsset], walletAsset)} {walletAsset}</b>
+                          <small>
+                            {swapLiquidityLoading
+                              ? "Checking liquidity"
+                              : swapLiquidityError
+                                ? "Liquidity unavailable"
+                                : hasSwapOutputLiquidity
+                                  ? "Liquidity available"
+                                  : "No liquidity available"}
+                          </small>
+                        </>
+                      )
+                      : tokenPickerTarget !== "detail" && walletSupported && walletAsset && !sameAsOtherSwapAsset
                       ? (
                         <>
                           <b>{formatBase(balances[walletAsset], walletAsset)} {walletAsset}</b>
@@ -4190,18 +4220,6 @@ export default function WalletApp() {
                       )
                       : sameAsOtherSwapAsset
                         ? <small>Already selected</small>
-                        : tokenPickerTarget === "swap-to"
-                          ? (
-                            <small>
-                              {swapLiquidityLoading
-                                ? "Checking liquidity"
-                                : swapLiquidityError
-                                  ? "Liquidity unavailable"
-                                  : outputLiquidityUnavailable
-                                    ? "No treasury liquidity"
-                                    : "Treasury funded"}
-                            </small>
-                          )
                         : (
                           <>
                             <b>{asset.priceUsd === null ? "Unavailable" : formatUsd(asset.priceUsd)}</b>

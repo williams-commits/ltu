@@ -9,7 +9,13 @@ import { treasuryAddress } from "@/lib/treasury";
 import { ASSET_METADATA, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 import { compatibleWalletChains } from "@/lib/address";
 import { humanAmountToBase } from "@/lib/amount";
-import { balanceFromEntries, calculateSwapOutputBase, readFreshSwapPrices, SWAP_QUOTE_TTL_MS } from "@/lib/swap-engine";
+import {
+  balanceFromEntries,
+  calculateSwapFeeBase,
+  calculateSwapOutputBase,
+  readFreshSwapPrices,
+  SWAP_QUOTE_TTL_MS,
+} from "@/lib/swap-engine";
 
 export async function POST(request: NextRequest) {
   const walletId = await getSessionWallet();
@@ -29,6 +35,12 @@ export async function POST(request: NextRequest) {
     amountInBase = humanAmountToBase(parsed.data.amount, fromAsset);
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid amount" }, { status: 400 });
+  }
+  let feeBase: string;
+  try {
+    feeBase = calculateSwapFeeBase(amountInBase);
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Swap amount cannot cover the fee" }, { status: 422 });
   }
 
   const [user, transferLock, sourceWallet, destinationWallet, priceCache] = await Promise.all([
@@ -64,8 +76,8 @@ export async function POST(request: NextRequest) {
       include: { entries: { select: { amountBase: true } } },
     }),
   ]);
-  if (balanceFromEntries(inputAccount?.entries ?? []) < BigInt(amountInBase)) {
-    return NextResponse.json({ error: "Insufficient balance for this swap" }, { status: 409 });
+  if (balanceFromEntries(inputAccount?.entries ?? []) < BigInt(amountInBase) + BigInt(feeBase)) {
+    return NextResponse.json({ error: "Insufficient balance for this swap and fee" }, { status: 409 });
   }
   const reserveBase = balanceFromEntries(outputAccount?.entries ?? []);
   let amountOutBase: string;
@@ -94,6 +106,7 @@ export async function POST(request: NextRequest) {
       fromAsset,
       toAsset,
       amountInBase,
+      feeBase,
       amountOutBase,
       fromPriceUsd: prices.fromPriceUsd,
       toPriceUsd: prices.toPriceUsd,
@@ -107,6 +120,7 @@ export async function POST(request: NextRequest) {
     fromAsset,
     toAsset,
     amountInBase,
+    feeBase,
     amountOutBase,
     fromPriceUsd: prices.fromPriceUsd,
     toPriceUsd: prices.toPriceUsd,
@@ -115,7 +129,6 @@ export async function POST(request: NextRequest) {
     inputTreasuryAddress: treasuryAddress(adminWallet, ASSET_METADATA[fromAsset].chain),
     nonce,
     expiresAt: quote.expiresAt.toISOString(),
-    feeBase: "0",
     network: "ult-demo-1",
   });
 }

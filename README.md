@@ -79,7 +79,7 @@ USDT variants are distinct assets and cannot be interchanged across networks. Th
 
 The market-only native assets ADA, SUI, and ZEC still require their own chain derivation and transaction support. FUL remains market-only because the configured market provider ID currently returns 404 and its canonical token contract has not been verified.
 
-Explorer profiles provide chain-appropriate external address/transaction links. In-app public-chain lookup remains limited to Bitcoin, Ethereum, and Solana; wallet sends and swaps are internal-ledger activity only. Swaps use fresh CoinGecko prices, a 30-second wallet-bound quote, user signature confirmation, and available ADMIN_TREASURY inventory; the receive-token picker disables assets with no treasury inventory, and each quote rechecks the requested amount against the current reserve. Their two balanced journal legs commit atomically. The seed provisions finite internal-genesis reserves for every wallet-supported asset; these are simulated ledger balances, not real or redeemable crypto. Assets with zero drip configuration remain unavailable from the faucet. No separate swap fee is charged and no swap is broadcast to a public chain. Cross-chain public bridges are not implemented.
+Explorer profiles provide chain-appropriate external address/transaction links. In-app public-chain lookup remains limited to Bitcoin, Ethereum, and Solana; wallet sends and swaps are internal-ledger activity only. Swaps use fresh CoinGecko prices, a 30-second wallet-bound quote, user signature confirmation, and available ADMIN_TREASURY inventory; the receive-token picker disables assets with no treasury inventory, and each quote rechecks the requested amount against the current reserve. A 0.30% fee is charged in the input asset in addition to the swap amount and credited to the internal fee collector; the quote and signed transaction include the exact fee, and the wallet summary shows the total debit. Both swap legs and the fee journal entries commit atomically. The seed provisions finite internal-genesis reserves for every wallet-supported asset; these are simulated ledger balances, not real or redeemable crypto. Assets with zero drip configuration remain unavailable from the faucet. No public-chain swap or gas fee is charged. Cross-chain public bridges are not implemented.
 
 ## Wallet walkthrough
 
@@ -89,7 +89,7 @@ Explorer profiles provide chain-appropriate external address/transaction links. 
 4. Users cannot self-credit balances or claim faucet funds; Top up buttons open Support, and balances are credited only through authorized asset sends.
 5. Watch wallet A move Pending → Confirming → Confirmed.
 6. Wallet A sends to wallet B and opens the transaction in `/terminal`.
-7. With current market prices and sufficient funded treasury inventory, request a swap quote, review the exact output, confirm with the wallet passcode, and verify both ledger legs in activity. The swap remains internal simulation, not a public-chain trade.
+7. With current market prices and sufficient funded treasury inventory, request a swap quote, review the output and 0.30% input-asset fee, confirm with the wallet passcode, and verify the balanced ledger entries in activity. The swap remains internal simulation, not a public-chain trade.
 8. Restore wallet A in a fresh/incognito profile; balances reappear.
 9. Run reconciliation from the admin console and verify PASS.
 

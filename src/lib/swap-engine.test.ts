@@ -1,12 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
   balanceFromEntries,
+  calculateSwapFeeBase,
   calculateSwapOutputBase,
+  maximumSwapInputBase,
   readFreshSwapPrices,
+  SWAP_FEE_BPS,
   SWAP_MARKET_MAX_AGE_MS,
 } from "./swap-engine";
 
 describe("internal swap arithmetic", () => {
+  it("calculates a rounded-up input fee and the largest fee-inclusive input", () => {
+    expect(SWAP_FEE_BPS).toBe(30);
+    expect(calculateSwapFeeBase("1000000")).toBe("3000");
+    expect(calculateSwapFeeBase("2")).toBe("1");
+    expect(() => calculateSwapFeeBase("1")).toThrow(/too small/i);
+    expect(maximumSwapInputBase("1000000")).toBe("997008");
+    expect(maximumSwapInputBase("2")).toBe("0");
+    expect(maximumSwapInputBase("3")).toBe("2");
+    expect(BigInt(maximumSwapInputBase("1000000")) +
+      BigInt(calculateSwapFeeBase(maximumSwapInputBase("1000000")))).toBe(1000000n);
+  });
+
   it("converts between assets with different decimal scales using integer arithmetic", () => {
     expect(calculateSwapOutputBase({
       amountInBase: "1000000",

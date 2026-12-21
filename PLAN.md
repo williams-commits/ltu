@@ -668,6 +668,21 @@
   - [x] Clear stale quote/confirmation state when starting the asset-specific swap; disable Swap for market-only assets.
   - Acceptance: opening Swap from a supported token detail displays that token as the selected source; opening Swap from general navigation retains its existing default behavior.
   - Final result: lint, typecheck, targeted swap API/integration tests, production build, and diff checks pass.
+- [x] Phase 107: Show allowed wallet assets in swap selectors
+  - [x] Filter swap and receive selectors to wallet-supported market listings while preserving market-only listings in token detail search.
+  - [x] Keep output selection tied to live treasury inventory and show reserve availability in the picker.
+  - [x] Verify every supported wallet asset maps to exactly one market-catalog wallet action entry.
+  - Acceptance: swap selectors show every allowed wallet token, omit market-only assets, preserve distinct network-specific USDT variants, and only enable funded outputs.
+  - Final result: all 27 supported wallet assets map exactly once; focused tests, lint, typecheck, production build, and diff checks pass.
+- [x] Phase 108: Add signed in-asset swap fees
+  - [x] Calculate a 0.30% fee using integer base-unit arithmetic and include it in fresh wallet-bound quotes.
+  - [x] Bind the exact fee in the wallet signature and settle it atomically to the input asset's FEE_COLLECTOR account.
+  - [x] Display the fee and total debit, and account for the fee in the Max amount.
+  - [x] Apply the additive Prisma migration and verify settlement, fee collection, and replay behavior.
+  - [x] Run tests, lint, typecheck, production build, migration status, and diff checks.
+  - Acceptance: a valid swap debits amount plus fee, treasury receives only the amount exchanged, FEE_COLLECTOR receives the fee, and both transaction legs plus fee journal rows commit atomically; tampering or insufficient fee balance rejects before settlement.
+  - Decision: charge 30 basis points (0.30%) of the swapped input amount, rounded up to the nearest base unit and added to the debit; output amount is calculated from the full swap amount.
+  - Final result: database-backed settlement confirms the input account is debited by amount plus fee, ADMIN_TREASURY receives the swapped amount, and FEE_COLLECTOR receives the exact fee; transaction replay remains idempotent and fee tampering is rejected. Migration is applied; all 141 tests, lint, typecheck, production build, migration status, and diff checks pass.
 
 ## Baseline Decisions
 
@@ -677,6 +692,7 @@
 - Explorer: BTC/ETH/SOL public-chain data is read-only and separate from Ult wallet records; internal transfers are not broadcast to those networks.
 - Network expansion: native coins and same-symbol tokens are separate ledger assets; USDT identity always includes its network. Existing wallet IDs stay anchored to the current Ethereum address.
 - Swap safety: internal ledger swaps require fresh CoinGecko prices and funded ADMIN_TREASURY inventory, are signed and recorded atomically, and remain explicitly simulated on the Ult internal ledger. They are never represented as public-chain execution or real-funds settlement.
+- Swap fee: internal swaps charge 30 basis points (0.30%) in the input asset, in addition to the swapped amount; fee calculation rounds up to one base unit and is credited to FEE_COLLECTOR.
 
 ## NEXT STEPS
 

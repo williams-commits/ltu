@@ -29,6 +29,7 @@ const quote = {
   fromAsset: "USDC",
   toAsset: "ETH",
   amountInBase: "1000000",
+  feeBase: "3000",
   amountOutBase: "500000000000000",
   fromAddress: "user-address",
   toAddress: "user-address",
@@ -43,7 +44,7 @@ const payload = {
   to: "treasury-address",
   asset: "USDC",
   amountBase: "1000000",
-  feeBase: "0",
+  feeBase: "3000",
   nonce: 1,
   ts: new Date().toISOString(),
   swap: {
@@ -94,6 +95,20 @@ describe("internal swap submission API", () => {
     const response = await POST(request({
       quoteId: "quote-1",
       payload: { ...payload, swap: { ...payload.swap, toAsset: "BTC" } },
+      signature: "signature",
+    }));
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toMatch(/do not match the quote/i);
+  });
+
+  it("rejects a signature that changes the quoted swap fee", async () => {
+    mocks.getSessionWallet.mockResolvedValue("wallet-1");
+    mocks.swapQuoteFindUnique.mockResolvedValue(quote);
+
+    const response = await POST(request({
+      quoteId: "quote-1",
+      payload: { ...payload, feeBase: "0" },
       signature: "signature",
     }));
 

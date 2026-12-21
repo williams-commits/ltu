@@ -18,14 +18,22 @@ const prisma = new PrismaClient();
 const runId = randomUUID();
 const testTransactionPrefix = `swap-integration:${runId}:`;
 const amountInBase = "1000000";
+const feeBase = "3000";
 const amountOutBase = "500000000000000";
 let wallet: Awaited<ReturnType<typeof deriveWallet>>;
 let quoteId: string;
+let userUsdcAccountId: string;
+let adminUsdcAccountId: string;
+let usdcFeeCollectorAccountId: string;
 let originalTransferLock: string | null = null;
 let originalTransferLockExists = false;
 let transferLockTouched = false;
 
-async function ensureAccount(kind: "USER" | "GENESIS_SUPPLY" | "ADMIN_TREASURY", asset: Asset, walletId?: string) {
+async function ensureAccount(
+  kind: "USER" | "GENESIS_SUPPLY" | "ADMIN_TREASURY" | "FEE_COLLECTOR",
+  asset: Asset,
+  walletId?: string,
+) {
   const account = await prisma.account.findFirst({
     where: { kind, asset, walletId: walletId ?? null },
   });
@@ -94,11 +102,16 @@ describe("internal swap settlement integration", () => {
     const userUsdc = await ensureAccount("USER", "USDC", wallet.walletId);
     const genesisUsdc = await ensureAccount("GENESIS_SUPPLY", "USDC");
     const genesisEth = await ensureAccount("GENESIS_SUPPLY", "ETH");
+    const adminUsdc = await ensureAccount("ADMIN_TREASURY", "USDC");
     const adminEth = await ensureAccount("ADMIN_TREASURY", "ETH");
+    const usdcFeeCollector = await ensureAccount("FEE_COLLECTOR", "USDC");
+    userUsdcAccountId = userUsdc.id;
+    adminUsdcAccountId = adminUsdc.id;
+    usdcFeeCollectorAccountId = usdcFeeCollector.id;
     const adminWallet = await deriveWallet(getAdminMnemonic());
     await createFixtureFunding({
       asset: "USDC",
-      amountBase: amountInBase,
+      amountBase: (BigInt(amountInBase) + BigInt(feeBase)).toString(),
       from: `swap-fixture-genesis:${runId}`,
       to: wallet.eth.address,
       debitAccountId: genesisUsdc.id,
@@ -120,6 +133,7 @@ describe("internal swap settlement integration", () => {
         fromAsset: "USDC",
         toAsset: "ETH",
         amountInBase,
+        feeBase,
         amountOutBase,
         fromPriceUsd: "1",
         toPriceUsd: "2000",
@@ -152,7 +166,7 @@ describe("internal swap settlement integration", () => {
       to: treasuryAddress(adminWallet, "ETH"),
       asset: "USDC",
       amountBase: amountInBase,
-      feeBase: "0",
+      feeBase,
       nonce: 1,
       ts: new Date().toISOString(),
       swap: {
@@ -185,7 +199,14 @@ describe("internal swap settlement integration", () => {
     expect(execution).not.toBeNull();
     expect(execution?.inputTransaction.type).toBe("SWAP");
     expect(execution?.outputTransaction.type).toBe("SWAP");
+    expect(execution?.inputTransaction.feeBase).toBe(feeBase);
     expect(execution?.inputTransaction.entries.reduce((sum, entry) => sum + BigInt(entry.amountBase), 0n)).toBe(0n);
+    expect(execution?.inputTransaction.entries).toHaveLength(3);
+    const inputEntries = execution?.inputTransaction.entries ?? [];
+    expect(inputEntries.find((entry) => entry.accountId === userUsdcAccountId)?.amountBase)
+      .toBe(`-${BigInt(amountInBase) + BigInt(feeBase)}`);
+    expect(inputEntries.find((entry) => entry.accountId === adminUsdcAccountId)?.amountBase).toBe(amountInBase);
+    expect(inputEntries.find((entry) => entry.accountId === usdcFeeCollectorAccountId)?.amountBase).toBe(feeBase);
     expect(execution?.outputTransaction.entries.reduce((sum, entry) => sum + BigInt(entry.amountBase), 0n)).toBe(0n);
     const walletAccounts = await prisma.account.findMany({
       where: { walletId: wallet.walletId, kind: "USER" },

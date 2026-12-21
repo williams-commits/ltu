@@ -89,14 +89,15 @@ describe("internal swap quote API", () => {
       fromAsset: "USDC",
       toAsset: "ETH",
       amountInBase: "1000000",
+      feeBase: "3000",
       amountOutBase: "500000000000000",
       nonce: 1,
-      feeBase: "0",
       network: "ult-demo-1",
     });
     expect(mocks.swapQuoteCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         walletId: "wallet-1",
+        feeBase: "3000",
         fromPriceUsd: "1",
         toPriceUsd: "2000",
       }),
@@ -114,6 +115,20 @@ describe("internal swap quote API", () => {
 
     expect(response.status).toBe(409);
     expect((await response.json()).error).toMatch(/treasury inventory is too low/i);
+    expect(mocks.swapQuoteCreate).not.toHaveBeenCalled();
+  });
+
+  it("requires the input balance to also cover the fee", async () => {
+    setupQuote();
+    mocks.accountFindFirst
+      .mockReset()
+      .mockResolvedValueOnce({ entries: [{ amountBase: "1000000" }] })
+      .mockResolvedValueOnce({ entries: [{ amountBase: "1000000000000000000" }] });
+
+    const response = await POST(request({ fromAsset: "USDC", toAsset: "ETH", amount: "1" }));
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/swap and fee/i);
     expect(mocks.swapQuoteCreate).not.toHaveBeenCalled();
   });
 

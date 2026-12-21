@@ -9,7 +9,7 @@ import { getAdminMnemonic } from "@/lib/platform";
 import { canonicalPayload, NETWORK, simHash, verifySenderSignature, type SignedPayload } from "@/lib/ledger";
 import { signTreasuryPayload, treasuryAddress } from "@/lib/treasury";
 import { compatibleWalletChains } from "@/lib/address";
-import { balanceFromEntries } from "@/lib/swap-engine";
+import { balanceFromEntries, calculateSwapFeeBase } from "@/lib/swap-engine";
 import type { Asset } from "@/lib/constants";
 
 const requestSchema = z.object({
@@ -21,7 +21,7 @@ const requestSchema = z.object({
     to: z.string(),
     asset: z.enum(SUPPORTED_ASSETS),
     amountBase: z.string().regex(/^[1-9]\d{0,77}$/),
-    feeBase: z.literal("0"),
+    feeBase: z.string().regex(/^(0|[1-9]\d{0,77})$/),
     nonce: z.number().int().positive(),
     ts: z.string().datetime(),
     swap: z.object({
@@ -63,6 +63,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Swap quote expired; request a new quote" }, { status: 410 });
   }
   const activeQuote = quote;
+  let expectedFeeBase: string;
+  try {
+    expectedFeeBase = calculateSwapFeeBase(activeQuote.amountInBase);
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Swap quote fee is invalid" }, { status: 400 });
+  }
+  if (activeQuote.feeBase !== expectedFeeBase) {
+    return NextResponse.json({ error: "Swap quote fee is invalid" }, { status: 409 });
+  }
   const payload = parsed.data.payload as SignedPayload;
   const payloadSwap = payload.swap;
   if (!payloadSwap) return NextResponse.json({ error: "Signed swap details are missing" }, { status: 400 });
@@ -84,6 +93,7 @@ export async function POST(request: NextRequest) {
     payload.to !== sourceTreasuryAddress ||
     payload.asset !== activeQuote.fromAsset ||
     payload.amountBase !== activeQuote.amountInBase ||
+    payload.feeBase !== activeQuote.feeBase ||
     payloadSwap.quoteId !== intent.quoteId ||
     payloadSwap.fromAsset !== intent.fromAsset ||
     payloadSwap.toAsset !== intent.toAsset ||
@@ -160,7 +170,7 @@ export async function POST(request: NextRequest) {
       if (currentLock?.value === "true") throw new SwapExecutionError("Transfers and swaps are temporarily locked", 423);
 
       async function getOrCreateAccount(
-        kind: "USER" | "ADMIN_TREASURY",
+        kind: "USER" | "ADMIN_TREASURY" | "FEE_COLLECTOR",
         asset: Asset,
         accountWalletId: string | null,
       ) {
@@ -177,9 +187,10 @@ export async function POST(request: NextRequest) {
 
       const inputUser = await getOrCreateAccount("USER", activeQuote.fromAsset, walletId);
       const inputTreasury = await getOrCreateAccount("ADMIN_TREASURY", activeQuote.fromAsset, null);
+      const inputFeeCollector = await getOrCreateAccount("FEE_COLLECTOR", activeQuote.fromAsset, null);
       const outputTreasury = await getOrCreateAccount("ADMIN_TREASURY", activeQuote.toAsset, null);
       const outputUser = await getOrCreateAccount("USER", activeQuote.toAsset, walletId);
-      const accountIds = [inputUser.id, inputTreasury.id, outputTreasury.id, outputUser.id].sort();
+      const accountIds = [inputUser.id, inputTreasury.id, inputFeeCollector.id, outputTreasury.id, outputUser.id].sort();
       await tx.$queryRaw`SELECT "id" FROM "Account" WHERE "id" IN (${Prisma.join(accountIds)}) ORDER BY "id" FOR UPDATE`;
 
       const [inputEntries, outputEntries] = await Promise.all([
@@ -192,8 +203,8 @@ export async function POST(request: NextRequest) {
           select: { amountBase: true },
         }),
       ]);
-      if (balanceFromEntries(inputEntries) < BigInt(activeQuote.amountInBase)) {
-        throw new SwapExecutionError("Insufficient balance for this swap", 409);
+      if (balanceFromEntries(inputEntries) < BigInt(activeQuote.amountInBase) + BigInt(activeQuote.feeBase)) {
+        throw new SwapExecutionError("Insufficient balance for this swap and fee", 409);
       }
       if (balanceFromEntries(outputEntries) < BigInt(activeQuote.amountOutBase)) {
         throw new SwapExecutionError("Treasury output inventory changed; request a new quote", 409);
@@ -228,7 +239,7 @@ export async function POST(request: NextRequest) {
           to: payload.to,
           asset: payload.asset,
           amountBase: payload.amountBase,
-          feeBase: "0",
+          feeBase: activeQuote.feeBase,
           nonce: payload.nonce,
           signedPayload: canonicalPayload(payload),
           signature: parsed.data.signature,
@@ -236,6 +247,7 @@ export async function POST(request: NextRequest) {
           ts: new Date(payload.ts),
         },
       });
+      const inputTotalDebitBase = (BigInt(activeQuote.amountInBase) + BigInt(activeQuote.feeBase)).toString();
       const outputTransaction = await tx.transaction.create({
         data: {
           simHash: finalOutputHash,
@@ -254,8 +266,9 @@ export async function POST(request: NextRequest) {
       });
       await tx.journalEntry.createMany({
         data: [
-          { txId: inputTransaction.id, accountId: inputUser.id, amountBase: `-${activeQuote.amountInBase}`, asset: activeQuote.fromAsset },
+          { txId: inputTransaction.id, accountId: inputUser.id, amountBase: `-${inputTotalDebitBase}`, asset: activeQuote.fromAsset },
           { txId: inputTransaction.id, accountId: inputTreasury.id, amountBase: activeQuote.amountInBase, asset: activeQuote.fromAsset },
+          { txId: inputTransaction.id, accountId: inputFeeCollector.id, amountBase: activeQuote.feeBase, asset: activeQuote.fromAsset },
           { txId: outputTransaction.id, accountId: outputTreasury.id, amountBase: `-${activeQuote.amountOutBase}`, asset: activeQuote.toAsset },
           { txId: outputTransaction.id, accountId: outputUser.id, amountBase: activeQuote.amountOutBase, asset: activeQuote.toAsset },
         ],
@@ -281,6 +294,7 @@ export async function POST(request: NextRequest) {
             fromAsset: activeQuote.fromAsset,
             toAsset: activeQuote.toAsset,
             amountInBase: activeQuote.amountInBase,
+            feeBase: activeQuote.feeBase,
             amountOutBase: activeQuote.amountOutBase,
             inputSimHash: result.inputSimHash,
             outputSimHash: result.outputSimHash,

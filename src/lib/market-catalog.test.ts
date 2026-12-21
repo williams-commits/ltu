@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MARKET_ASSET_CATALOG } from "./market-catalog";
-import { ASSET_METADATA } from "./asset-metadata";
+import { ASSET_METADATA, SUPPORTED_ASSETS } from "./asset-metadata";
 
 describe("network-specific market assets", () => {
   it("keeps each USDT quote tied to the correct wallet asset variant", () => {
@@ -53,6 +53,19 @@ describe("network-specific market assets", () => {
       const metadata = ASSET_METADATA[asset as keyof typeof ASSET_METADATA];
       if (metadata.kind !== "token") throw new Error(`${symbol} must be token metadata`);
       expect(metadata.contractAddress).toMatch(/^(?:0x[0-9a-f]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/i);
+    }
+  });
+
+  it("includes each wallet-supported asset exactly once in wallet action pickers", () => {
+    for (const asset of SUPPORTED_ASSETS) {
+      const metadata = ASSET_METADATA[asset];
+      const matches = MARKET_ASSET_CATALOG.filter((listing) =>
+        listing.walletSupported &&
+        (listing.walletAssets
+          ? listing.walletAssets.includes(asset)
+          : listing.symbol === metadata.symbol),
+      );
+      expect(matches, `${asset} picker entry`).toHaveLength(1);
     }
   });
 });
