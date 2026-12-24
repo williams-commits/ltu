@@ -1538,7 +1538,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
                                                   void resetWalletBalance(row.walletId, asset);
                                                 }}
                                               >
-                                                Return to treasury
+                                                Return
                                               </Button>
                                             </div>
                                           );
