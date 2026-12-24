@@ -71,6 +71,13 @@ export type LiveExplorerNetwork = {
   transactions: LiveExplorerTransaction[];
 };
 
+export function hasPublicExplorerData(
+  network: LiveExplorerNetwork,
+): network is LiveExplorerNetwork & { status: "online" | "degraded" } {
+  return network.status !== "unavailable" &&
+    (network.height !== null || network.blocks.length > 0 || network.transactions.length > 0);
+}
+
 export type LiveExplorerSnapshot = {
   fetchedAt: string;
   networks: LiveExplorerNetwork[];

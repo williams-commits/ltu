@@ -50,10 +50,10 @@ function short(value: string) {
   return value.length > 22 ? `${value.slice(0, 10)}…${value.slice(-8)}` : value;
 }
 
-function formatTimestamp(value: string | null) {
-  if (!value) return "Time unavailable";
+function formatTimestamp(value: string | null): string | null {
+  if (!value) return null;
   const timestamp = new Date(value);
-  if (Number.isNaN(timestamp.getTime())) return "Time unavailable";
+  if (Number.isNaN(timestamp.getTime())) return null;
   return timestamp.toLocaleString(undefined, {
     month: "short",
     day: "numeric",
@@ -83,12 +83,12 @@ function publicStatusLabel(status: LiveExplorerTransaction["status"]) {
 }
 
 function walletTransactionLabel(type: string, networkName: string) {
-  if (type === "SWAP") return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} transaction`;
-  if (type === "EARN_DEPOSIT") return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} transaction`;
-  if (type === "EARN_WITHDRAW") return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} transaction`;
-  if (type === "EARN_REWARD") return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} transaction`;
+  if (type === "SWAP") return `${networkName} transaction`;
+  if (type === "EARN_DEPOSIT") return `${networkName} transaction`;
+  if (type === "EARN_WITHDRAW") return `${networkName} transaction`;
+  if (type === "EARN_REWARD") return `${networkName} transaction`;
   if (["ADMIN_SEND", "TRANSFER", "FAUCET", "RECEIVE"].includes(type)) {
-    return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} transaction`;
+    return `${networkName} transaction`;
   }
   return type.replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
 }
@@ -141,14 +141,18 @@ function publicTransactionType(transaction: LiveExplorerTransaction) {
 
 function publicTransactionDescription(transaction: LiveExplorerTransaction) {
   if (transaction.chain === "BTC") {
-    return `${transaction.inputCount ?? "—"} inputs · ${transaction.outputCount ?? "—"} outputs`;
+    const counts = [
+      transaction.inputCount === null ? null : `${transaction.inputCount} inputs`,
+      transaction.outputCount === null ? null : `${transaction.outputCount} outputs`,
+    ].filter((count): count is string => count !== null);
+    return counts.length > 0 ? counts.join(" · ") : null;
   }
   if (transaction.chain === "ETH") {
-    const sender = transaction.from ? short(transaction.from) : "Unknown sender";
+    const sender = transaction.from ? short(transaction.from) : null;
     const recipient = transaction.to ? short(transaction.to) : "Contract creation";
-    return <>{sender} <ArrowRight size={12} /> {recipient}</>;
+    return <>{sender}{sender && <ArrowRight size={12} />}{recipient}</>;
   }
-  return transaction.from ? `Fee payer ${short(transaction.from)}` : "Solana transaction";
+  return transaction.from ? `Fee payer ${short(transaction.from)}` : null;
 }
 
 function publicTransactionValue(transaction: LiveExplorerTransaction) {
@@ -159,7 +163,7 @@ function publicTransactionValue(transaction: LiveExplorerTransaction) {
   if (transaction.feeBase !== null) {
     return { label: "Fee", value: formatAssetAmount(transaction.feeBase, transaction.chain) };
   }
-  return { label: "Details", value: "Unavailable" };
+  return null;
 }
 
 function isPublicStatusMatch(status: string, transactionStatus: LiveExplorerTransaction["status"]) {
@@ -210,7 +214,11 @@ export default function TerminalPage() {
   }, [refresh]);
 
   const handleSnapshotChange = useCallback((snapshot: LiveExplorerSnapshot) => {
-    setPublicTransactions(snapshot.networks.flatMap((network) => network.transactions));
+    setPublicTransactions(
+      snapshot.networks
+        .filter((network) => network.status !== "unavailable")
+        .flatMap((network) => network.transactions),
+    );
   }, []);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
@@ -318,7 +326,7 @@ export default function TerminalPage() {
                 <SelectItem value="FAILED">Failed</SelectItem>
               </SelectContent>
             </Select>
-            <Button type="submit" size="sm"><Search size={14} />Search</Button>
+            <Button type="submit" size="default"><Search size={14} />Search</Button>
           </form>
         </CardHeader>
         <CardContent className="explorer-tx-list">
@@ -328,6 +336,12 @@ export default function TerminalPage() {
               const transaction = row.transaction;
               const profile = getExplorerNetwork(transaction.chain);
               const value = publicTransactionValue(transaction);
+              const description = publicTransactionDescription(transaction);
+              const timestamp = formatTimestamp(transaction.timestamp);
+              const block = transaction.blockHeight > 0
+                ? `Block/slot #${transaction.blockHeight.toLocaleString()}`
+                : null;
+              const publicMetadata = [timestamp, block].filter((item): item is string => item !== null);
               const detailsPath = `/terminal/tx/public/${transaction.chain}/${encodeURIComponent(transaction.id)}`;
               return (
                 <Link className="explorer-tx-row" href={detailsPath} key={`public:${transaction.chain}:${transaction.id}`}>
@@ -339,16 +353,21 @@ export default function TerminalPage() {
                     </div>
                     <small className="explorer-tx-id-label">{profile?.transactionIdLabel ?? "Transaction ID"} · Public chain</small>
                     <code title={transaction.id}>{transaction.id}</code>
-                    <span><b>{profile?.name ?? transaction.chain}</b> · {publicTransactionDescription(transaction)}</span>
-                    <small>{formatTimestamp(transaction.timestamp)} · Block/slot #{transaction.blockHeight.toLocaleString()}</small>
+                    <span>
+                      <b>{profile?.name ?? transaction.chain}</b>
+                      {description && <> · {description}</>}
+                    </span>
+                    {publicMetadata.length > 0 && <small>{publicMetadata.join(" · ")}</small>}
                   </div>
-                  <div className="explorer-tx-amount">
-                    <strong>{value.value}</strong>
-                    <small>{value.label}</small>
-                    {transaction.valueBase !== null && transaction.feeBase !== null && (
-                      <small>Fee {formatAssetAmount(transaction.feeBase, transaction.chain)}</small>
-                    )}
-                  </div>
+                  {value && (
+                    <div className="explorer-tx-amount">
+                      <strong>{value.value}</strong>
+                      <small>{value.label}</small>
+                      {transaction.valueBase !== null && transaction.feeBase !== null && (
+                        <small>Fee {formatAssetAmount(transaction.feeBase, transaction.chain)}</small>
+                      )}
+                    </div>
+                  )}
                   <ArrowRight className="explorer-open-icon" size={15} />
                 </Link>
               );
@@ -357,6 +376,11 @@ export default function TerminalPage() {
             const transaction = row.transaction;
             const profile = getExplorerNetwork(getExplorerChainForAsset(transaction.asset) ?? "");
             const networkName = profile?.name ?? getAssetDisplaySymbol(transaction.asset);
+            const timestamp = formatTimestamp(transaction.createdAt);
+            const block = transaction.blockHeight === null
+              ? null
+              : `Block/slot #${transaction.blockHeight.toLocaleString()}`;
+            const walletMetadata = [timestamp, block].filter((item): item is string => item !== null);
             return (
               <Link className="explorer-tx-row" href={`/terminal/tx/${encodeURIComponent(transaction.simHash)}`} key={`wallet:${transaction.simHash}`}>
                 <AssetLogo
@@ -374,7 +398,7 @@ export default function TerminalPage() {
                   <small className="explorer-tx-id-label">{walletTitleLabel(networkName)}</small>
                   <code title={transaction.simHash}>{transaction.simHash}</code>
                   <span><b>{networkName}</b> · {short(transaction.from)} <ArrowRight size={12} /> {short(transaction.to)}</span>
-                  <small>{formatTimestamp(transaction.createdAt)} · Block/slot #{transaction.blockHeight?.toLocaleString()}</small>
+                  {walletMetadata.length > 0 && <small>{walletMetadata.join(" · ")}</small>}
                 </div>
                 <div className="explorer-tx-amount">
                   <strong>{formatAssetAmount(transaction.amountBase, transaction.asset)}</strong>

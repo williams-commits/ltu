@@ -773,6 +773,18 @@
   - [ ] Full test suite green: 157/163 pass; six failures are the unrelated USDT network-specific display-label expectations in `asset-metadata.test.ts`.
   - Acceptance: each asset targets 10^31 simulated whole units; repeated seed runs do not duplicate supplemental allocations, and every Earn cap can accept up to its target supply subject to reserve backing.
   - Current state: capacity and seed changes are verified, including isolated fresh-seed and legacy top-up behavior. The full suite remains blocked by the noted pre-existing display-label failures; the project's existing development database was not modified.
+- [x] Phase 120: Restoring Explorer asset logos
+  - [x] Load validated market logo URLs in the Explorer routes and retain symbol/network fallbacks if an image fails.
+  - [x] Add the matching asset mark to public-chain and internal transaction detail headers.
+  - [x] Verify typecheck, lint, price API and Explorer tests (17 tests), and diff checks; the local prices API returned 30 logos.
+  - Acceptance: Explorer activity and its public/internal detail pages display asset logos from the existing price catalog, with a visible fallback for unavailable images.
+  - Current state: implementation and API data are verified; browser HMR was failing on the existing local dev server, so detail-page rendering was not manually confirmed.
+- [x] Phase 121: Hiding unavailable public Explorer data
+  - [x] Exclude unavailable or empty networks and block lists from Explorer cards.
+  - [x] Omit missing values, addresses, counts, timestamps, fees, and heights from public transaction rows and details.
+  - [x] Verify typecheck, lint, 10 focused Explorer tests, and diff checks.
+  - Acceptance: Explorer displays only public data that exists; null provider values do not appear as “Unavailable”, dashes, or fabricated placeholders.
+  - Current state: unavailable networks and individual missing fields are omitted; errors remain explicit when a provider request itself fails.
 
 ## Baseline Decisions
 
@@ -794,6 +806,7 @@
 - If an authenticated wallet and funded treasury are available, visually verify quote expiry, passcode confirmation, both swap activity legs, and the internal-ledger disclosure; do not create a wallet or execute a user swap solely for visual verification.
 - If an authenticated wallet is already available, visually verify the Perps screen and pair sheet without creating persistent wallet state.
 - If an authenticated wallet is available, visually verify the token detail page, token selector sheet, and Explore leaderboard against the supplied screenshots.
+- After restarting the local dev server, visually confirm Explorer token marks and public/internal transaction detail logos; the existing server's HMR WebSocket was returning invalid responses during this pass.
 - Re-check the loading splash on a physical mobile device if safe-area/browser chrome behavior needs confirmation.
 - Public-chain swap execution remains out of scope until a real provider, chain signing, broadcast, and verifiable settlement are selected and integrated.
 - Production rollout: apply the Prisma migrations, then run the normal seed with the configured admin/support mnemonics; supported assets receive finite simulated-genesis treasury reserves for swaps, while zero-drip faucet assets remain disabled.

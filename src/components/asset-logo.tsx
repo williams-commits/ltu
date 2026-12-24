@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { MarketAssetQuote } from "@/lib/market-catalog";
 import type { Asset } from "@/lib/constants";
 
@@ -42,23 +42,65 @@ const BuiltInAssetLogoUrls: Record<string, string> = {
   PALLADIUM: "/commodity-palladium.svg",
   SILVER: "/commodity-silver.svg",
 };
-const NetworkLogoUrls: Partial<Record<Asset, string>> = {
-  USDT_ETH: BuiltInAssetLogoUrls.ETH,
-  USDT_SOL: BuiltInAssetLogoUrls.SOL,
-  USDT_BNB: BuiltInAssetLogoUrls.BNB,
-  USDT_TRON: BuiltInAssetLogoUrls.TRX,
+const NetworkLogoSymbols: Partial<Record<Asset, string>> = {
+  USDT_ETH: "ETH",
+  USDT_SOL: "SOL",
+  USDT_BNB: "BNB",
+  USDT_TRON: "TRX",
 };
 
 export function AssetLogoProvider({
   assets,
   children,
 }: {
-  assets: readonly MarketAssetQuote[];
+  assets?: readonly MarketAssetQuote[];
   children: ReactNode;
 }) {
+  const [fetchedLogos, setFetchedLogos] = useState<ReadonlyMap<string, string>>(new Map());
+  useEffect(() => {
+    if (assets) return;
+    const controller = new AbortController();
+
+    async function loadLogos() {
+      const response = await fetch("/api/prices", { cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw new Error(`Asset logos could not be loaded (${response.status}).`);
+      const result: unknown = await response.json();
+      if (
+        typeof result !== "object" ||
+        result === null ||
+        !("marketAssets" in result) ||
+        !Array.isArray(result.marketAssets)
+      ) {
+        throw new Error("Asset logo response is invalid.");
+      }
+      const logos = new Map<string, string>();
+      for (const item of result.marketAssets) {
+        if (
+          typeof item === "object" &&
+          item !== null &&
+          "symbol" in item &&
+          typeof item.symbol === "string" &&
+          "logoUrl" in item &&
+          typeof item.logoUrl === "string"
+        ) {
+          logos.set(item.symbol, item.logoUrl);
+        }
+      }
+      setFetchedLogos(logos);
+    }
+
+    void loadLogos().catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      console.error("Explorer asset logos could not be loaded.", error);
+    });
+    return () => controller.abort();
+  }, [assets]);
+
   const logos = useMemo(
-    () => new Map(assets.flatMap((asset) => asset.logoUrl ? [[asset.symbol, asset.logoUrl] as const] : [])),
-    [assets],
+    () => assets
+      ? new Map(assets.flatMap((asset) => asset.logoUrl ? [[asset.symbol, asset.logoUrl] as const] : []))
+      : fetchedLogos,
+    [assets, fetchedLogos],
   );
   return <AssetLogoUrls.Provider value={logos}>{children}</AssetLogoUrls.Provider>;
 }
@@ -74,11 +116,13 @@ export function AssetLogo({
 }) {
   const logos = useContext(AssetLogoUrls);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const networkLogoUrl = asset ? NetworkLogoUrls[asset] : undefined;
-  const logoUrl = networkLogoUrl
-    ? BuiltInAssetLogoUrls.USDT
-    : logos.get(symbol) ?? BuiltInAssetLogoUrls[symbol];
-  const logoSize = size === "sm" ? 30 : size === "lg" ? 62 : 46;
+  const [failedNetworkUrl, setFailedNetworkUrl] = useState<string | null>(null);
+  const networkSymbol = asset ? NetworkLogoSymbols[asset] : undefined;
+  const networkLogoUrl = networkSymbol
+    ? logos.get(networkSymbol) ?? BuiltInAssetLogoUrls[networkSymbol]
+    : undefined;
+  const logoUrl = logos.get(symbol) ?? BuiltInAssetLogoUrls[symbol];
+  const logoSize = size === "sm" ? 30 : size === "lg" ? 62 : 36;
   const fallbacks: Record<string, string> = {
     BTC: "₿",
     ETH: "◆",
@@ -133,7 +177,16 @@ export function AssetLogo({
         : fallback}
       {networkLogoUrl && (
         <span className="asset-mark-network-badge">
-          <Image src={networkLogoUrl} alt="" fill unoptimized sizes="16px" />
+          {failedNetworkUrl === networkLogoUrl
+            ? <span className="asset-mark-network-fallback">{networkSymbol?.slice(0, 1)}</span>
+            : <Image
+                src={networkLogoUrl}
+                alt=""
+                fill
+                unoptimized
+                sizes="16px"
+                onError={() => setFailedNetworkUrl(networkLogoUrl)}
+              />}
         </span>
       )}
     </span>

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { ArrowLeft, FileCode2 } from "lucide-react";
+import { AssetLogo } from "@/components/asset-logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/prisma";
-import { ASSET_METADATA, getAssetDisplaySymbol } from "@/lib/asset-metadata";
+import { ASSET_METADATA, getAssetDisplaySymbol, getAssetSymbol } from "@/lib/asset-metadata";
 import { getExplorerChainForAsset, getExplorerNetwork } from "@/lib/explorer-networks";
 import { formatAssetAmount } from "@/lib/format-asset-amount";
 import { PageHeader } from "@/components/headers";
@@ -76,7 +77,7 @@ function ProtocolDetails({ data, simulatedHeight, asset }: {
           <div><span>Nonce</span><strong>{data.nonce}</strong></div>
           <div><span>From</span><code>{data.from}</code></div>
           <div><span>{token ? "Contract" : "To"}</span><code>{data.to}</code></div>
-          {token && <div><span>Token recipient</span><code>{transferRecipient ? displayAddressFromTransfer(transferRecipient) : "Unavailable"}</code></div>}
+          {token && transferRecipient && <div><span>Token recipient</span><code>{displayAddressFromTransfer(transferRecipient)}</code></div>}
           {token && <div><span>Token</span><strong>{data.asset} · {data.tokenStandard}</strong></div>}
           {token && data.receipt.logs[0] && <div><span>Transfer amount</span><strong>{formatAssetAmount(BigInt(data.receipt.logs[0].data).toString(), asset)}</strong></div>}
           <div><span>Value</span><strong>{token ? "0 native coin (token transfer)" : formatAssetAmount(BigInt(data.value).toString(), asset)}</strong></div>
@@ -142,15 +143,15 @@ function formatGwei(wei: string): string {
 
 function walletTransactionLabel(type: string, networkName: string) {
   if (type === "SWAP") 
-    return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} Mainnet · Public swap`;
+    return `${networkName} Mainnet${networkName === 'Solana' ? '-Beta' : ''} · Public swap`;
   if (type === "EARN_DEPOSIT")
-    return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} Mainnet · Public deposit`;
+    return `${networkName} Mainnet${networkName === 'Solana' ?'-Beta' : ''} · Public deposit`;
   if (type === "EARN_WITHDRAW")
-    return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} Mainnet · Public withdrawal`;
+    return `${networkName} Mainnet${networkName === 'Solana' ? '-Beta' : ''} · Public withdrawal`;
   if (type === "EARN_REWARD")
-    return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} Mainnet · Public reward`;
+    return `${networkName} Mainnet${networkName === 'Solana' ? '-Beta' : ''} · Public reward`;
   if (["ADMIN_SEND", "TRANSFER", "FAUCET", "RECEIVE"].includes(type)) 
-    return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} Mainnet · Public transaction`;
+    return `${networkName} Mainnet${networkName === 'Solana' ? '-Beta' : ''} · Public transaction`;
   
   return type.replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
 }
@@ -194,9 +195,12 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       <PageHeader title={network?.transactionIdLabel === "Signature" ? "Signature details" : "Transaction details"} onBack="/" />
 
       <section className="explorer-detail-intro">
-        <div>
-          <span className="section-eyebrow"><FileCode2 size={16} /> {transactionType}</span>
-          <h2>{formatAssetAmount(transaction.amountBase, transaction.asset)}</h2>
+        <AssetLogo symbol={getAssetSymbol(transaction.asset)} asset={transaction.asset} size="md" />
+        <div className="explorer-detail-identity">
+          <div>
+            <span className="section-eyebrow"><FileCode2 size={16} /> {transactionType}</span>
+            <h2 className="font-bold">{formatAssetAmount(transaction.amountBase, transaction.asset)}</h2>
+          </div>
         </div>
         <Badge variant={transaction.status === "CONFIRMED" ? "success" : transaction.status === "FAILED" ? "danger" : "default"}>{statusLabel}</Badge>
       </section>
@@ -213,7 +217,8 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
           <div><span>Amount</span><strong>{formatAssetAmount(transaction.amountBase, transaction.asset)}</strong></div>
           <div><span>Fee </span><strong>{formatAssetAmount(transaction.feeBase, transaction.asset)}</strong></div>
           {network?.supportsConfirmations && <div><span>Confirmations </span><strong>{transaction.confirmations}</strong></div>}
-          <div><span>{heightLabel}</span><strong>{block ? `#${block.height}` : transaction.status === "PENDING" ? "Pending" : "—"}</strong></div>
+          {block && <div><span>{heightLabel}</span><strong>#{block.height}</strong></div>}
+          {!block && transaction.status === "PENDING" && <div><span>{heightLabel}</span><strong>Pending</strong></div>}
           {block && <div><span>Block hash </span><code>{block.hash}</code></div>}
           <div><span>Timestamp</span><strong>{transaction.ts.toLocaleString()}</strong></div>
         </CardContent>
@@ -222,7 +227,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       {protocolData && <ProtocolDetails data={protocolData} simulatedHeight={transaction.blockHeight} asset={transaction.asset} />}
       {invalidProtocolData && (
         <Card className="explorer-detail-card">
-          <CardHeader><CardTitle>Transaction details unavailable</CardTitle><CardDescription>The saved chain-specific data could not be validated. The original transaction record remains available below.</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Chain-specific details could not be validated</CardTitle><CardDescription>The saved chain-specific data could not be validated. The original transaction record remains available below.</CardDescription></CardHeader>
         </Card>
       )}
 
