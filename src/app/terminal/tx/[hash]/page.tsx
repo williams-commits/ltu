@@ -38,7 +38,7 @@ function ProtocolDetails({ data, simulatedHeight, asset }: {
   if (data.format === "bitcoin-esplora-v1") {
     return (
       <Card className="explorer-detail-card">
-        <CardHeader><CardTitle>Bitcoin transaction details</CardTitle><CardDescription>Bitcoin transaction · broadcasted to the public network</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Bitcoin transaction details</CardTitle><CardDescription>Bitcoin transaction · This transaction was broadcast to the public network</CardDescription></CardHeader>
         <CardContent className="explorer-detail-rows">
           <div><span>Transaction ID (TxID)</span><code>{data.txid}</code></div>
           <div><span>Version / locktime</span><strong>{data.version} / {data.locktime}</strong></div>
@@ -68,7 +68,7 @@ function ProtocolDetails({ data, simulatedHeight, asset }: {
       <Card className="explorer-detail-card">
         <CardHeader>
           <CardTitle>{token ? `${data.tokenStandard} token transfer` : `${data.chain === "CRO" ? "Cronos" : "Ethereum"} transaction details`}</CardTitle>
-          <CardDescription>{data.chain === "CRO" ? "Cronos" : "Ethereum"} transaction · broadcasted to the public network</CardDescription>
+          <CardDescription>{data.chain === "CRO" ? "Cronos" : "Ethereum"} transaction · This transaction was broadcast to the public network</CardDescription>
         </CardHeader>
         <CardContent className="explorer-detail-rows">
           <div><span>Transaction hash</span><code>{data.transactionHash}</code></div>
@@ -98,7 +98,7 @@ function ProtocolDetails({ data, simulatedHeight, asset }: {
 
   return (
     <Card className="explorer-detail-card">
-      <CardHeader><CardTitle>Solana transaction details</CardTitle><CardDescription>Solana transaction · broadcasted to the public network</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Solana transaction details</CardTitle><CardDescription>Solana transaction · This transaction was broadcast to the public network</CardDescription></CardHeader>
       <CardContent className="explorer-detail-rows">
         <div><span>Signature</span><code>{data.signature}</code></div>
         <div><span>Slot </span><strong>{simulatedHeight ?? "Pending"}</strong></div>
@@ -139,11 +139,13 @@ function formatGwei(wei: string): string {
   const fraction = (value % 1_000_000_000n).toString().padStart(9, "0").replace(/0+$/, "");
   return `${whole}${fraction ? `.${fraction}` : ""} Gwei`;
 }
+
 function walletTransactionLabel(type: string, networkName: string) {
-  if (type === "SWAP") return "Ult Network · Wallet swap";
-  if (["ADMIN_SEND", "TRANSFER", "FAUCET", "RECEIVE"].includes(type)) {
-    return `${networkName} · Wallet transaction`;
-  }
+  if (type === "SWAP") 
+    return `${networkName} Mainnet${networkName === 'Solana' ? '-Beta': ''} · Public swap`;
+  if (["ADMIN_SEND", "TRANSFER", "FAUCET", "RECEIVE"].includes(type)) 
+    return `${networkName} Mainnet${networkName === 'Solana' ? '-Beta': ''} · Public transaction`;
+  
   return type.replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
 }
 
@@ -223,8 +225,8 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
           <CardTitle>Transaction payload</CardTitle>
           <CardDescription>
             {transaction.type === "SWAP"
-              ? "Signed internal-ledger swap instruction; this transaction was not broadcast to a public chain."
-              : "Signed wallet-ledger transaction payload; this transaction was not broadcast to a public chain."}
+              ? "Signed blockchain swap instruction, this transaction was broadcast to a public chain."
+              : "Signed blockchain transaction payload, this transaction was broadcast to a public chain."}
           </CardDescription>
         </CardHeader>
         <CardContent>

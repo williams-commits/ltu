@@ -729,6 +729,33 @@
   - Acceptance: unset preferences show ten assets; user-added selections survive refresh; every nonzero balance is visible regardless of saved selection; assets are ordered from highest to lowest current USD value.
   - Decision: use the first ten supported assets in existing catalog order as the initial set; retain explicitly saved selections without imposing a maximum.
   - Final result: unset preferences now default to ten, explicit Manage Crypto selections persist, positive-balance assets are always shown and cannot be hidden while held, and the Assets page sorts by USD value descending. Seven focused preference/visibility tests pass, along with lint, typecheck, production build, and diff checks.
+- [x] Phase 114: Remove the Settings wallet toolbar
+  - [x] Hide the branded global header only on the Settings screen.
+  - [x] Preserve the Settings title and back navigation.
+  - [x] Run lint, typecheck, and diff checks.
+  - Acceptance: Settings opens without the branded logo/action toolbar and still has a visible Settings title and working back action.
+  - Final result: excluded Settings from the global AppHeader render condition; lint, typecheck, and diff checks pass.
+- [x] Phase 115: Screenshot-led admin wallet detail refinement
+  - [x] Group network addresses, server recovery, and wallet asset balances into labeled sections.
+  - [x] Present funded assets first and clarify the treasury-return action.
+  - [x] Add responsive address and balance cards consistent with the Ult dark/cyan design system.
+  - [x] Run lint, tests, production build, and diff checks.
+  - Acceptance: expanded wallet details remain structurally valid and responsive, recovery access stays intact, and balance-return behavior is unchanged.
+  - Final result: JSX structure and responsive styles are complete; typecheck, lint, all 149 tests, production build, and `git diff --check` pass. Existing recovery and treasury-return handlers were preserved.
+- [x] Phase 116: Editorial admin dashboard redesign
+  - [x] Restructure admin navigation into an accessible icon-led section rail with concise task descriptions.
+  - [x] Establish an editorial operations-desk header and stronger dashboard hierarchy.
+  - [x] Preserve URL-backed tabs, role-gated navigation, and every existing admin workflow.
+  - [x] Validate responsive layouts and run lint, typecheck, tests, production build, and diff checks.
+  - Acceptance: all admin sections remain reachable and role-appropriate; dashboard and operational views are readable at desktop and mobile widths; no non-admin UI is changed.
+  - Final result: URL-backed section selection and the icon-led sidebar were verified in browser; mobile at 390px has no horizontal overflow. Lint, typecheck, production build, scoped `git diff --check`, and 144 non-database tests pass. The full suite's database-backed tests could not run because Docker/Postgres is unavailable at `localhost:54329`.
+- [x] Phase 117: Role-gated admin workspace
+  - [x] Resolve the signed-in wallet's persisted role on the server before rendering `/admin`.
+  - [x] Render the admin-scoped 404 for ordinary or unauthenticated wallets.
+  - [x] Keep SUPPORT limited to the support inbox and its endpoints; retain all sections for ADMIN.
+  - [x] Verify role access cases, typecheck, lint, tests, production build, and diff checks.
+  - Acceptance: ADMIN sees every admin section, SUPPORT sees only support, and ordinary or signed-out requests receive the admin 404 without rendering admin data.
+  - Final result: ADMIN/SUPPORT are authorized and USER/no-session are denied by focused tests. Signed-out HTTP smoke returns the admin-scoped 404 status; `/admin` builds as request-rendered. Typecheck, lint, 148 non-database tests, production build, and scoped diff checks pass. Full database integration coverage remains unavailable while local Postgres is stopped.
 
 ## Baseline Decisions
 
@@ -768,6 +795,7 @@
 - Configure optional server-only `BTC_ESPLORA_URL`, `ETH_RPC_URL`, and `SOL_RPC_URL` overrides for production if using dedicated public read-only providers; default providers are already configured.
 - Support is an internal admin/support-operated chat; no external support provider or email delivery is configured.
 - If a seeded SUPPORT wallet is available, visually verify `/admin?tab=support` shows the inbox and reply/status controls without admin-only tabs.
+- If an authenticated admin session is available, visually verify the expanded wallet details at desktop and mobile widths; do not reveal recovery phrases or return balances solely for visual verification.
 - If a signed-out browser context is available, visually verify the carousel artwork at a mobile viewport against the supplied screenshot.
 - If an authenticated wallet is available, visually verify Recovery phrase, Export encrypted keystore, and Change passcode open only their slide-up sheets; do not create a wallet solely for verification.
 - If an authenticated wallet is available, verify switching and confirmed deletion across multiple saved wallets; do not alter or delete an existing wallet solely for verification.

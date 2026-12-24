@@ -3200,7 +3200,7 @@ export default function WalletApp() {
   return (
     <AssetLogoProvider assets={marketAssets}>
       <div className={`wallet-shell ${view === "swap" ? "wallet-shell-swap" : ""} ${view === "asset" || view === "market-asset" ? "wallet-shell-token-detail" : ""} ${view === "receive" ? "wallet-shell-receive" : ""} ${view === "token-management" ? "wallet-shell-token-management" : ""} ${view === "activity" ? "wallet-shell-activity" : ""} ${view === "earn" ? "wallet-shell-earn" : ""} ${view === "support" ? "wallet-shell-support" : ""} ${view === "send-address" || view === "send-amount" || view === "send-review" ? "wallet-shell-send" : ""}`}>
-      {view !== "perps" && view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "earn" && view !== "support" && view !== "send-address" && view !== "send-amount" && view !== "send-review" && (
+      {view !== "perps" && view !== "swap" && view !== "asset" && view !== "market-asset" && view !== "receive" && view !== "token-management" && view !== "activity" && view !== "settings" && view !== "earn" && view !== "support" && view !== "send-address" && view !== "send-amount" && view !== "send-review" && (
       <AppHeader
         className={`${view === "home" ? "app-header-explore" : ""} ${view === "markets" ? "app-header-explore" : ""}`}
         brand={<button className="brand-button" onClick={() => { setWalletMenuId(null); setDeleteWalletId(null); setSettingsSheet("wallets"); }} aria-label="Open wallets">
@@ -3281,7 +3281,7 @@ export default function WalletApp() {
                     }
                   }}
                 >
-                  <div className="flex items-center gap-1 justify-between">
+                  <div className="flex items-center gap-2 justify-between">
                     <AssetMark asset={symbol} size="sm" />
                     <span className="hot-new-copy">
                       <b>{symbol}</b>
