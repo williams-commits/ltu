@@ -5,21 +5,18 @@ A wallet application with a closed-loop, off-chain ledger using BIP39 mnemonics,
 ## Run locally
 
 ```bash
-docker compose up -d postgres
-npm i
-npx prisma migrate dev
-npx prisma db seed
-npm run dev
+make local-init
+make dev
 ```
 
 In a second terminal:
 
 ```bash
-npm run worker
+make worker
 ```
 
-Copy `.env.example` to `.env` before the first run and replace `WALLET_BACKUP_ENCRYPTION_KEY` with the output of `openssl rand -hex 32`. Keep this secret out of source control and back it up securely; losing it makes server recovery backups unreadable. If `ADMIN_MNEMONIC` is empty, seed prints an admin mnemonic and uses a deterministic local fallback.
-`npm run dev` regenerates the Prisma client before starting Next.js. Restart the dev server after changing the Prisma schema so the running server loads the updated client.
+`make local-init` creates `.env` from the development template if needed, installs dependencies, starts Postgres, applies migrations, and seeds demo accounts. Before running it, set `WALLET_BACKUP_ENCRYPTION_KEY` to the output of `openssl rand -hex 32`; keep this secret out of source control and back it up securely, as losing it makes server recovery backups unreadable. If `ADMIN_MNEMONIC` is empty, seed prints an admin mnemonic and uses a deterministic local fallback.
+`make dev` regenerates the Prisma client before starting Next.js. Restart the dev server after changing the Prisma schema so the running server loads the updated client.
 
 ## Deployment
 
@@ -101,29 +98,36 @@ The admin workspace groups Overview, Support, Treasury, and Access & Audit into 
 
 ## Commands
 
-- `npm test` - derivation, address, signature, BigInt, and concurrency tests
-- `npm run lint` - ESLint
-- `npm run typecheck` - TypeScript
-- `npm run build` - production build
-- `npm run worker` - confirmation worker
-- `npm run normalize:ledger` - safely re-sign legacy generated treasury records and replace old `sim_` transaction/block identifiers
-
-From the repository root, reset the local development database and reseed it with:
+The root [Makefile](./Makefile) provides the local development, verification, production deployment, and database operations:
 
 ```bash
-npx prisma migrate reset --force
+make help
+make setup
+make local-init
+make dev
+make worker
+make verify
 ```
 
-Prisma will drop the database schema, rerun all migrations, and execute the seed configured in `package.json`, including `prisma/seed.ts`.
-
-> **Warning:** This permanently deletes every record in the database targeted by `DATABASE_URL`, including users, wallets, and transactions. Confirm that this points to your local development database—not production—before running the command.
-
-To wipe the entire local Docker volume instead:
+For production, create and configure `.env.production` from its example, then run:
 
 ```bash
-docker compose down -v
-docker compose up -d postgres
-npm run seed
+make prod-deploy CONFIRM_PROD_SEED=SEED_PRODUCTION
+make prod-update CONFIRM_PROD_SEED=SEED_PRODUCTION
+make prod-ps
+make prod-logs
 ```
 
-Note that `npm run seed` alone does not clear an existing genesis allocation.
+`prod-update` backs up the database before building, migrating, seeding, and restarting services. It acts on the currently checked-out release; select/pull the intended version yourself. Seeds are idempotent but can create simulated treasury entries, so both deploy/update require explicit confirmation.
+
+Local and production backups are PostgreSQL custom-format archives saved under `~/ult-wallet-backups` with owner-only file permissions. Restore requires an explicit confirmation string; production restore also creates a safety backup and stops the app, worker, and proxy before replacing database contents:
+
+```bash
+make db-backup
+make db-restore BACKUP=/path/to/backup.dump CONFIRM_LOCAL_RESTORE=RESTORE_LOCAL_ULT_WALLET
+
+make prod-backup
+make prod-restore BACKUP=/path/to/backup.dump CONFIRM_PROD_RESTORE=REPLACE_PRODUCTION_DATABASE
+```
+
+Archives contain private account and transaction data. Encrypt and copy production backups off-host, store the encryption key separately, and test restores. `make db-reset` is destructive and requires `CONFIRM_LOCAL_RESET=RESET_LOCAL_ULT_WALLET`; restore/reset targets never remove Docker volumes.

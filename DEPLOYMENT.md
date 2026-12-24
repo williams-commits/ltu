@@ -49,28 +49,29 @@ Edit `.env.production`:
 
 The provided environment template is deliberately not a source of production secrets. Check that the values are real and unique before continuing.
 
-## 3. Build, migrate, seed once, and start
+## 3. Initial deployment
 
-From the repository directory on the VPS:
+From the repository directory on the VPS, create the production environment file once and edit it with real values:
 
 ```sh
-set -e
-docker compose --env-file .env.production -f docker-compose.production.yml build
-docker compose --env-file .env.production -f docker-compose.production.yml up -d db
-docker compose --env-file .env.production -f docker-compose.production.yml run --rm migrate
-docker compose --env-file .env.production -f docker-compose.production.yml run --rm --no-deps app npx prisma db seed
-docker compose --env-file .env.production -f docker-compose.production.yml up -d app worker caddy
+make prod-env
 ```
 
-Run the block in one Bash session so `set -e` stops deployment if any command fails. Seed only once for a new production database, after setting both mnemonics. The seed command is idempotent for the platform wallets and initial ledger setup, but run it deliberately and inspect its output. It does not print generated phrases when explicit mnemonics are set.
+Then deploy with:
+
+```sh
+make prod-deploy CONFIRM_PROD_SEED=SEED_PRODUCTION
+```
+
+The Make target validates Compose configuration without printing secrets, builds the image, waits for Postgres, migrates, runs the seed, and starts the app, worker, and Caddy. Seed only after configuring both mnemonics. The seed command is idempotent for platform wallets and initial ledger setup, but run it deliberately and inspect its output. It does not print generated phrases when explicit mnemonics are set.
 
 If seeding reports `Invalid mnemonic`, check that `ADMIN_MNEMONIC` and `SUPPORT_MNEMONIC` in `.env.production` are valid BIP39 phrases (word list and checksum). Keep them secret; do not paste them into chat or logs. Fix the invalid value and rerun the seed command before starting the app and worker.
 
 Check service health and logs:
 
 ```sh
-docker compose --env-file .env.production -f docker-compose.production.yml ps
-docker compose --env-file .env.production -f docker-compose.production.yml logs --tail=100 app worker caddy
+make prod-ps
+make prod-logs
 ```
 
 Open `https://your-domain/`. Caddy needs correct public DNS and reachable ports 80/443 before it can issue a certificate.
@@ -80,13 +81,10 @@ Open `https://your-domain/`. Caddy needs correct public DNS and reachable ports 
 Push changes to the Git remote, then pull the intended release on the VPS. Review database migrations before applying them. Back up the database before schema or application changes.
 
 ```sh
-docker compose --env-file .env.production -f docker-compose.production.yml build
-docker compose --env-file .env.production -f docker-compose.production.yml run --rm migrate
-docker compose --env-file .env.production -f docker-compose.production.yml up -d app worker caddy
-docker compose --env-file .env.production -f docker-compose.production.yml ps
+make prod-update CONFIRM_PROD_SEED=SEED_PRODUCTION
 ```
 
-The migration service runs `prisma migrate deploy`; it does not use development migrations. The app and worker only start after that migration container exits successfully.
+`prod-update` creates and verifies a database backup before building, applies `prisma migrate deploy`, reruns the seed after explicit confirmation, and starts the app, worker, and Caddy. It operates on the currently checked-out code; select or pull the intended release first. The app and worker only start after migrations complete successfully.
 This release includes the internal swap quote/execution and swap-fee migrations. No new secrets are required; swaps use the existing CoinGecko market feed and ADMIN_TREASURY ledger inventory, and do not broadcast on-chain. Swaps charge 0.30% of the input amount in that asset, in addition to the amount swapped, and credit it to FEE_COLLECTOR atomically. The seed creates finite internal-genesis reserves for all wallet-supported assets while leaving zero-drip faucet assets disabled. On an existing database, rerun the configured seed once after deployment to provision these treasury reserves; this creates simulated ledger entries, not real or redeemable crypto.
 This release also adds the internal Earn pools and positions migration. The seed configures a demo pool for each wallet-supported asset and initializes its ledger pool account; APYs are illustrative only, and user rewards are payable only from available treasury inventory. Earn is not external staking or real yield. The migration and seed are part of the deployment block above; rerun the configured seed after deploying this release to an existing database.
 
@@ -109,17 +107,17 @@ The script is idempotent and only writes the nullable `Transaction.protocolData`
 ## 5. Backups and operations
 
 - Before exposing this publicly, review `npm audit --omit=dev`. At the time this guide was prepared, it reported four high-severity advisories in the Prisma 6 CLI dependency chain (`deepmerge-ts` and `effect`); the suggested automatic fix is a Prisma major upgrade, so it needs a deliberate compatibility upgrade rather than `npm audit fix --force`. The full audit also reports issues in the development test toolchain. This deployment is not security-cleared for real-value use.
-- Schedule encrypted, off-VPS backups of PostgreSQL and test restoring them. A named Docker volume is persistent storage, not a backup.
-- Example manual database backup (write the output to a protected location, preferably off the VPS):
+- Create a verified production archive with:
 
   ```sh
-  docker compose --env-file .env.production -f docker-compose.production.yml exec -T db \
-    sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "ult-wallet-$(date +%F).sql"
+  make prod-backup
   ```
 
+- Archives are custom-format Postgres dumps saved under `~/ult-wallet-backups/production` with owner-only permissions. They are **not encrypted** by Make: encrypt and copy them off-host, keep encryption keys separate, and schedule retention.
+- Restore an archive with `make prod-restore BACKUP=/secure/path/backup.dump CONFIRM_PROD_RESTORE=REPLACE_PRODUCTION_DATABASE`. The target verifies the archive, creates a safety backup, stops app/worker/Caddy, restores transactionally, reapplies migrations, and starts services. If restore or migration fails, the app remains stopped for operator review.
+- A named Docker volume is persistent storage, not a backup. `make prod-down` preserves named volumes; never use `docker compose down -v` on production.
 - Monitor free disk space, container health, worker logs, database backups, and certificate renewal.
 - Update the OS and Docker regularly. Keep `.env.production` readable only by the deployment operator.
-- Do not run `docker compose down -v` on production; `-v` removes named database and Caddy data volumes.
 
 ## Vercel alternative
 

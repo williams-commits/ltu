@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/prisma";
-import { ASSET_METADATA } from "@/lib/asset-metadata";
+import { ASSET_METADATA, getAssetDisplaySymbol } from "@/lib/asset-metadata";
 import { getExplorerChainForAsset, getExplorerNetwork } from "@/lib/explorer-networks";
 import { formatAssetAmount } from "@/lib/format-asset-amount";
 import { PageHeader } from "@/components/headers";
@@ -196,14 +196,14 @@ export default async function TransactionPage({ params }: { params: Promise<{ ha
       </section>
 
       <Card className="explorer-detail-card">
-        <CardHeader><CardTitle>Transaction overview</CardTitle><CardDescription>{walletLiveLabel(network?.name ?? transaction.asset)}</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Transaction overview</CardTitle><CardDescription>{walletLiveLabel(network?.name ?? getAssetDisplaySymbol(transaction.asset))}</CardDescription></CardHeader>
         <CardContent className="explorer-detail-rows">
           <div><span>{network?.transactionIdLabel ?? "Transaction ID"} </span><code>{transaction.simHash}</code></div>
-          <div><span>Network</span><strong>{network?.name ?? transaction.asset}</strong></div>
+          <div><span>Network</span><strong>{network?.name ?? getAssetDisplaySymbol(transaction.asset)}</strong></div>
           {/* {network && <div><span>Address format</span><strong>{network.addressFormat}</strong></div>} */}
           <div><span>From</span><code>{labelAddress(transaction.from)}</code></div>
           <div><span>To</span><code>{labelAddress(transaction.to)}</code></div>
-          <div><span>Asset</span><strong>{transaction.asset} · {assetMetadata.kind === "token" ? assetMetadata.standard : "Native asset"}</strong></div>
+          <div><span>Asset</span><strong>{getAssetDisplaySymbol(transaction.asset)} · {assetMetadata.kind === "token" ? assetMetadata.standard : "Native asset"}</strong></div>
           <div><span>Amount</span><strong>{formatAssetAmount(transaction.amountBase, transaction.asset)}</strong></div>
           <div><span>Fee </span><strong>{formatAssetAmount(transaction.feeBase, transaction.asset)}</strong></div>
           {network?.supportsConfirmations && <div><span>Confirmations </span><strong>{transaction.confirmations}</strong></div>}

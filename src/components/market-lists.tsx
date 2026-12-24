@@ -2,6 +2,7 @@
 
 import { AssetLogo } from "@/components/asset-logo";
 import { Search } from "lucide-react";
+import { getAssetDisplaySymbol } from "@/lib/asset-metadata";
 import type { CurrencyPairQuote, MarketAssetQuote } from "@/lib/market-catalog";
 
 const CURRENCY_FLAGS: Record<string, string> = {
@@ -67,7 +68,7 @@ export function AssetList({
               <button className="market-screen-row" type="button" onClick={() => onSelect(asset)}>
                 <AssetLogo symbol={asset.symbol} asset={asset.walletAssets?.[0]} size="sm" />
                 <span className="market-screen-row-copy">
-                  <b>{asset.symbol}</b>
+                  <b>{asset.walletAssets?.[0] ? getAssetDisplaySymbol(asset.walletAssets[0]) : asset.symbol}</b>
                   <small>{asset.name}</small>
                 </span>
                 <span className="market-screen-row-value">
@@ -80,7 +81,7 @@ export function AssetList({
               <div className="market-screen-row">
                 <AssetLogo symbol={asset.symbol} asset={asset.walletAssets?.[0]} size="sm" />
                 <span className="market-screen-row-copy">
-                  <b>{asset.symbol}</b>
+                  <b>{asset.walletAssets?.[0] ? getAssetDisplaySymbol(asset.walletAssets[0]) : asset.symbol}</b>
                   <small>{asset.name}</small>
                 </span>
                 <span className="market-screen-row-value">
@@ -110,7 +111,7 @@ export function MarketTrendingCarousel({
             <span className="market-trending-watermark"><AssetLogo symbol={asset.symbol} asset={asset.walletAssets?.[0]} size="lg" /></span>
             <span className="market-trending-identity">
               <AssetLogo symbol={asset.symbol} asset={asset.walletAssets?.[0]} size="sm" />
-              <b>{asset.symbol}</b>
+              <b>{asset.walletAssets?.[0] ? getAssetDisplaySymbol(asset.walletAssets[0]) : asset.symbol}</b>
             </span>
             <span className="market-trending-price">{formatUsd(asset.priceUsd)}</span>
             {renderChange(asset.change24h)}

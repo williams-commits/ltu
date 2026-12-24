@@ -103,6 +103,24 @@ export function getAssetSymbol(asset: string): string {
   return isAsset(asset) ? ASSET_METADATA[asset].symbol : asset;
 }
 
+const NETWORK_SPECIFIC_DISPLAY_SYMBOLS: Partial<Record<Asset, string>> = {
+  USDT_ETH: "USDT",
+  USDT_SOL: "USDT",
+  USDT_BNB: "USDT",
+  USDT_TRON: "USDT",
+};
+
+export function getAssetDisplaySymbol(asset: string): string {
+  if (!isAsset(asset)) return asset;
+  return NETWORK_SPECIFIC_DISPLAY_SYMBOLS[asset] ?? ASSET_METADATA[asset].symbol;
+}
+
+export function getAssetDisplayName(asset: string): string {
+  if (!isAsset(asset)) return asset;
+  const displaySymbol = getAssetDisplaySymbol(asset);
+  return displaySymbol === ASSET_METADATA[asset].symbol ? ASSET_METADATA[asset].displayName : displaySymbol;
+}
+
 export function getAssetName(asset: Asset): string {
   return ASSET_METADATA[asset].displayName;
 }

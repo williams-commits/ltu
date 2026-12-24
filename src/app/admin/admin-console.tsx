@@ -45,7 +45,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { decryptKeystore, loadLocalKeystore } from "@/lib/client/keystore";
 import { ASSET_DECIMALS, SUPPORTED_CHAINS, type Asset, type Chain } from "@/lib/constants";
 import { humanAmountToBase } from "@/lib/amount";
-import { getAssetName, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import { getAssetDisplayName, getAssetDisplaySymbol, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 
 const ADMIN_TAB_VALUES = ["overview", "support", "treasury", "wallets", "access"] as const;
 type AdminTab = (typeof ADMIN_TAB_VALUES)[number];
@@ -663,7 +663,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
       }).then(readApi);
       if (!response.ok) throw new Error(String(data.error ?? "Balance reset failed."));
       const reset = typeof data.reset === "string" ? data.reset : "0";
-      setMessage(`${formatAssetBalance(reset, asset)} ${asset} returned to the admin treasury.`);
+      setMessage(`${formatAssetBalance(reset, asset)} ${getAssetDisplaySymbol(asset)} returned to the admin treasury.`);
       await refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Balance reset failed.");
@@ -758,7 +758,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
       setFaucetConfigs((current) => current.map((item) => item.asset === asset
         ? { ...item, dripAmount: formatAssetBalance(savedDripBase, asset), cooldownSec: String(savedCooldownSec) }
         : item));
-      setMessage(`${getAssetName(asset)} faucet settings saved.`);
+      setMessage(`${getAssetDisplaySymbol(asset)} faucet settings saved.`);
     } catch (error) {
       setFaucetConfigError(error instanceof Error ? error.message : "Could not save faucet settings.");
     } finally {
@@ -964,7 +964,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
                       <div className="admin-treasury-grid">
                         {Object.entries(overview?.treasury[kind] ?? {}).map(([symbol, balance]) => (
                           <div className="admin-treasury-item" key={symbol}>
-                            <span className="admin-asset-symbol">{symbol}</span>
+                            <span className="admin-asset-symbol">{getAssetDisplaySymbol(symbol)}</span>
                             <strong className="truncate" title={`${balance} base units`}>{formatAssetBalance(balance, symbol)}</strong>
                             {/* <small className="truncate">{formatBaseUnits(balance)} base units</small> */}
                           </div>
@@ -1001,7 +1001,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
                       {reconcile.pass ? "PASS" : "FAIL"}
                     </Badge>
                     <div>{reconcile.results.map((item) => (
-                      <span key={item.asset}>{item.asset}<b>{item.ok ? "PASS" : "FAIL"}</b></span>
+                      <span key={item.asset}>{getAssetDisplaySymbol(item.asset)}<b>{item.ok ? "PASS" : "FAIL"}</b></span>
                     ))}</div>
                   </div>
                 )}
@@ -1201,16 +1201,16 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {SUPPORTED_ASSETS.map((name) => (
-                          <SelectItem key={name} value={name}>{getAssetName(name)}</SelectItem>
-                        ))}
+                        {SUPPORTED_ASSETS.map((name) => {
+                          return <SelectItem key={name} value={name}>{getAssetDisplayName(name)}</SelectItem>;
+                        })}
                       </SelectContent>
                     </Select>
                   </div>
                   <label className="admin-field admin-field-wide">Recipient wallet
                     <Input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Paste a registered wallet address" autoComplete="off" />
                   </label>
-                  <label className="admin-field">Amount ({asset})
+                  <label className="admin-field">Amount ({getAssetDisplaySymbol(asset)})
                     <Input value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="e.g. 1 or 0.5" inputMode="decimal" />
                   </label>
                   <label className="admin-field">Admin passcode
@@ -1266,10 +1266,10 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
                       }}
                     >
                       <div className="admin-faucet-asset">
-                        <b>{getAssetName(config.asset)}</b>
-                        <small>{config.asset} · Reserve: {formatAssetBalance(config.reserveBase, config.asset)}</small>
+                        <b>{getAssetDisplayName(config.asset)}</b>
+                        <small>Reserve: {formatAssetBalance(config.reserveBase, config.asset)}</small>
                       </div>
-                      <label className="admin-field">Drip amount ({config.asset})
+                      <label className="admin-field">Drip amount ({getAssetDisplaySymbol(config.asset)})
                         <Input
                           value={config.dripAmount}
                           onChange={(event) => setFaucetConfigs((current) => current.map((item) =>
@@ -1524,7 +1524,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
                                           const hasBalance = BigInt(balanceBase) > 0n;
                                           return (
                                             <div className={`admin-wallet-balance-card ${hasBalance ? "has-balance" : ""}`} key={asset}>
-                                              <b>{getAssetName(asset)}</b>
+                                              <b>{getAssetDisplayName(asset)}</b>
                                               <strong>{formatAssetBalance(balanceBase, asset)}</strong>
                                               <Button
                                                 type="button"
@@ -1534,7 +1534,8 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
                                                 onClick={() => {
                                                   const balance = formatAssetBalance(balanceBase, asset);
                                                   const walletLabel = row.handle ?? formatWalletLabel(row.walletId);
-                                                  if (!window.confirm(`Return ${balance} ${getAssetName(asset)} from ${walletLabel} to the admin treasury?`)) return;
+                                                  const assetLabel = getAssetDisplayName(asset);
+                                                  if (!window.confirm(`Return ${balance} ${assetLabel} from ${walletLabel} to the admin treasury?`)) return;
                                                   void resetWalletBalance(row.walletId, asset);
                                                 }}
                                               >
@@ -1631,7 +1632,9 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
                     >
                       <SelectTrigger id="admin-funding-asset" className="admin-select"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        {SUPPORTED_ASSETS.map((symbol) => <SelectItem key={symbol} value={symbol}>{getAssetName(symbol)}</SelectItem>)}
+                        {SUPPORTED_ASSETS.map((symbol) => {
+                          return <SelectItem key={symbol} value={symbol}>{getAssetDisplayName(symbol)}</SelectItem>;
+                        })}
                       </SelectContent>
                     </Select>
                   </div>

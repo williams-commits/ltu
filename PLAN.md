@@ -756,6 +756,15 @@
   - [x] Verify role access cases, typecheck, lint, tests, production build, and diff checks.
   - Acceptance: ADMIN sees every admin section, SUPPORT sees only support, and ordinary or signed-out requests receive the admin 404 without rendering admin data.
   - Final result: ADMIN/SUPPORT are authorized and USER/no-session are denied by focused tests. Signed-out HTTP smoke returns the admin-scoped 404 status; `/admin` builds as request-rendered. Typecheck, lint, 148 non-database tests, production build, and scoped diff checks pass. Full database integration coverage remains unavailable while local Postgres is stopped.
+- [ ] Phase 118: Operational Makefile and database workflows
+  - [x] Inventory existing npm, Prisma, Docker Compose, and VPS deployment commands.
+  - [x] Add local setup/test commands and guarded reset, backup, and restore targets.
+  - [x] Add production preflight, first deploy, backup-before-update, seed/migration, status/logs, and guarded restore targets.
+  - [x] Document command usage and make production Prisma/worker tools available in the runtime image.
+  - [x] Validate Makefile help/update dry-run, missing-confirmation rejection, production dependency graph, typecheck, lint, all 153 tests, and diff checks.
+  - [ ] Run production build and Docker-backed workflows when available; the build invocation was denied and Docker daemon is unavailable.
+  - Acceptance: operators can discover local and production workflows from `make help`; backups are verified and private, restores require explicit confirmations, production updates back up before migration, and no target removes persistent Docker volumes.
+  - Current state: Makefile and operational docs are in place; non-container validations pass. Production build and Compose-backed checks remain unverified.
 
 ## Baseline Decisions
 

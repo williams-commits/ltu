@@ -77,7 +77,7 @@ import {
   type LocalWalletRecord,
 } from "@/lib/client/keystore";
 import { ASSET_DECIMALS, FEES, NETWORK, type Chain } from "@/lib/constants";
-import { ASSET_METADATA, getAssetName, getAssetSymbol, isAsset, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import { ASSET_METADATA, getAssetDisplaySymbol, getAssetName, getAssetSymbol, isAsset, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 import {
   DEFAULT_VISIBLE_ASSETS,
   getOrderedVisibleAssets,
@@ -2358,7 +2358,7 @@ export default function WalletApp() {
     return false;
   });
   const displayedMarketAssets = marketAssetsForCategory.filter((asset) => {
-    const matchesSearch = `${asset.symbol} ${asset.name}`.toLowerCase().includes(marketSearch);
+    const matchesSearch = `${asset.symbol} ${asset.name} ${asset.walletAssets?.[0] ? getAssetDisplaySymbol(asset.walletAssets[0]) : ""}`.toLowerCase().includes(marketSearch);
     if (!matchesSearch) return false;
     if (marketFilter === "all") return true;
     if (marketCategory === "hot" || marketCategory === "perps") {
@@ -2384,13 +2384,14 @@ export default function WalletApp() {
   const selectedMarketAsset = marketAssets.find((asset) => asset.symbol === selectedMarketSymbol) ?? null;
   const filteredTokenPickerAssets = useMemo(() => {
     const search = tokenPickerSearch.trim().toLowerCase();
-    return marketAssets.filter((asset) =>
-      `${asset.symbol} ${asset.name}`.toLowerCase().includes(search) &&
-      (
-        tokenPickerTarget === "detail" ||
-        (asset.walletSupported && getAssetForMarketQuote(asset) !== undefined)
-      ),
-    );
+    return marketAssets.filter((asset) => {
+      const walletAsset = getAssetForMarketQuote(asset);
+      return `${asset.symbol} ${asset.name} ${walletAsset ? getAssetDisplaySymbol(walletAsset) : ""}`.toLowerCase().includes(search) &&
+        (
+          tokenPickerTarget === "detail" ||
+          (asset.walletSupported && walletAsset !== undefined)
+        );
+    });
   }, [marketAssets, tokenPickerSearch, tokenPickerTarget]);
   const perpsPairs = PERPS_PAIR_OPTIONS.flatMap((option) => {
     const asset = marketAssets.find((marketAsset) => marketAsset.symbol === option.symbol);
@@ -2480,16 +2481,17 @@ export default function WalletApp() {
       const rightIndex = ASSETS.findIndex((asset) => asset === right.symbol);
       return (leftIndex < 0 ? ASSETS.length : leftIndex) - (rightIndex < 0 ? ASSETS.length : rightIndex);
     })
-    .filter((asset) =>
-      `${asset.symbol} ${asset.name}`.toLowerCase().includes(tokenSearch.trim().toLowerCase()),
-    );
+    .filter((asset) => {
+      const walletAsset = getAssetForMarketQuote(asset);
+      return `${asset.symbol} ${asset.name} ${walletAsset ? getAssetDisplaySymbol(walletAsset) : ""}`.toLowerCase().includes(tokenSearch.trim().toLowerCase());
+    });
   const earnPoolCandidates = earnPools.filter((pool) =>
     earnCategory === "All" ||
     (earnCategory === "Stablecoins" && pool.asset === "USDC") ||
     (earnCategory === "Staking" && pool.asset !== "USDC"),
   );
   const earnPoolAssets = earnPoolCandidates
-    .filter((pool) => `${pool.asset} ${ASSET_NAMES[pool.asset]}`.toLowerCase().includes(earnSearch.trim().toLowerCase()));
+    .filter((pool) => `${getAssetDisplaySymbol(pool.asset)} ${ASSET_NAMES[pool.asset]}`.toLowerCase().includes(earnSearch.trim().toLowerCase()));
   const selectedEarnPool = earnPools.find((pool) => pool.asset === earnDepositAsset);
   const selectedEarnPosition = earnPositions.find((position) => position.id === earnPositionId);
   const earnDepositPrice = earnDepositAsset
@@ -2958,7 +2960,7 @@ export default function WalletApp() {
   const renderAssetRow = (asset: Asset) => {
     const amountValue = baseAmountAsNumber(balances[asset], asset);
     const usd = prices[asset] === null ? null : amountValue * prices[asset]!;
-    const symbol = getAssetSymbol(asset);
+    const symbol = getAssetDisplaySymbol(asset);
     const balanceText = ["USDC", "USDT_ETH", "USDT_SOL", "USDT_BNB", "USDT_TRON"].includes(asset) && amountValue === 0
       ? "0.00"
       : formatBase(balances[asset], asset);
@@ -2994,6 +2996,7 @@ export default function WalletApp() {
     quoteLabel: string;
     onBack: () => void;
   }) => {
+    const displaySymbol = walletAsset ? getAssetDisplaySymbol(walletAsset) : symbol;
     const balanceAmount = walletAsset ? baseAmountAsNumber(balances[walletAsset], walletAsset) : null;
     const walletPrice = walletAsset ? priceUsd ?? prices[walletAsset] : null;
     const walletValue = balanceAmount === null || walletPrice === null ? null : balanceAmount * walletPrice;
@@ -3021,11 +3024,11 @@ export default function WalletApp() {
             type="button"
             aria-haspopup="dialog"
             aria-expanded={tokenPickerTarget === "detail"}
-            aria-label={`Select token, currently ${symbol}`}
+            aria-label={`Select token, currently ${displaySymbol}`}
             onClick={() => openTokenPicker("detail")}
           >
             <AssetLogo symbol={symbol} asset={walletAsset ?? undefined} size="md" />
-            <span><b>{symbol}</b><small>{name}</small></span>
+            <span><b>{displaySymbol}</b><small>{name}</small></span>
             <ChevronDown size={16} />
           </button>
         </div>
@@ -3037,7 +3040,7 @@ export default function WalletApp() {
               <span>{walletAsset ? "Your balance" : "Market only"}</span>
               <b>
                 {walletAsset && balanceAmount !== null && walletValue !== null
-                  ? <>{formatBase(balances[walletAsset], walletAsset)} {walletAsset}<small> · {walletValue === 0 ? "$0" : formatUsd(walletValue)}</small></>
+                  ? <>{formatBase(balances[walletAsset], walletAsset)} {getAssetDisplaySymbol(walletAsset)}<small> · {walletValue === 0 ? "$0" : formatUsd(walletValue)}</small></>
                   : "Not supported in wallet"}
               </b>
             </div>
@@ -3091,7 +3094,7 @@ export default function WalletApp() {
         <div
           className="token-price-chart"
           role="img"
-          aria-label={`Illustrative ${assetChartTimeframe} chart for ${symbol}; historical price data is unavailable`}
+          aria-label={`${assetChartTimeframe} chart for ${displaySymbol}; historical price data`}
         >
           <svg viewBox="0 0 640 250" preserveAspectRatio="none" aria-hidden="true">
             <path
@@ -3128,7 +3131,7 @@ export default function WalletApp() {
           <TabsContent className="token-detail-tab-content" value="about">
             <Card className="token-about-card">
             <CardContent>
-              <b>{name} ({symbol})</b>
+              <b>{name} ({displaySymbol})</b>
               <p>{quoteLabel}. Additional project metrics and historical data are unavailable.</p>
               <small>{walletAsset ? "Supported wallet asset." : "Market reference only; not supported as a wallet balance."}</small>
             </CardContent>
@@ -3161,7 +3164,7 @@ export default function WalletApp() {
       <AssetMark asset={asset} />
       <span className="market-leader-copy">
         <b>{ASSET_NAMES[asset]}</b>
-        <small>{getAssetSymbol(asset)}</small>
+        <small>{getAssetDisplaySymbol(asset)}</small>
       </span>
       <span className="market-leader-value">
         <b>{formatUsd(prices[asset])}</b>
@@ -3188,7 +3191,7 @@ export default function WalletApp() {
           <small>{getAssetName(transaction.asset)} · {new Date(transaction.createdAt).toLocaleDateString()}</small>
         </span>
         <span className="activity-value">
-          <b>{isIncoming ? "+" : "−"}{amountValue} {getAssetSymbol(transaction.asset)}</b>
+          <b>{isIncoming ? "+" : "−"}{amountValue} {getAssetDisplaySymbol(transaction.asset)}</b>
           <small className={`status-label status-${transaction.status.toLowerCase()}`}>
             {transaction.status === "CONFIRMED" ? "Confirmed" : transaction.status === "PENDING" ? `Confirming ${transaction.confirmations}` : transaction.status}
           </small>
@@ -3249,7 +3252,7 @@ export default function WalletApp() {
               {marketOrder.map((asset) => (
                 <button className="market-mover-card" key={asset} onClick={() => openAsset(asset)}>
                   <AssetMark asset={asset} size="sm" />
-                  <b>{getAssetSymbol(asset)}</b>
+                  <b>{getAssetDisplaySymbol(asset)}</b>
                   <strong>{formatUsd(prices[asset])}</strong>
                   <MarketChange value={priceChanges[asset]} />
                 </button>
@@ -3483,10 +3486,10 @@ export default function WalletApp() {
                 <label className={`token-toggle-row ${walletAsset ? "" : "token-toggle-row-unavailable"}`} key={asset.id}>
                   <AssetLogo symbol={asset.symbol} asset={walletAsset} />
                   <span className="asset-row-copy">
-                    <b>{asset.name}</b>
+                    <b>{walletAsset ? getAssetDisplaySymbol(walletAsset) : asset.name}</b>
                     <small>
                       {walletAsset
-                        ? `${formatBase(balances[walletAsset], walletAsset)} ${walletAsset}${hasBalance ? " · Always shown while balance remains" : ""}`
+                        ? `${formatBase(balances[walletAsset], walletAsset)} ${getAssetDisplaySymbol(walletAsset)}${hasBalance ? " · Always shown while balance remains" : ""}`
                         : "Unavailable"}
                     </small>
                   </span>
@@ -3594,7 +3597,7 @@ export default function WalletApp() {
           <ScreenHeader title="Sending" onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
           <div className="send-asset-summary">
             <AssetMark asset={selectedAsset} />
-            <span><b>{ASSET_NAMES[selectedAsset]}</b><small>Balance {formatBase(balances[selectedAsset], selectedAsset)} {getAssetSymbol(selectedAsset)}</small></span>
+            <span><b>{ASSET_NAMES[selectedAsset]}</b><small>Balance {formatBase(balances[selectedAsset], selectedAsset)} {getAssetDisplaySymbol(selectedAsset)}</small></span>
           </div>
           <section className="send-form-section">
             <div className="send-network-section">
@@ -3667,17 +3670,17 @@ export default function WalletApp() {
 
       {view === "send-amount" && (
         <main className="wallet-main flow-main send-page amount-flow">
-          <ScreenHeader title={`Send ${getAssetSymbol(selectedAsset)}`} onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
+          <ScreenHeader title={`Send ${getAssetDisplaySymbol(selectedAsset)}`} onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
           <div className="balance-line">
             <AssetMark asset={selectedAsset} />
-            <span><b>Balance {getAssetSymbol(selectedAsset)}</b><small>{ASSET_NAMES[selectedAsset]}</small></span>
-            <strong>{formatBase(balances[selectedAsset], selectedAsset)} {getAssetSymbol(selectedAsset)}</strong>
+            <span><b>Balance {getAssetDisplaySymbol(selectedAsset)}</b><small>{ASSET_NAMES[selectedAsset]}</small></span>
+            <strong>{formatBase(balances[selectedAsset], selectedAsset)} {getAssetDisplaySymbol(selectedAsset)}</strong>
           </div>
           <div className="send-amount-content">
             <div className="amount-entry">
               <div className="amount-value-line">
                 <span className="amount-number">{amount || "0"}</span>
-                <span className="amount-symbol">{getAssetSymbol(selectedAsset)}</span>
+                <span className="amount-symbol">{getAssetDisplaySymbol(selectedAsset)}</span>
               </div>
               <span className="amount-usd">≈ {formatUsd(prices[selectedAsset] === null ? null : (Number(amount || 0) || 0) * prices[selectedAsset]!)} USD</span>
             </div>
@@ -3725,14 +3728,14 @@ export default function WalletApp() {
           <ScreenHeader title="Review transfer" onBack={navigateBack} right={<button className="icon-button" aria-label="Close send" onClick={() => setView("home")}><X size={23} /></button>} />
           <div className="review-asset"><AssetMark asset={selectedAsset} /><div><b>{ASSET_NAMES[selectedAsset]}</b><small>{getExplorerNetwork(ASSET_METADATA[selectedAsset].chain)?.name ?? selectedAsset} · Wallet</small></div></div>
           <div className="review-total">
-            <b>{amount} <span>{getAssetSymbol(selectedAsset)}</span></b>
+            <b>{amount} <span>{getAssetDisplaySymbol(selectedAsset)}</span></b>
             <small>≈ {formatUsd(prices[selectedAsset] === null ? null : (Number(amount || 0) || 0) * prices[selectedAsset]!)}</small>
           </div>
           <div className="review-card">
             <ReviewLine label="Recipient" value={shortenAddress(recipient)} />
-            <ReviewLine label="Amount" value={`${amount} ${getAssetSymbol(selectedAsset)}`} />
-            <ReviewLine label="Wallet fee" value={`${formatBase(FEES[selectedAsset], selectedAsset)} ${getAssetSymbol(selectedAsset)}`} />
-            <ReviewLine label="Total" value={`${formatBase((BigInt(amountToBase(amount, selectedAsset)) + BigInt(FEES[selectedAsset])).toString(), selectedAsset)} ${getAssetSymbol(selectedAsset)}`} strong />
+            <ReviewLine label="Amount" value={`${amount} ${getAssetDisplaySymbol(selectedAsset)}`} />
+            <ReviewLine label="Wallet fee" value={`${formatBase(FEES[selectedAsset], selectedAsset)} ${getAssetDisplaySymbol(selectedAsset)}`} />
+            <ReviewLine label="Total" value={`${formatBase((BigInt(amountToBase(amount, selectedAsset)) + BigInt(FEES[selectedAsset])).toString(), selectedAsset)} ${getAssetDisplaySymbol(selectedAsset)}`} strong />
           </div>
           <div className="ledger-disclosure-card"><ShieldCheck size={17} /><span>Wallet activity is broadcast to public networks.</span></div>
           <div className="send-review-actions">
@@ -3755,7 +3758,7 @@ export default function WalletApp() {
               <button
                 className={`qr-mark qr-mark-${selectedAsset.toLowerCase()}`}
                 type="button"
-                aria-label={`Choose token, currently ${selectedAsset}`}
+                aria-label={`Choose token, currently ${getAssetDisplaySymbol(selectedAsset)}`}
                 aria-haspopup="dialog"
                 aria-expanded={tokenPickerTarget === "receive"}
                 onClick={() => openTokenPicker("receive")}
@@ -3765,9 +3768,9 @@ export default function WalletApp() {
             </div>
             <h2>Your {ASSET_NAMES[selectedAsset]} address</h2>
             <p className="receive-description">
-              Use this address to receive {getAssetSymbol(selectedAsset)} on {getExplorerNetwork(ASSET_METADATA[selectedAsset].chain)?.name ?? ASSET_NAMES[selectedAsset]}.
+              Use this address to receive {getAssetDisplaySymbol(selectedAsset)} on {getExplorerNetwork(ASSET_METADATA[selectedAsset].chain)?.name ?? ASSET_NAMES[selectedAsset]}.
             </p>
-            <button className="address-copy" type="button" aria-label={`Copy ${selectedAsset} receive address`} onClick={() => {
+            <button className="address-copy" type="button" aria-label={`Copy ${getAssetDisplaySymbol(selectedAsset)} receive address`} onClick={() => {
               void copyReceiveAddress();
             }}>
               <AssetLogo symbol={getAssetSymbol(selectedAsset)} asset={selectedAsset} size="sm" />
@@ -3822,10 +3825,10 @@ export default function WalletApp() {
                   key={pool.asset}
                   disabled={BigInt(pool.availableBase) === 0n}
                   onClick={() => openEarnDeposit(pool.asset)}
-                  aria-label={`Deposit ${pool.asset} into earn pool`}
+                  aria-label={`Deposit ${getAssetDisplaySymbol(pool.asset)} into earn pool`}
                 >
                   <AssetMark asset={pool.asset} />
-                  <span><b>{getAssetSymbol(pool.asset)}</b><small>{(pool.apyBps / 100).toFixed(2)}% APY</small></span>
+                  <span><b>{getAssetDisplaySymbol(pool.asset)}</b><small>{(pool.apyBps / 100).toFixed(2)}% APY</small></span>
                   <b>{(pool.apyBps / 100).toFixed(2)}%</b>
                 </button>
               ))}
@@ -3844,15 +3847,15 @@ export default function WalletApp() {
                         <div className="earn-position-heading">
                           <AssetMark asset={position.asset} />
                           <span className="asset-row-copy">
-                            <b>{getAssetSymbol(position.asset)} position</b>
+                            <b>{getAssetDisplaySymbol(position.asset)} position</b>
                             <small>{position.closedAt ? "Principal withdrawn" : "Flexible · no lockup"}</small>
                           </span>
                           <b className="earn-position-apy">{(position.apyBps / 100).toFixed(2)}%</b>
                         </div>
                         <div className="earn-position-values">
-                          <span>Principal <b>{formatBase(position.principalBase, position.asset, 6)} {getAssetSymbol(position.asset)}</b></span>
-                          <span>Accrued rewards <b>{formatBase(position.accruedRewardsBase, position.asset, 6)} {getAssetSymbol(position.asset)}</b></span>
-                          <span>Available to claim <b>{formatBase(position.claimableBase, position.asset, 6)} {getAssetSymbol(position.asset)}</b></span>
+                          <span>Principal <b>{formatBase(position.principalBase, position.asset, 6)} {getAssetDisplaySymbol(position.asset)}</b></span>
+                          <span>Accrued rewards <b>{formatBase(position.accruedRewardsBase, position.asset, 6)} {getAssetDisplaySymbol(position.asset)}</b></span>
+                          <span>Available to claim <b>{formatBase(position.claimableBase, position.asset, 6)} {getAssetDisplaySymbol(position.asset)}</b></span>
                         </div>
                         <div className="earn-position-actions">
                           <button
@@ -3908,12 +3911,12 @@ export default function WalletApp() {
                   key={pool.asset}
                   disabled={BigInt(pool.availableBase) === 0n}
                   onClick={() => openEarnDeposit(pool.asset)}
-                  aria-label={`Deposit ${pool.asset} into earn pool`}
+                  aria-label={`Deposit ${getAssetDisplaySymbol(pool.asset)} into earn pool`}
                 >
                   <AssetMark asset={pool.asset} />
                   <span className="asset-row-copy">
-                    <b>{getAssetSymbol(pool.asset)}</b>
-                    <small>{formatBase(pool.availableBase, pool.asset, 4)} {getAssetSymbol(pool.asset)} available · {formatBase(pool.tvlBase, pool.asset, 4)} deposited</small>
+                    <b>{getAssetDisplaySymbol(pool.asset)}</b>
+                    <small>{formatBase(pool.availableBase, pool.asset, 4)} {getAssetDisplaySymbol(pool.asset)} available · {formatBase(pool.tvlBase, pool.asset, 4)} deposited</small>
                   </span>
                   <span className="earn-pool-unavailable">{(pool.apyBps / 100).toFixed(2)}% APY</span>
                 </button>
@@ -4056,7 +4059,7 @@ export default function WalletApp() {
                     ASSET_DECIMALS[swapFromAsset],
                   ))}
                 >
-                  Max {formatBase(swapMaxInputBase, swapFromAsset)} {swapFromAsset}
+                  Max {formatBase(swapMaxInputBase, swapFromAsset)} {getAssetDisplaySymbol(swapFromAsset)}
                 </button>
               </div>
               <div className="swap-main-row">
@@ -4064,17 +4067,17 @@ export default function WalletApp() {
                   <button
                     className="swap-token-trigger"
                     type="button"
-                    aria-label={`Change token to swap from, currently ${swapFromAsset}`}
+                    aria-label={`Change token to swap from, currently ${getAssetDisplaySymbol(swapFromAsset)}`}
                     onClick={() => openSwapTokenPicker("from")}
                   >
                     <AssetLogo symbol={getAssetSymbol(swapFromAsset)} asset={swapFromAsset} size="sm" />
-                    <span className="swap-token-symbol">{getAssetSymbol(swapFromAsset)}</span>
+                    <span className="swap-token-symbol">{getAssetDisplaySymbol(swapFromAsset)}</span>
                     <ChevronDown size={16} />
                   </button>
                 </div>
                 <Input
                   className="swap-amount-input"
-                  aria-label={`Amount to swap in ${swapFromAsset}`}
+                  aria-label={`Amount to swap in ${getAssetDisplaySymbol(swapFromAsset)}`}
                   inputMode="decimal"
                   value={swapAmount}
                   onFocus={() => {
@@ -4106,21 +4109,21 @@ export default function WalletApp() {
                   <button
                     className={`swap-token-trigger ${swapToAsset ? "" : "swap-token-unselected"}`}
                     type="button"
-                    aria-label={swapToAsset ? `Change receive token, currently ${swapToAsset}` : "Select receive token"}
+                    aria-label={swapToAsset ? `Change receive token, currently ${getAssetDisplaySymbol(swapToAsset)}` : "Select receive token"}
                     onClick={() => openSwapTokenPicker("to")}
                   >
                     {swapToAsset
                       ? <AssetLogo symbol={getAssetSymbol(swapToAsset)} asset={swapToAsset} size="sm" />
                       : <span className="swap-token-placeholder-mark" aria-hidden="true" />}
-                    <span className="swap-token-symbol">{swapToAsset ?? "Select token"}</span>
+                    <span className="swap-token-symbol">{swapToAsset ? getAssetDisplaySymbol(swapToAsset) : "Select token"}</span>
                     <ChevronDown size={16} />
                   </button>
                 </div>
                 <Input
                   className="swap-amount-input swap-output-input"
                   aria-label={swapQuoteIsActive && swapQuote
-                    ? `Quoted output in ${swapToAsset}`
-                    : `Quoted output unavailable for ${swapToAsset ?? "unselected token"}`}
+                    ? `Quoted output in ${getAssetDisplaySymbol(swapQuote.toAsset)}`
+                    : `Quoted output unavailable for ${swapToAsset ? getAssetDisplaySymbol(swapToAsset) : "unselected token"}`}
                   value={swapQuoteIsActive && swapQuote
                     ? formatBase(swapQuote.amountOutBase, swapQuote.toAsset, ASSET_DECIMALS[swapQuote.toAsset])
                     : swapToAsset ? "—" : "0"}
@@ -4134,7 +4137,7 @@ export default function WalletApp() {
             {swapError
               ? swapError
               : swapQuoteIsActive && swapQuote
-                ? `Live quote · ${formatBase(swapQuote.amountInBase, swapQuote.fromAsset, ASSET_DECIMALS[swapQuote.fromAsset])} ${getAssetSymbol(swapQuote.fromAsset)} → ${formatBase(swapQuote.amountOutBase, swapQuote.toAsset, ASSET_DECIMALS[swapQuote.toAsset])} ${getAssetSymbol(swapQuote.toAsset)}`
+                ? `Live quote · ${formatBase(swapQuote.amountInBase, swapQuote.fromAsset, ASSET_DECIMALS[swapQuote.fromAsset])} ${getAssetDisplaySymbol(swapQuote.fromAsset)} → ${formatBase(swapQuote.amountOutBase, swapQuote.toAsset, ASSET_DECIMALS[swapQuote.toAsset])} ${getAssetDisplaySymbol(swapQuote.toAsset)}`
                 : swapQuote
                   ? "Quote expired · request a new quote"
                   : !swapAmountHasValue
@@ -4146,14 +4149,14 @@ export default function WalletApp() {
           <p className="swap-availability-note">Swaps your balances against Ult liquidity using fresh market prices. This transaction is broadcast to a public chain.</p>
           {swapQuoteIsActive && swapQuote && (
             <section className="swap-quote-summary" aria-label="Swap quote details">
-              <div><span>You swap</span><b>{formatBase(swapQuote.amountInBase, swapQuote.fromAsset, ASSET_DECIMALS[swapQuote.fromAsset])} {getAssetSymbol(swapQuote.fromAsset)}</b></div>
-              <div><span>You receive</span><b>{formatBase(swapQuote.amountOutBase, swapQuote.toAsset, ASSET_DECIMALS[swapQuote.toAsset])} {getAssetSymbol(swapQuote.toAsset)}</b></div>
-              <div><span>Swap fee ({(SWAP_FEE_BPS / 100).toFixed(2)}%)</span><b>{formatBase(swapQuote.feeBase, swapQuote.fromAsset, ASSET_DECIMALS[swapQuote.fromAsset])} {getAssetSymbol(swapQuote.fromAsset)}</b></div>
+              <div><span>You swap</span><b>{formatBase(swapQuote.amountInBase, swapQuote.fromAsset, ASSET_DECIMALS[swapQuote.fromAsset])} {getAssetDisplaySymbol(swapQuote.fromAsset)}</b></div>
+              <div><span>You receive</span><b>{formatBase(swapQuote.amountOutBase, swapQuote.toAsset, ASSET_DECIMALS[swapQuote.toAsset])} {getAssetDisplaySymbol(swapQuote.toAsset)}</b></div>
+              <div><span>Swap fee ({(SWAP_FEE_BPS / 100).toFixed(2)}%)</span><b>{formatBase(swapQuote.feeBase, swapQuote.fromAsset, ASSET_DECIMALS[swapQuote.fromAsset])} {getAssetDisplaySymbol(swapQuote.fromAsset)}</b></div>
               <div><span>Total debit</span><b>{formatBase(
                 (BigInt(swapQuote.amountInBase) + BigInt(swapQuote.feeBase)).toString(),
                 swapQuote.fromAsset,
                 ASSET_DECIMALS[swapQuote.fromAsset],
-              )} {getAssetSymbol(swapQuote.fromAsset)}</b></div>
+              )} {getAssetDisplaySymbol(swapQuote.fromAsset)}</b></div>
               <small>Quote valid until {new Date(swapQuote.expiresAt).toLocaleTimeString()}</small>
             </section>
           )}
@@ -4473,21 +4476,21 @@ export default function WalletApp() {
                 <button className="swap-token-option" type="button" disabled={optionDisabled} onClick={() => selectTokenFromPicker(asset)}>
                   <AssetLogo symbol={asset.symbol} asset={walletAsset} size="sm" />
                   <span className="swap-token-option-copy">
-                    <b>{asset.symbol}</b>
+                    <b>{walletAsset ? getAssetDisplaySymbol(walletAsset) : asset.symbol}</b>
                     <small>{asset.name}</small>
                   </span>
                   <span className="swap-token-option-balance">
                     {tokenPickerTarget === "earn" && walletSupported && walletAsset
                       ? (
                         <>
-                          <b>{formatBase(balances[walletAsset], walletAsset)} {walletAsset}</b>
+                          <b>{formatBase(balances[walletAsset], walletAsset)} {getAssetDisplaySymbol(walletAsset)}</b>
                           <small>{!earnPool ? "Pool unavailable" : earnPoolUnavailable ? "Pool at capacity" : "Pool available"}</small>
                         </>
                       )
                       : tokenPickerTarget === "swap-to" && walletSupported && walletAsset && !sameAsOtherSwapAsset
                       ? (
                         <>
-                          <b>{formatBase(balances[walletAsset], walletAsset)} {walletAsset}</b>
+                          <b>{formatBase(balances[walletAsset], walletAsset)} {getAssetDisplaySymbol(walletAsset)}</b>
                           <small>
                             {swapLiquidityLoading
                               ? "Checking liquidity"
@@ -4502,7 +4505,7 @@ export default function WalletApp() {
                       : tokenPickerTarget !== "detail" && walletSupported && walletAsset && !sameAsOtherSwapAsset
                       ? (
                         <>
-                          <b>{formatBase(balances[walletAsset], walletAsset)} {walletAsset}</b>
+                          <b>{formatBase(balances[walletAsset], walletAsset)} {getAssetDisplaySymbol(walletAsset)}</b>
                           <small>Available</small>
                         </>
                       )
@@ -4590,7 +4593,7 @@ export default function WalletApp() {
         {earnDepositAsset && (
           <>
             <PageHeader
-              title={`${earnAction === "DEPOSIT" ? "Deposit" : earnAction === "WITHDRAW" ? "Withdraw" : "Claim"} ${earnDepositAsset}`}
+              title={`${earnAction === "DEPOSIT" ? "Deposit" : earnAction === "WITHDRAW" ? "Withdraw" : "Claim"} ${getAssetDisplaySymbol(earnDepositAsset)}`}
               titleId="earn-deposit-title"
               onBack={() => {
                 if (earnConfirming) {
@@ -4602,13 +4605,13 @@ export default function WalletApp() {
               }}
               className="earn-deposit-header"
             />
-            <section className="earn-deposit-balance" aria-label={`${earnDepositAsset} balance`}>
+            <section className="earn-deposit-balance" aria-label={`${getAssetDisplaySymbol(earnDepositAsset)} balance`}>
               <div className="earn-deposit-balance-heading">
                 {earnAction === "DEPOSIT" ? (
                   <button
                     type="button"
                     className="earn-deposit-token-select"
-                    aria-label={`Select Earn token, currently ${getAssetSymbol(earnDepositAsset)}`}
+                    aria-label={`Select Earn token, currently ${getAssetDisplaySymbol(earnDepositAsset)}`}
                     aria-haspopup="dialog"
                     aria-expanded={tokenPickerTarget === "earn"}
                     onClick={() => openTokenPicker("earn")}
@@ -4619,7 +4622,7 @@ export default function WalletApp() {
                 ) : <AssetMark asset={earnDepositAsset} size="sm" />}
                 <span>
                   <b>{earnAction === "DEPOSIT" ? "Wallet balance" : earnAction === "WITHDRAW" ? "Position principal" : "Claimable rewards"}</b>
-                  <small>{earnAction === "DEPOSIT" ? "Available to deposit" : `${getAssetSymbol(earnDepositAsset)} · ${(selectedEarnPool?.apyBps ?? 0) / 100}% APY`}</small>
+                  <small>{earnAction === "DEPOSIT" ? "Available to deposit" : `${getAssetDisplaySymbol(earnDepositAsset)} · ${(selectedEarnPool?.apyBps ?? 0) / 100}% APY`}</small>
                 </span>
                 {earnAction === "DEPOSIT" && (
                   <span className="earn-deposit-apy">{(selectedEarnPool?.apyBps ?? 0) / 100}% <small>APY</small></span>
@@ -4627,7 +4630,7 @@ export default function WalletApp() {
               </div>
               <div className="earn-deposit-balance-value">
                 <strong>{earnDepositBalanceDisplay}</strong>
-                <span>{getAssetSymbol(earnDepositAsset)}</span>
+                <span>{getAssetDisplaySymbol(earnDepositAsset)}</span>
                 {earnAction === "DEPOSIT" && <button
                   type="button"
                   className="earn-deposit-add"
@@ -4636,7 +4639,7 @@ export default function WalletApp() {
                     openTopUpSupport();
                   }}
                 >
-                  Add {getAssetSymbol(earnDepositAsset)}
+                  Add {getAssetDisplaySymbol(earnDepositAsset)}
                 </button>}
               </div>
             </section>
@@ -4648,14 +4651,14 @@ export default function WalletApp() {
                 </span>
                 <div className="earn-deposit-amount-line">
                   <strong>{earnDepositAmount || "0"}</strong>
-                  <span>{getAssetSymbol(earnDepositAsset)}</span>
+                  <span>{getAssetDisplaySymbol(earnDepositAsset)}</span>
                 </div>
                 <div className="earn-deposit-accent-line" />
                 <p>~ {earnDepositUsd ?? "—"} USD</p>
                 {earnAction === "DEPOSIT" && (
                   <div className="earn-deposit-capacity">
                     <span>Pool capacity remaining</span>
-                    <b>{selectedEarnPool ? formatBase(selectedEarnPool.availableBase, earnDepositAsset, 4) : "0"} {getAssetSymbol(earnDepositAsset)}</b>
+                    <b>{selectedEarnPool ? formatBase(selectedEarnPool.availableBase, earnDepositAsset, 4) : "0"} {getAssetDisplaySymbol(earnDepositAsset)}</b>
                   </div>
                 )}
               </div>
@@ -4666,7 +4669,7 @@ export default function WalletApp() {
                     earnAction === "CLAIM" ? selectedEarnPosition?.claimableBase ?? "0" : earnAnnualEstimateBase,
                     earnDepositAsset,
                     4,
-                  )} {getAssetSymbol(earnDepositAsset)}</b>
+                  )} {getAssetDisplaySymbol(earnDepositAsset)}</b>
                   <small>{earnAction === "CLAIM" ? "Reserve-backed estimate" : `At ${(selectedEarnPool?.apyBps ?? 0) / 100}% APY`}</small>
                 </span>
               </div>
