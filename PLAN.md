@@ -765,6 +765,14 @@
   - [ ] Run production build and Docker-backed workflows when available; the build invocation was denied and Docker daemon is unavailable.
   - Acceptance: operators can discover local and production workflows from `make help`; backups are verified and private, restores require explicit confirmations, production updates back up before migration, and no target removes persistent Docker volumes.
   - Current state: Makefile and operational docs are in place; non-container validations pass. Production build and Compose-backed checks remain unverified.
+- [x] Phase 119: Expanding token capacity and simulated genesis
+  - [x] Set every Earn pool cap to match its configured simulated-genesis target.
+  - [x] Set every asset's genesis target to 10^31 whole units and add only the idempotent difference for existing databases.
+  - [x] Verify supply arithmetic and Earn caps; typecheck, lint, focused tests, and diff checks pass.
+  - [x] Run seed against an isolated fresh database, simulate an older USDT_ETH allocation, confirm the exact top-up and balanced journal, then rerun to confirm idempotency.
+  - [ ] Full test suite green: 157/163 pass; six failures are the unrelated USDT network-specific display-label expectations in `asset-metadata.test.ts`.
+  - Acceptance: each asset targets 10^31 simulated whole units; repeated seed runs do not duplicate supplemental allocations, and every Earn cap can accept up to its target supply subject to reserve backing.
+  - Current state: capacity and seed changes are verified, including isolated fresh-seed and legacy top-up behavior. The full suite remains blocked by the noted pre-existing display-label failures; the project's existing development database was not modified.
 
 ## Baseline Decisions
 

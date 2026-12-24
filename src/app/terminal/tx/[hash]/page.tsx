@@ -142,9 +142,15 @@ function formatGwei(wei: string): string {
 
 function walletTransactionLabel(type: string, networkName: string) {
   if (type === "SWAP") 
-    return `${networkName} Mainnet${networkName === 'Solana' ? '-Beta': ''} · Public swap`;
+    return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} Mainnet · Public swap`;
+  if (type === "EARN_DEPOSIT")
+    return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} Mainnet · Public deposit`;
+  if (type === "EARN_WITHDRAW")
+    return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} Mainnet · Public withdrawal`;
+  if (type === "EARN_REWARD")
+    return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} Mainnet · Public reward`;
   if (["ADMIN_SEND", "TRANSFER", "FAUCET", "RECEIVE"].includes(type)) 
-    return `${networkName} Mainnet${networkName === 'Solana' ? '-Beta': ''} · Public transaction`;
+    return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} Mainnet · Public transaction`;
   
   return type.replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
 }

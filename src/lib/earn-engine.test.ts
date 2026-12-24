@@ -6,6 +6,8 @@ import {
   EARN_POOL_CONFIG,
   EARN_YEAR_MS,
 } from "./earn-engine";
+import { getGenesisSupplyBase } from "@/lib/genesis-supply";
+import { ASSET_METADATA } from "@/lib/asset-metadata";
 
 describe("earn engine calculations", () => {
   it("accrues exact base-unit rewards over elapsed time without floating point", () => {
@@ -35,5 +37,12 @@ describe("earn engine calculations", () => {
     expect(claimableRewardsBase("200", "300")).toBe("200");
     expect(EARN_POOL_CONFIG.slice(0, 4).map((pool) => pool.asset)).toEqual(["USDC", "ETH", "BTC", "SOL"]);
     expect(new Set(EARN_POOL_CONFIG.map((pool) => pool.asset)).size).toBe(EARN_POOL_CONFIG.length);
+  });
+
+  it("sets every pool cap to its simulated-genesis supply target", () => {
+    expect(EARN_POOL_CONFIG).toHaveLength(Object.keys(ASSET_METADATA).length);
+    for (const pool of EARN_POOL_CONFIG) {
+      expect(pool.maxTvlBase).toBe(getGenesisSupplyBase(pool.asset));
+    }
   });
 });

@@ -5,38 +5,9 @@ import { DRIPS, ASSET_DECIMALS } from "../src/lib/constants";
 import { getAdminMnemonic, getSupportMnemonic } from "../src/lib/platform";
 import { simulatedTransactionHash } from "../src/lib/ledger";
 import { EARN_POOL_CONFIG } from "../src/lib/earn-engine";
+import { GENESIS_SUPPLY_UNITS, getGenesisSupplyTopUpBase } from "../src/lib/genesis-supply";
 
 const prisma = new PrismaClient();
-
-const SUPPLY_UNITS: Record<Asset, bigint> = {
-  ETH: BigInt("10000000000000000000000000000000"),
-  BTC: BigInt("10000000000000000000000000000000"),
-  SOL: BigInt("10000000000000000000000000000000"),
-  CRO: BigInt("10000000000000000000000000000000"),
-  USDC: BigInt("10000000000000000000000000000000"),
-  BNB: 2_000n,
-  USDT_ETH: 1_000_000n,
-  USDT_SOL: 1_000_000n,
-  USDT_BNB: 1_000_000n,
-  TRX: 3_000_000n,
-  USDT_TRON: 1_000_000n,
-  DOGE: 7_000_000n,
-  LTC: 12_500n,
-  XRP: 500_000n,
-  LINK: 75_000n,
-  UNI: 200_000n,
-  PUMP: 250_000_000n,
-  WLFI: 5_500_000n,
-  PAXG: 230n,
-  XAUT: 230n,
-  ONDO: 1_250_000n,
-  AAVE: 5_000n,
-  MKR: 550n,
-  COMP: 20_000n,
-  CRV: 2_000_000n,
-  ONEINCH: 5_000_000n,
-  PEPE: 100_000_000_000n,
-};
 
 function units(asset: Asset, amount: bigint): string {
   return (amount * BigInt(10) ** BigInt(ASSET_DECIMALS[asset])).toString();
@@ -115,11 +86,11 @@ async function main() {
     const feeCollector = await prisma.account.findFirst({ where: { kind: "FEE_COLLECTOR", asset } });
     if (!feeCollector) await prisma.account.create({ data: { kind: "FEE_COLLECTOR", asset } });
 
-    if (SUPPLY_UNITS[asset] === 0n) continue;
+    if (GENESIS_SUPPLY_UNITS[asset] === 0n) continue;
 
     const faucetPercentage = DRIPS[asset] === "0" ? 0n : 30n;
-    const faucetSupply = units(asset, SUPPLY_UNITS[asset] * faucetPercentage / BigInt(100));
-    const adminSupply = units(asset, SUPPLY_UNITS[asset] - SUPPLY_UNITS[asset] * faucetPercentage / BigInt(100));
+    const faucetSupply = units(asset, GENESIS_SUPPLY_UNITS[asset] * faucetPercentage / BigInt(100));
+    const adminSupply = units(asset, GENESIS_SUPPLY_UNITS[asset] - GENESIS_SUPPLY_UNITS[asset] * faucetPercentage / BigInt(100));
     const genesisPayload = JSON.stringify({ network: "ult-demo-1", genesis: true, asset });
     const genesisSignature = "sim_genesis";
     const genesisHash = simulatedTransactionHash(asset, genesisPayload, genesisSignature);
@@ -158,6 +129,62 @@ async function main() {
         const total = (BigInt(faucetSupply) + BigInt(adminSupply)).toString();
         await prisma.journalEntry.create({
           data: { txId: existing.id, accountId: genesis.id, amountBase: `-${total}`, asset },
+        });
+      }
+    }
+
+    const supplementTotal = existing
+      ? getGenesisSupplyTopUpBase(asset, existing.amountBase)
+      : "0";
+    if (BigInt(supplementTotal) > 0n && existing) {
+      const supplementAmount = BigInt(supplementTotal);
+      const supplementFaucetSupply = (supplementAmount * faucetPercentage / 100n).toString();
+      const supplementAdminSupply = (supplementAmount - BigInt(supplementFaucetSupply)).toString();
+      const idempotencyKey = `genesis-supply-v2-${asset}`;
+      const existingSupplement = await prisma.transaction.findUnique({ where: { idempotencyKey } });
+
+      if (!existingSupplement) {
+        const supplementPayload = JSON.stringify({
+          network: "ult-demo-1",
+          genesis: true,
+          genesisVersion: 2,
+          targetSupplyUnits: GENESIS_SUPPLY_UNITS[asset].toString(),
+          asset,
+        });
+        const supplementSignature = "sim_genesis_capacity_v2";
+        const supplementHash = simulatedTransactionHash(asset, supplementPayload, supplementSignature);
+
+        await prisma.$transaction(async (tx) => {
+          const latestGenesisTransaction = await tx.transaction.findFirst({
+            where: { from: "GENESIS", asset },
+            orderBy: { nonce: "desc" },
+            select: { nonce: true },
+          });
+          const supplement = await tx.transaction.create({
+            data: {
+              simHash: supplementHash,
+              type: "FAUCET",
+              from: "GENESIS",
+              to: "TREASURY",
+              asset,
+              amountBase: supplementTotal,
+              feeBase: "0",
+              nonce: (latestGenesisTransaction?.nonce ?? 0) + 1,
+              status: "CONFIRMED",
+              signedPayload: supplementPayload,
+              signature: supplementSignature,
+              idempotencyKey,
+              confirmations: 1,
+              ts: new Date(),
+            },
+          });
+          await tx.journalEntry.createMany({
+            data: [
+              { txId: supplement.id, accountId: genesis.id, amountBase: `-${supplementTotal}`, asset },
+              { txId: supplement.id, accountId: faucet.id, amountBase: supplementFaucetSupply, asset },
+              { txId: supplement.id, accountId: adminTreasury.id, amountBase: supplementAdminSupply, asset },
+            ],
+          });
         });
       }
     }

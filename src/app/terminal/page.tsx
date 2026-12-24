@@ -83,9 +83,12 @@ function publicStatusLabel(status: LiveExplorerTransaction["status"]) {
 }
 
 function walletTransactionLabel(type: string, networkName: string) {
-  if (type === "SWAP") return "Swap";
+  if (type === "SWAP") return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} transaction`;
+  if (type === "EARN_DEPOSIT") return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} transaction`;
+  if (type === "EARN_WITHDRAW") return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} transaction`;
+  if (type === "EARN_REWARD") return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} transaction`;
   if (["ADMIN_SEND", "TRANSFER", "FAUCET", "RECEIVE"].includes(type)) {
-    return `${networkName} transaction`;
+    return `${networkName === 'Solana' ? networkName + '-Beta' : networkName} transaction`;
   }
   return type.replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
 }
@@ -102,6 +105,17 @@ function walletFeeLabel(networkName: string): string {
       return "Value";
     default:
       return "Amount";
+  }
+}
+
+function walletTitleLabel(networkName: string): string {
+  switch (networkName) {
+    case "Bitcoin":
+      return "Transaction ID (TxID) · Public chain";
+    case "Solana":
+      return "Signature · Public chain";
+    default:
+      return "Transaction hash · Public chain";
   }
 }
 
@@ -357,7 +371,7 @@ export default function TerminalPage() {
                       {transaction.status === "CONFIRMED" ? "Success" : transaction.status === "PENDING" ? "Pending" : "Failed"}
                     </Badge>
                   </div>
-                  <small className="explorer-tx-id-label">Ult Network · Wallet transaction</small>
+                  <small className="explorer-tx-id-label">{walletTitleLabel(networkName)}</small>
                   <code title={transaction.simHash}>{transaction.simHash}</code>
                   <span><b>{networkName}</b> · {short(transaction.from)} <ArrowRight size={12} /> {short(transaction.to)}</span>
                   <small>{formatTimestamp(transaction.createdAt)} · Block/slot #{transaction.blockHeight?.toLocaleString()}</small>
