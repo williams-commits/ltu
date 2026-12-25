@@ -19,7 +19,7 @@ export function getNextLocalWalletName(records: Pick<LocalWalletRecord, "name">[
     const match = /^ULT-Main-(\d+)$/i.exec(record.name);
     return match ? Math.max(highest, Number(match[1])) : highest;
   }, 0);
-  return `ULT-Main-${lastNumber + 1}`;
+  return `Ult Wallet ${lastNumber + 1}`;
 }
 
 function bytesToHex(bytes: Uint8Array): string {
