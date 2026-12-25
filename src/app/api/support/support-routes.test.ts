@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   conversationUpsert: vi.fn(),
   conversationUpdate: vi.fn(),
   conversationUpdateMany: vi.fn(),
+  conversationDelete: vi.fn(),
   messageCreate: vi.fn(),
   auditCreate: vi.fn(),
   transaction: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock("@/lib/prisma", () => ({
       upsert: mocks.conversationUpsert,
       update: mocks.conversationUpdate,
       updateMany: mocks.conversationUpdateMany,
+      delete: mocks.conversationDelete,
     },
     supportMessage: { create: mocks.messageCreate },
     auditLog: { create: mocks.auditCreate },
@@ -31,7 +33,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 vi.mock("@/lib/session", () => ({ getSessionWallet: mocks.getSessionWallet }));
 
-import { GET as adminInbox, PATCH as updateSupportStatus } from "../admin/support/route";
+import { DELETE as deleteSupportConversation, GET as adminInbox, PATCH as updateSupportStatus } from "../admin/support/route";
 import { GET as conversationEvents } from "./conversations/[conversationId]/events/route";
 import { GET as getConversation } from "./conversations/[conversationId]/route";
 import { POST as postMessage } from "./conversations/[conversationId]/messages/route";
@@ -367,6 +369,52 @@ describe("support chat APIs", () => {
     expect(status.status).toBe(200);
     expect(mocks.auditCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ actorWalletId: "support-wallet", action: "SUPPORT_STATUS_CHANGE" }),
+    }));
+  });
+
+  it("allows only ADMIN to delete a support conversation and audits the deletion", async () => {
+    mocks.getSessionWallet.mockResolvedValue("support-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "SUPPORT" });
+
+    const forbidden = await deleteSupportConversation(
+      request("/api/admin/support", "DELETE", { conversationId: "conversation-1" }),
+    );
+    expect(forbidden.status).toBe(403);
+    expect(mocks.conversationFindUnique).not.toHaveBeenCalled();
+    expect(mocks.conversationDelete).not.toHaveBeenCalled();
+
+    mocks.getSessionWallet.mockResolvedValue("admin-wallet");
+    mocks.userFindUnique.mockResolvedValue({ role: "ADMIN" });
+    mocks.conversationFindUnique.mockResolvedValue({
+      id: "conversation-1",
+      userWalletId: "user-wallet",
+      status: "CLOSED",
+      _count: { messages: 3 },
+    });
+    mocks.conversationDelete.mockResolvedValue({ id: "conversation-1" });
+    mocks.auditCreate.mockResolvedValue({});
+    mocks.transaction.mockImplementation(async (callback) => callback({
+      supportConversation: { delete: mocks.conversationDelete },
+      auditLog: { create: mocks.auditCreate },
+    }));
+
+    const response = await deleteSupportConversation(
+      request("/api/admin/support", "DELETE", { conversationId: "conversation-1" }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ deleted: true, conversationId: "conversation-1" });
+    expect(mocks.conversationDelete).toHaveBeenCalledWith({ where: { id: "conversation-1" } });
+    expect(mocks.auditCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        actorWalletId: "admin-wallet",
+        action: "SUPPORT_CONVERSATION_DELETE",
+        meta: expect.objectContaining({
+          conversationId: "conversation-1",
+          userWalletId: "user-wallet",
+          messageCount: 3,
+        }),
+      }),
     }));
   });
 });

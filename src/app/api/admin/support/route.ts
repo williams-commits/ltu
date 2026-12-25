@@ -63,3 +63,47 @@ export async function PATCH(request: NextRequest) {
   });
   return NextResponse.json({ conversation });
 }
+
+export async function DELETE(request: NextRequest) {
+  const actor = await getSupportActor();
+  if (actor?.role !== "ADMIN") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  let input: unknown;
+  try {
+    input = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  const body = z.object({
+    conversationId: z.string().min(1),
+  }).safeParse(input);
+  if (!body.success) return NextResponse.json({ error: "Invalid support conversation deletion" }, { status: 400 });
+
+  const conversation = await prisma.supportConversation.findUnique({
+    where: { id: body.data.conversationId },
+    select: {
+      id: true,
+      userWalletId: true,
+      status: true,
+      _count: { select: { messages: true } },
+    },
+  });
+  if (!conversation) return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
+
+  await prisma.$transaction(async (tx) => {
+    await tx.supportConversation.delete({ where: { id: conversation.id } });
+    await tx.auditLog.create({
+      data: {
+        actorWalletId: actor.walletId,
+        action: "SUPPORT_CONVERSATION_DELETE",
+        meta: {
+          conversationId: conversation.id,
+          userWalletId: conversation.userWalletId,
+          status: conversation.status,
+          messageCount: conversation._count.messages,
+        },
+      },
+    });
+  });
+  return NextResponse.json({ deleted: true, conversationId: conversation.id });
+}

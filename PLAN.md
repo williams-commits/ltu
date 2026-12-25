@@ -785,6 +785,12 @@
   - [x] Verify typecheck, lint, 10 focused Explorer tests, and diff checks.
   - Acceptance: Explorer displays only public data that exists; null provider values do not appear as “Unavailable”, dashes, or fabricated placeholders.
   - Current state: unavailable networks and individual missing fields are omitted; errors remain explicit when a provider request itself fails.
+- [x] Phase 122: Admin-only support chat deletion
+  - [x] Add a confirmed Delete chat action to the support conversation view, visible only to administrators.
+  - [x] Enforce ADMIN authorization in the deletion API and atomically audit the deletion with the conversation and message cascade.
+  - [x] Verify typecheck, lint, 13 support route tests, and diff checks.
+  - Acceptance: Admins can permanently delete a support ticket/chat; SUPPORT agents can still close/reopen and reply but cannot delete through either UI or API.
+  - Current state: admin-only deletion and audit are implemented; the client removes the deleted chat from its inbox and selects the next conversation.
 
 ## Baseline Decisions
 

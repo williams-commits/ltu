@@ -20,6 +20,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Trash2,
   Users,
   WalletCards,
 } from "lucide-react";
@@ -820,6 +821,36 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     }
   }
 
+  async function deleteSupportChat() {
+    if (accessRole !== "ADMIN" || !selectedSupport || supportChatBusy) return;
+    const chatId = selectedSupport.id;
+    if (!window.confirm("Permanently delete this support chat and all of its messages? This cannot be undone.")) return;
+
+    setSupportChatBusy(true);
+    setSupportChatError("");
+    try {
+      const { response, data } = await fetch("/api/admin/support", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversationId: chatId }),
+      }).then(readApi);
+      if (!response.ok) throw new Error(String(data.error ?? "Could not delete support chat."));
+
+      const remainingThreads = supportThreads.filter((thread) => thread.id !== chatId);
+      setSupportThreads(remainingThreads);
+      setSelectedSupportId(remainingThreads[0]?.id ?? null);
+      setSelectedSupport(null);
+      setSupportReply("");
+      setSupportChatError("");
+      setMessage("Support chat deleted.");
+      await refreshAudit();
+    } catch (error) {
+      setSupportChatError(error instanceof Error ? error.message : "Could not delete support chat.");
+    } finally {
+      setSupportChatBusy(false);
+    }
+  }
+
   if (accessRole !== "ADMIN" && accessRole !== "SUPPORT") {
     return (
       <main className="admin-console admin-access-denied" aria-live="polite">
@@ -904,10 +935,6 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
                 </TabsTrigger>
               )}
             </TabsList>
-            <div className="admin-sidebar-note">
-              <ShieldCheck size={15} aria-hidden="true" />
-              <span><b>Protected workspace</b><small>Sensitive operations are access controlled.</small></span>
-            </div>
           </aside>
 
           <div className="admin-main-column">
@@ -1102,6 +1129,16 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
                         <Button variant={selectedSupport.status === "OPEN" ? "outline" : "secondary"} size="sm" disabled={supportChatBusy} onClick={() => void toggleSupportStatus()}>
                           {selectedSupport.status === "OPEN" ? "Close chat" : "Reopen"}
                         </Button>
+                        {accessRole === "ADMIN" && (
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            disabled={supportChatBusy}
+                            onClick={() => void deleteSupportChat()}
+                          >
+                            <Trash2 size={14} />Delete chat
+                          </Button>
+                        )}
                       </div>
                     </header>
                     <div ref={supportMessagesRef} className="admin-support-messages" aria-label="Support chat history" aria-live="polite">
