@@ -44,6 +44,7 @@ import { Wallet as EthersWallet } from "ethers";
 import * as ecc from "tiny-secp256k1";
 import nacl from "tweetnacl";
 import { QRCodeSVG } from "qrcode.react";
+import Link from "next/link";
 import {
   createMnemonic,
   deriveWallet,
@@ -77,6 +78,7 @@ import {
   type LocalWalletRecord,
 } from "@/lib/client/keystore";
 import { ASSET_DECIMALS, FEES, NETWORK, type Chain } from "@/lib/constants";
+import { appPath } from "@/lib/app-path";
 import { ASSET_METADATA, getAssetDisplaySymbol, getAssetName, getAssetSymbol, isAsset, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
 import {
   DEFAULT_VISIBLE_ASSETS,
@@ -516,7 +518,7 @@ function AuthCarousel() {
           >
             <Image
               className="auth-scene-image"
-              src={slide.image}
+              src={appPath(slide.image)}
               alt={position === "active" ? slide.alt : ""}
               fill
               sizes="(max-width: 430px) 69vw, 280px"
@@ -542,7 +544,7 @@ function AuthCarousel() {
             <span className="auth-float-token-inner" style={{ transform: `rotate(${token.rotation}deg)` }}>
               <Image
                 className="auth-float-token-image"
-                src={token.image}
+                src={appPath(token.image)}
                 alt=""
                 fill
                 sizes={`${token.size}px`}
@@ -567,7 +569,7 @@ function AuthCarousel() {
           >
             <Image
               className="auth-carousel-spark-image"
-              src="/row/smalls/sparks/spark-cyan-v2.png"
+              src={appPath("/row/smalls/sparks/spark-cyan-v2.png")}
               alt=""
               fill
               sizes={`${spark.size}px`}
@@ -994,7 +996,7 @@ export default function WalletApp() {
     setEarnStateLoading(true);
     setEarnStateError("");
     try {
-      const response = await fetch("/api/earn", { cache: "no-store" });
+      const response = await fetch(appPath("/api/earn"), { cache: "no-store" });
       const result = await readJsonObjectResponse(response, "Earn pools");
       if (!response.ok) throw new Error(String(result.error ?? "Could not load Earn pools"));
       if (!Array.isArray(result.pools) || !Array.isArray(result.positions)) {
@@ -1130,9 +1132,9 @@ export default function WalletApp() {
 
   const refreshWallet = useCallback(async () => {
     const [walletResponse, priceResponse, instrumentResponse] = await Promise.all([
-      fetch("/api/wallet/balances", { cache: "no-store" }),
-      fetch("/api/prices", { cache: "no-store" }),
-      fetch("/api/market-instruments", { cache: "no-store" }),
+      fetch(appPath("/api/wallet/balances"), { cache: "no-store" }),
+      fetch(appPath("/api/prices"), { cache: "no-store" }),
+      fetch(appPath("/api/market-instruments"), { cache: "no-store" }),
     ]);
     if (walletResponse.ok) {
       const data = await readJsonObjectResponse(walletResponse, "Wallet balance refresh");
@@ -1163,7 +1165,7 @@ export default function WalletApp() {
 
   useEffect(() => {
     let active = true;
-    void fetch("/api/fx-rates", { cache: "no-store" })
+    void fetch(appPath("/api/fx-rates"), { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("FX reference rates are unavailable");
         const data = await response.json();
@@ -1242,7 +1244,7 @@ export default function WalletApp() {
   }, [view]);
 
   const lockWallet = useCallback(async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await fetch(appPath("/api/auth/logout"), { method: "POST" });
     setAuthenticated(false);
     setWalletKeys(null);
     setMnemonic("");
@@ -1264,7 +1266,7 @@ export default function WalletApp() {
     let active = true;
     void (async () => {
       try {
-        const configResponse = await fetch("/api/auth/config", { cache: "no-store" }).catch(() => null);
+        const configResponse = await fetch(appPath("/api/auth/config"), { cache: "no-store" }).catch(() => null);
         if (configResponse?.ok) {
           const config = await configResponse.json();
           setWalletCreationMethod(config.walletCreationMethod === "passcode" ? "passcode" : "mnemonic");
@@ -1274,7 +1276,7 @@ export default function WalletApp() {
           setLocalWalletRecords(records);
           setSelectedLocalWalletId(await getActiveLocalWalletId());
         }
-        const response = await fetch("/api/session/me", { cache: "no-store" });
+        const response = await fetch(appPath("/api/session/me"), { cache: "no-store" });
         if (!active) return;
         if (response.ok) {
           const data = await response.json();
@@ -1302,7 +1304,7 @@ export default function WalletApp() {
 
   useEffect(() => {
     if (!authenticated) return;
-    const source = new EventSource("/api/events");
+    const source = new EventSource(appPath("/api/events"));
     source.onmessage = () => void refreshWallet();
     return () => source.close();
   }, [authenticated, refreshWallet]);
@@ -1314,7 +1316,7 @@ export default function WalletApp() {
       setSupportLoading(true);
       setSupportError("");
       try {
-        const response = await fetch("/api/support/conversations", { cache: "no-store" });
+        const response = await fetch(appPath("/api/support/conversations"), { cache: "no-store" });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "Could not load your support chat.");
         if (data.conversation !== null && (!data.conversation || typeof data.conversation.id !== "string")) {
@@ -1341,12 +1343,12 @@ export default function WalletApp() {
     let source: EventSource | null = null;
     void (async () => {
       try {
-        const response = await fetch(`/api/support/conversations/${supportConversationId}`, { cache: "no-store" });
+        const response = await fetch(appPath(`/api/support/conversations/${supportConversationId}`), { cache: "no-store" });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "Could not open this support conversation.");
         if (!active) return;
         setSupportConversation(data.conversation as SupportConversationRow);
-        source = new EventSource(`/api/support/conversations/${supportConversationId}/events`);
+        source = new EventSource(appPath(`/api/support/conversations/${supportConversationId}/events`));
         source.onopen = () => setSupportLive(true);
         source.onmessage = (event) => {
           try {
@@ -1406,7 +1408,7 @@ export default function WalletApp() {
     setVisibleAssets(next);
     setSavingVisibleAssets(true);
     try {
-      const response = await fetch("/api/wallet/preferences", {
+      const response = await fetch(appPath("/api/wallet/preferences"), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ visibleAssets: next }),
@@ -1440,7 +1442,7 @@ export default function WalletApp() {
   }
 
   async function authenticate(keys: DerivedWallet, recoveryPhrase: string) {
-    const challengeResponse = await fetch("/api/auth/challenge", {
+    const challengeResponse = await fetch(appPath("/api/auth/challenge"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ address: keys.eth.address }),
@@ -1453,7 +1455,7 @@ export default function WalletApp() {
       throw new Error("Wallet sign-in challenge did not include a valid message.");
     }
     const signature = await new EthersWallet(keys.eth.privateKey).signMessage(challenge.message);
-    const response = await fetch("/api/auth/verify", {
+    const response = await fetch(appPath("/api/auth/verify"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1492,7 +1494,7 @@ export default function WalletApp() {
     }
     setWalletKeys(keys);
     setAuthenticated(true);
-    const sessionResponse = await fetch("/api/session/me", { cache: "no-store" });
+    const sessionResponse = await fetch(appPath("/api/session/me"), { cache: "no-store" });
     if (sessionResponse.ok) {
       const session = await readJsonObjectResponse(sessionResponse, "Wallet session refresh");
       if (!session.user || typeof session.user !== "object" || Array.isArray(session.user)) {
@@ -1629,7 +1631,7 @@ export default function WalletApp() {
       );
       let sessionMatchesWallet = false;
       if (authenticated) {
-        const response = await fetch("/api/session/me", { cache: "no-store" });
+        const response = await fetch(appPath("/api/session/me"), { cache: "no-store" });
         if (response.ok) {
           const session = await readJsonObjectResponse(response, "Wallet session restore");
           const user = session.user;
@@ -1725,7 +1727,7 @@ export default function WalletApp() {
       setMessage("Handle must be at least 3 characters.");
       return;
     }
-    const response = await fetch("/api/profile", {
+    const response = await fetch(appPath("/api/profile"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ handle }),
@@ -1841,7 +1843,7 @@ export default function WalletApp() {
       setWalletKeys(keys);
       const chain = ASSET_METADATA[selectedAsset].chain;
       const walletKey = getWalletKeyForChain(keys, chain);
-      const quoteResponse = await fetch("/api/transfers/quote", {
+      const quoteResponse = await fetch(appPath("/api/transfers/quote"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ from: walletKey.address, to: recipient.trim(), asset: selectedAsset, amount }),
@@ -1865,7 +1867,7 @@ export default function WalletApp() {
       };
       const signature = await signWalletPayload(payload, walletKey);
 
-      const response = await fetch("/api/transfers/submit", {
+      const response = await fetch(appPath("/api/transfers/submit"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -2025,7 +2027,7 @@ export default function WalletApp() {
     setSwapLiquidityLoading(true);
     setSwapLiquidityError("");
     try {
-      const response = await fetch("/api/swaps/liquidity", { cache: "no-store" });
+      const response = await fetch(appPath("/api/swaps/liquidity"), { cache: "no-store" });
       const result = await readJsonObjectResponse(response, "Swap liquidity");
       if (!response.ok) throw new Error(String(result.error ?? "Could not load swap liquidity"));
       if (
@@ -2121,7 +2123,7 @@ export default function WalletApp() {
     setSwapConfirmOpen(false);
     setSwapPasscode("");
     try {
-      const response = await fetch("/api/swaps/quote", {
+      const response = await fetch(appPath("/api/swaps/quote"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
@@ -2231,7 +2233,7 @@ export default function WalletApp() {
         },
       };
       const signature = await signWalletPayload(payload, walletKey);
-      const response = await fetch("/api/swaps/submit", {
+      const response = await fetch(appPath("/api/swaps/submit"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
@@ -2269,9 +2271,9 @@ export default function WalletApp() {
     setSupportError("");
     try {
       const response = await fetch(
-        supportConversationId
+        appPath(supportConversationId
           ? `/api/support/conversations/${supportConversationId}/messages`
-          : "/api/support/conversations",
+          : "/api/support/conversations"),
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -2320,7 +2322,7 @@ export default function WalletApp() {
       }
     }
     const referral = typeof window !== "undefined" ? window.sessionStorage.getItem("ult-referrer") : null;
-    if (view !== "home" && referral && window.location.pathname === "/" && !referral.startsWith("/send")) {
+    if (view !== "home" && referral && window.location.pathname === "/mem" && !referral.startsWith("/send")) {
       window.sessionStorage.removeItem("ult-referrer");
       window.history.back();
       return;
@@ -2617,7 +2619,7 @@ export default function WalletApp() {
         },
       };
       const signature = await signWalletPayload(payload, walletKey);
-      const response = await fetch("/api/earn", {
+      const response = await fetch(appPath("/api/earn"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
@@ -3182,7 +3184,7 @@ export default function WalletApp() {
         : isIncoming ? "Received" : "Sent";
     const amountValue = formatBase(transaction.amountBase, transaction.asset);
     return (
-      <a className="activity-row" href={`/terminal/tx/${transaction.simHash}`} key={`${transaction.simHash}-${index}`}>
+      <Link className="activity-row" href={`/terminal/tx/${transaction.simHash}`} key={`${transaction.simHash}-${index}`}>
         <span className={`activity-icon ${isIncoming ? "activity-incoming" : ""}`}>
           {isIncoming ? <ArrowDownLeft size={19} /> : <ArrowUpRight size={19} />}
         </span>
@@ -3196,7 +3198,7 @@ export default function WalletApp() {
             {transaction.status === "CONFIRMED" ? "Confirmed" : transaction.status === "PENDING" ? `Confirming ${transaction.confirmations}` : transaction.status}
           </small>
         </span>
-      </a>
+      </Link>
     );
   };
 
@@ -3232,7 +3234,7 @@ export default function WalletApp() {
         <main className="wallet-main explore-main">
           <div className="home-tabs">
             <span className="selected-pill">For you</span>
-            {role === "ADMIN" && <a className="admin-link" href="/admin">Admin console <ArrowRight size={14} /></a>}
+            {role === "ADMIN" && <Link className="admin-link" href="/admin">Admin console <ArrowRight size={14} /></Link>}
           </div>
           <section className="balance-hero">
             <div className="section-eyebrow">Total value <button className="subtle-icon" aria-label="Toggle balance visibility" onClick={() => setShowBalance((visible) => !visible)}>{showBalance ? <Eye size={16} /> : <EyeOff size={16} />}</button></div>
@@ -3584,9 +3586,9 @@ export default function WalletApp() {
             <div className="settings-row settings-static"><span><b>External deposits</b><small>Supported</small></span><CircleHelp size={18} /></div>
           </SettingsGroup>
           <SettingsGroup title="Support">
-            <a className="settings-row" href="/terminal"><span><b>Ult Explorer</b><small>Network activity</small></span><ChevronRight size={20} /></a>
-            {role === "ADMIN" && <a className="settings-row" href="/admin"><span><b>Admin console</b><small>Restricted admin tools</small></span><ChevronRight size={20} /></a>}
-            {(role === "ADMIN" || role === "SUPPORT") && <a className="settings-row" href="/admin?tab=support"><span><b>Support workspace</b><small>{role === "SUPPORT" ? "Support-only access" : "Support inbox"}</small></span><ChevronRight size={20} /></a>}
+            <Link className="settings-row" href="/terminal"><span><b>Ult Explorer</b><small>Network activity</small></span><ChevronRight size={20} /></Link>
+            {role === "ADMIN" && <Link className="settings-row" href="/admin"><span><b>Admin console</b><small>Restricted admin tools</small></span><ChevronRight size={20} /></Link>}
+            {(role === "ADMIN" || role === "SUPPORT") && <Link className="settings-row" href="/admin?tab=support"><span><b>Support workspace</b><small>{role === "SUPPORT" ? "Support-only access" : "Support inbox"}</small></span><ChevronRight size={20} /></Link>}
           </SettingsGroup>
           <button className="danger-outline full-button" onClick={() => void lockWallet()}><LockKeyhole size={17} /> Lock wallet</button>
         </main>
@@ -3954,7 +3956,7 @@ export default function WalletApp() {
                 <div className="support-message support-incoming">
                   <div className="support-incoming-bubble">
                     <div className="support-message-author">
-                      <span className="support-brand-icon support-brand-icon-small"><Image src="/ult-flame-v2.svg" alt="" width={22} height={22} /></span>
+                      <span className="support-brand-icon support-brand-icon-small"><Image src={appPath("/ult-flame-v2.svg")} alt="" width={22} height={22} unoptimized /></span>
                       <b>Ult</b>
                     </div>
                     <p>Thanks for reaching out! Please choose the topic of your inquiry:</p>
@@ -3976,7 +3978,7 @@ export default function WalletApp() {
                     {item.senderRole === "ADMIN" ? (
                       <div className="support-incoming-bubble">
                         <div className="support-message-author">
-                          <span className="support-brand-icon support-brand-icon-small"><Image src="/ult-flame-v2.svg" alt="" width={22} height={22} /></span>
+                          <span className="support-brand-icon support-brand-icon-small"><Image src={appPath("/ult-flame-v2.svg")} alt="" width={22} height={22} unoptimized /></span>
                           <b>Ult</b>
                         </div>
                         <p>{item.body}</p>
@@ -4797,7 +4799,7 @@ export default function WalletApp() {
               {localWalletRecords.map((record) => (
                 <div className={`wallet-selection-row${record.id === selectedLocalWalletId ? " is-selected" : ""}`} key={record.id}>
                   <button type="button" className="wallet-selection-main" onClick={() => void switchLocalWallet(record)}>
-                    <span className="wallet-selection-mark"><Image src="/ult-flame-v2.svg" alt="" width={28} height={28} /></span>
+                    <span className="wallet-selection-mark"><Image src={appPath("/ult-flame-v2.svg")} alt="" width={28} height={28} unoptimized /></span>
                     <span className="wallet-selection-copy"><b>{record.name}</b><small>Multi-chain wallet</small></span>
                   </button>
                   <button

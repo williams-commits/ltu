@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getExplorerNetwork } from "@/lib/explorer-networks";
+import { appPath } from "@/lib/app-path";
 import { hasPublicExplorerData } from "@/lib/explorer-live-types";
 import type {
   LiveExplorerChain,
@@ -62,7 +63,7 @@ export function LivePublicExplorer({
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch("/api/explorer/live", { cache: "no-store", signal });
+      const response = await fetch(appPath("/api/explorer/live"), { cache: "no-store", signal });
       const result: unknown = await response.json();
       if (!response.ok) {
         const message = isRecord(result) && typeof result.error === "string"

@@ -15,6 +15,7 @@ import { getExplorerChainForAsset, getExplorerNetwork } from "@/lib/explorer-net
 import { getExplorerPagination } from "@/lib/explorer-pagination";
 import type { LiveExplorerSnapshot, LiveExplorerTransaction } from "@/lib/explorer-live-types";
 import { getAssetDisplaySymbol, getAssetSymbol, isAsset } from "@/lib/asset-metadata";
+import { appPath } from "@/lib/app-path";
 import { LivePublicExplorer } from "./live-public-explorer";
 
 type ExplorerTransaction = {
@@ -189,7 +190,7 @@ export default function TerminalPage() {
     if (chain !== "all") params.set("chain", chain);
     if (status !== "all") params.set("status", status);
     try {
-      const response = await fetch(`/api/explorer/overview?${params}`, { cache: "no-store", signal });
+      const response = await fetch(appPath(`/api/explorer/overview?${params}`), { cache: "no-store", signal });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Explorer data could not be loaded.");
       setData(result as ExplorerData);

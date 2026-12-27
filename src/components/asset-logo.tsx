@@ -4,6 +4,7 @@ import Image from "next/image";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { MarketAssetQuote } from "@/lib/market-catalog";
 import type { Asset } from "@/lib/constants";
+import { appPath } from "@/lib/app-path";
 
 const AssetLogoUrls = createContext<ReadonlyMap<string, string>>(new Map());
 const BuiltInAssetLogoUrls: Record<string, string> = {
@@ -62,7 +63,7 @@ export function AssetLogoProvider({
     const controller = new AbortController();
 
     async function loadLogos() {
-      const response = await fetch("/api/prices", { cache: "no-store", signal: controller.signal });
+      const response = await fetch(appPath("/api/prices"), { cache: "no-store", signal: controller.signal });
       if (!response.ok) throw new Error(`Asset logos could not be loaded (${response.status}).`);
       const result: unknown = await response.json();
       if (
@@ -165,7 +166,7 @@ export function AssetLogo({
     <span className={`asset-mark asset-mark-${symbol.toLowerCase()} asset-mark-${size}`} aria-hidden="true">
       {logoUrl && failedUrl !== logoUrl
         ? <Image
-            src={logoUrl}
+            src={logoUrl.startsWith("/") ? appPath(logoUrl) : logoUrl}
             alt=""
             width={logoSize}
             height={logoSize}
@@ -180,7 +181,7 @@ export function AssetLogo({
           {failedNetworkUrl === networkLogoUrl
             ? <span className="asset-mark-network-fallback">{networkSymbol?.slice(0, 1)}</span>
             : <Image
-                src={networkLogoUrl}
+                src={networkLogoUrl.startsWith("/") ? appPath(networkLogoUrl) : networkLogoUrl}
                 alt=""
                 fill
                 unoptimized

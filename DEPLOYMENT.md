@@ -37,7 +37,7 @@ chmod 600 .env.production
 
 Edit `.env.production`:
 
-- Set `DOMAIN` and `NEXT_PUBLIC_APP_URL` to the real domain.
+- Set `DOMAIN` to the wallet host, `ROOT_REDIRECT_URL` to the absolute URL that the bare host (`https://DOMAIN/`) should redirect to, and `NEXT_PUBLIC_APP_URL` to the wallet host plus `/mem` (for example, `https://wallet.example.com/mem`).
 - Generate a unique secret for `JWT_SECRET`, for example `openssl rand -hex 32`.
 - Generate `WALLET_BACKUP_ENCRYPTION_KEY` with `openssl rand -hex 32`. Keep it server-only and back it up in a secret manager separate from the database; losing it permanently makes existing server recovery backups unreadable. The production Compose app service passes this value into the application; if you add it after the app has started, recreate the app container for the setting to take effect.
 - Replace the database password and update both `POSTGRES_PASSWORD` and the password in `DATABASE_URL`. URL-encode special characters in the URL password, or use a password consisting of URL-safe characters.
@@ -74,7 +74,7 @@ make prod-ps
 make prod-logs
 ```
 
-Open `https://your-domain/`. Caddy needs correct public DNS and reachable ports 80/443 before it can issue a certificate.
+Open `https://your-domain/mem`. The application and all of its routes are mounted below `/mem`; only the exact host root (`https://your-domain/`) permanently redirects to `ROOT_REDIRECT_URL`. Other paths are proxied to Next.js. Caddy needs correct public DNS and reachable ports 80/443 before it can issue a certificate.
 
 ## 4. Deploy updates
 

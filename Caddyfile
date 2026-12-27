@@ -1,4 +1,8 @@
 {$DOMAIN} {
 	encode zstd gzip
+
+	@root path /
+	redir @root {$ROOT_REDIRECT_URL} permanent
+
 	reverse_proxy app:3000
 }

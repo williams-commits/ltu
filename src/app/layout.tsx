@@ -23,12 +23,12 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/ult-app-icon.svg", type: "image/svg+xml" },
-      { url: "/ult-icon-192.png", type: "image/png", sizes: "192x192" },
-      { url: "/ult-icon-512.png", type: "image/png", sizes: "512x512" },
+      { url: "/mem/ult-app-icon.svg", type: "image/svg+xml" },
+      { url: "/mem/ult-icon-192.png", type: "image/png", sizes: "192x192" },
+      { url: "/mem/ult-icon-512.png", type: "image/png", sizes: "512x512" },
     ],
-    shortcut: "/ult-icon-192.png",
-    apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }],
+    shortcut: "/mem/ult-icon-192.png",
+    apple: [{ url: "/mem/apple-touch-icon.png", type: "image/png", sizes: "180x180" }],
   },
 };
 

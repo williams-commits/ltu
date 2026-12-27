@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { APP_BASE_PATH } from "@/lib/app-path";
 export const instant = false;
 
 async function prices() {
-  const response = await fetch(`${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/api/prices`, { cache:"no-store" });
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const response = await fetch(new URL(`${APP_BASE_PATH}/api/prices`, baseUrl), { cache:"no-store" });
   return response.ok ? response.json() : { source:"static-fallback", prices:{} };
 }
 

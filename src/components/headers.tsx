@@ -4,14 +4,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
+import { appPath } from "@/lib/app-path";
 
 export function UltBrand({ compact = false }: { compact?: boolean }) {
   return (
     <span className={`ult-brand-lockup ${compact ? "ult-brand-lockup-compact" : ""}`} aria-hidden="true">
       <span className="ult-brand-word-crop">
-        <Image className="ult-brand-word" src="/ultra-logo.png" alt="" width={480} height={158} loading="eager" />
+        <Image className="ult-brand-word" src={appPath("/ultra-logo.png")} alt="" width={480} height={158} loading="eager" />
       </span>
-      <Image className="ult-brand-flame" src="/ult-flame-v2.svg" alt="" width={112} height={119} loading="eager" />
+      <Image className="ult-brand-flame" src={appPath("/ult-flame-v2.svg")} alt="" width={112} height={119} loading="eager" unoptimized />
     </span>
   );
 }

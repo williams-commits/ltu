@@ -798,6 +798,15 @@
   - [x] Verify BIP-39 validity, typecheck, lint, focused platform tests, two seed runs, and database role/chain records.
   - Acceptance: the configured backup phrase resolves to a provisioned wallet with ordinary USER privileges; repeated seeding does not duplicate its wallet records.
   - Current state: local database contains the seven chain wallet records and the account is confirmed USER; the phrase is excluded from version control.
+- [x] Phase 124: Mount app at /mem and redirect the host root
+  - [x] Configure Next.js `basePath` and prefix client API/EventSource calls, native navigation, and public assets.
+  - [x] Change the production Caddy site so only `/` permanently redirects to the configurable `ROOT_REDIRECT_URL`; proxy `/mem` to Next.js.
+  - [x] Update production health checks, app URL example, manifest scope/start URL, and deployment documentation.
+  - [x] Verify lint, typecheck, production build, Compose interpolation, and prefixed page/API/asset routing.
+  - [x] Run the full Vitest suite; record the unrelated existing failures below.
+  - Acceptance: `/mem` serves the wallet and all app pages/APIs/assets under the prefix; only `/` redirects to the configured external URL; other paths are proxied unchanged.
+  - Decision: use a fixed `/mem` Next.js base path; keep `ROOT_REDIRECT_URL` configurable in production so deployments choose the destination without a code change.
+  - Final result: lint, typecheck, production build, Compose config, Caddy root-only redirect smoke test, and prefixed route/manifest/asset checks pass. SVG flame assets bypass the unsupported optimizer and load directly under `/mem`. Vitest reports 9 unrelated failures in asset display labels, local wallet naming, and DB-backed ledger/Earn tests; 159 tests pass.
 
 ## Baseline Decisions
 
@@ -836,6 +845,7 @@
 - Deploy and verify the unified Explorer and public transaction detail routes in production.
 - When enabling a future asset, add its Prisma `Asset` enum value/migration, decimals, fee/drip policy, and asset metadata; token entries must declare their chain, standard, and contract address rather than inheriting native-coin behavior.
 - Configure optional server-only `BTC_ESPLORA_URL`, `ETH_RPC_URL`, and `SOL_RPC_URL` overrides for production if using dedicated public read-only providers; default providers are already configured.
+- Set production `ROOT_REDIRECT_URL` to the desired absolute destination; the wallet is hosted at `/mem` and only the bare domain root redirects.
 - Support is an internal admin/support-operated chat; no external support provider or email delivery is configured.
 - If a seeded SUPPORT wallet is available, visually verify `/admin?tab=support` shows the inbox and reply/status controls without admin-only tabs.
 - If an authenticated admin session is available, visually verify the expanded wallet details at desktop and mobile widths; do not reveal recovery phrases or return balances solely for visual verification.

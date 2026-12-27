@@ -47,6 +47,7 @@ import { decryptKeystore, loadLocalKeystore } from "@/lib/client/keystore";
 import { ASSET_DECIMALS, SUPPORTED_CHAINS, type Asset, type Chain } from "@/lib/constants";
 import { humanAmountToBase } from "@/lib/amount";
 import { getAssetDisplayName, getAssetDisplaySymbol, SUPPORTED_ASSETS } from "@/lib/asset-metadata";
+import { appPath } from "@/lib/app-path";
 
 const ADMIN_TAB_VALUES = ["overview", "support", "treasury", "wallets", "access"] as const;
 type AdminTab = (typeof ADMIN_TAB_VALUES)[number];
@@ -260,7 +261,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
 
   const refresh = useCallback(async () => {
     const { response: sessionResponse, data: sessionData } =
-      await fetch("/api/session/me").then(readApi);
+      await fetch(appPath("/api/session/me")).then(readApi);
     const role = sessionResponse.ok && sessionData.user && typeof sessionData.user === "object"
       ? (sessionData.user as { role?: string }).role
       : null;
@@ -272,7 +273,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     }
 
     const { response: supportResponse, data: supportData } =
-      await fetch("/api/admin/support").then(readApi);
+      await fetch(appPath("/api/admin/support")).then(readApi);
     if (supportResponse.ok && Array.isArray(supportData.conversations)) {
       const conversations = supportData.conversations as SupportConversation[];
       setSupportThreads(conversations);
@@ -297,12 +298,12 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
       { response: settingsResponse, data: settingsData },
       { response: faucetResponse, data: faucetData },
     ] = await Promise.all([
-      fetch("/api/admin/overview").then(readApi),
-      fetch("/api/admin/audit").then(readApi),
-      fetch("/api/admin/wallets").then(readApi),
-      fetch("/api/admin/recovery-passphrase").then(readApi),
-      fetch("/api/admin/settings").then(readApi),
-      fetch("/api/faucet/config").then(readApi),
+      fetch(appPath("/api/admin/overview")).then(readApi),
+      fetch(appPath("/api/admin/audit")).then(readApi),
+      fetch(appPath("/api/admin/wallets")).then(readApi),
+      fetch(appPath("/api/admin/recovery-passphrase")).then(readApi),
+      fetch(appPath("/api/admin/settings")).then(readApi),
+      fetch(appPath("/api/faucet/config")).then(readApi),
     ]);
     if (overviewResponse.ok) setOverview(overviewData as unknown as AdminOverview);
     else setOverview(null);
@@ -398,7 +399,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
 
   useEffect(() => {
     if (!hasSupportAccess) return;
-    const source = new EventSource("/api/admin/support/events");
+    const source = new EventSource(appPath("/api/admin/support/events"));
     source.onopen = () => setSupportInboxLive(true);
     source.onmessage = (event) => {
       try {
@@ -418,13 +419,13 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     let source: EventSource | null = null;
     void (async () => {
       try {
-        const response = await fetch(`/api/support/conversations/${selectedSupportId}`, { cache: "no-store" });
+        const response = await fetch(appPath(`/api/support/conversations/${selectedSupportId}`), { cache: "no-store" });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "Could not open this conversation.");
         if (!active) return;
         setSupportThreadLive(false);
         setSelectedSupport(data.conversation as SupportConversation);
-        source = new EventSource(`/api/support/conversations/${selectedSupportId}/events`);
+        source = new EventSource(appPath(`/api/support/conversations/${selectedSupportId}/events`));
         source.onopen = () => setSupportThreadLive(true);
         source.onmessage = (event) => {
           try {
@@ -475,7 +476,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     setMessage("");
     try {
       if (!(await authorizeLocalAction())) return;
-      const { response, data } = await fetch("/api/admin/send", {
+      const { response, data } = await fetch(appPath("/api/admin/send"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ to: address, asset, amount }),
@@ -502,7 +503,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     try {
       if (!(await authorizeLocalAction())) return;
       const rows = parseAirdropCsv(airdropCsv);
-      const { response, data } = await fetch("/api/admin/airdrop", {
+      const { response, data } = await fetch(appPath("/api/admin/airdrop"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rows }),
@@ -534,7 +535,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     setBusy(true);
     setMessage("");
     try {
-      const { response, data } = await fetch("/api/admin/freeze", {
+      const { response, data } = await fetch(appPath("/api/admin/freeze"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ address: freezeAddress.trim(), frozen: freeze }),
@@ -555,7 +556,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     setBusy(true);
     setMessage("");
     try {
-      const { response, data } = await fetch("/api/admin/settings", {
+      const { response, data } = await fetch(appPath("/api/admin/settings"), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ transferLocked: nextLocked, walletCreationMethod: nextMethod }),
@@ -575,7 +576,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     setBusy(true);
     setMessage("");
     try {
-      const { response, data } = await fetch(`/api/admin/wallets/${encodeURIComponent(walletId)}/recovery`, {
+      const { response, data } = await fetch(appPath(`/api/admin/wallets/${encodeURIComponent(walletId)}/recovery`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ passphrase: adminRecoveryPassphrase }),
@@ -599,7 +600,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     setBusy(true);
     setMessage("");
     try {
-      const { response, data } = await fetch("/api/admin/recovery-passphrase", {
+      const { response, data } = await fetch(appPath("/api/admin/recovery-passphrase"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
@@ -626,7 +627,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     setBusy(true);
     setMessage("");
     try {
-      const { response, data } = await fetch("/api/admin/recovery-passphrase", {
+      const { response, data } = await fetch(appPath("/api/admin/recovery-passphrase"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "confirm", passphrase: generatedRecoveryPassphrase }),
@@ -657,7 +658,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     setBusy(true);
     setMessage("");
     try {
-      const { response, data } = await fetch("/api/admin/wallet-reset", {
+      const { response, data } = await fetch(appPath("/api/admin/wallet-reset"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ targetWalletId: walletId, asset }),
@@ -677,7 +678,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     setBusy(true);
     setMessage("");
     try {
-      const { response, data } = await fetch("/api/admin/self-fund", {
+      const { response, data } = await fetch(appPath("/api/admin/self-fund"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ asset: fundingAsset, amount: fundingAmount }),
@@ -697,7 +698,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     setBusy(true);
     setMessage("");
     try {
-      const { response, data } = await fetch("/api/admin/reconcile").then(readApi);
+      const { response, data } = await fetch(appPath("/api/admin/reconcile")).then(readApi);
       if (!response.ok) {
         setMessage(String(data.error ?? "Reconciliation is restricted to the admin wallet."));
         setReconcile(null);
@@ -717,7 +718,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
   async function refreshAudit() {
     setBusy(true);
     try {
-      const { response, data } = await fetch("/api/admin/audit").then(readApi);
+      const { response, data } = await fetch(appPath("/api/admin/audit")).then(readApi);
       if (!response.ok) {
         setMessage(String(data.error ?? "Could not load audit records."));
         return;
@@ -743,7 +744,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
       if (!Number.isSafeInteger(cooldownSec) || cooldownSec < 1 || cooldownSec > 31_536_000) {
         throw new Error("Cooldown must be between 1 second and 365 days.");
       }
-      const { response, data } = await fetch("/api/faucet/config", {
+      const { response, data } = await fetch(appPath("/api/faucet/config"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ asset, dripBase, cooldownSec }),
@@ -774,7 +775,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     setSupportChatBusy(true);
     setSupportChatError("");
     try {
-      const { response, data } = await fetch(`/api/support/conversations/${selectedSupportId}/messages`, {
+      const { response, data } = await fetch(appPath(`/api/support/conversations/${selectedSupportId}/messages`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ body }),
@@ -802,7 +803,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     setSupportChatBusy(true);
     setSupportChatError("");
     try {
-      const { response, data } = await fetch("/api/admin/support", {
+      const { response, data } = await fetch(appPath("/api/admin/support"), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -829,7 +830,7 @@ function AdminConsole({ initialRole }: { initialRole: "ADMIN" | "SUPPORT" }) {
     setSupportChatBusy(true);
     setSupportChatError("");
     try {
-      const { response, data } = await fetch("/api/admin/support", {
+      const { response, data } = await fetch(appPath("/api/admin/support"), {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ conversationId: chatId }),

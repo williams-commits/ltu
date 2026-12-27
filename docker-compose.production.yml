@@ -59,7 +59,7 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))",
+          "fetch('http://127.0.0.1:3000/mem').then((r) => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))",
         ]
       interval: 30s
       timeout: 5s
@@ -85,6 +85,7 @@ services:
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN:?Set DOMAIN in .env.production}
+      ROOT_REDIRECT_URL: ${ROOT_REDIRECT_URL:?Set ROOT_REDIRECT_URL in .env.production}
     ports:
       - "80:80"
       - "443:443"
