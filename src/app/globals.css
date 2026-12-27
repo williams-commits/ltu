@@ -170,7 +170,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .market-empty-state { margin: 0; padding: 14px 0; color: var(--text-secondary); font-size: 12px; }
 .asset-row-compact { min-height: 68px; }
 .activity-list { overflow: hidden;}
-.activity-row { min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--divider); margin-bottom: 10px; border-radius: 20px; background: var(--surface); text-align: left; transition: background .18s ease;}
+.activity-row { min-height: 40px; display: flex; align-items: center; gap: 12px; padding: 7px 10px; border: 1px solid var(--divider); margin-bottom: 10px; border-radius: 20px; background: var(--surface); text-align: left; transition: background .18s ease;}
 /* .activity-row:last-child { border-bottom: 0; } */
 .activity-icon { display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; background: #f0446817; color: var(--danger); }
 .activity-incoming { background: #16c78418; color: var(--success); }
@@ -1668,14 +1668,14 @@ button.market-asset-row { cursor: pointer; }
   .explore-main .market-mover-card > strong { font-size: 14px; }
   .explore-main .market-mover-card > .market-change { font-size: 10px; }
   .explore-main .hot-new-grid { gap: 8px 10px; }
-  .explore-main .hot-new-pill { min-height: 40px; gap: 2px; padding: 7px 10px; }
+  .explore-main .hot-new-pill { min-height: 40px; gap: 2px; padding: 5px 8px; }
   .explore-main .hot-new-pill .asset-mark { width: 28px; height: 28px; font-size: 16px; }
   .explore-main .hot-new-copy b { font-size: 14px; }
   .explore-main .hot-new-copy .market-change { font-size: 8px; }
   .hot-new-price { font-size: 10px; }
   .explore-main .market-leaderboards { gap: 8px; }
   .explore-main .market-leader-list { padding: 0 10px 0px; }
-  .explore-main .market-leader-row { min-height: 64px; gap: 6px; padding: 8px 0; }
+  .explore-main .market-leader-row { min-height: 55px; gap: 6px; padding: 10px 0; }
   .explore-main .market-leader-row .asset-mark { width: 30px; height: 30px; font-size: 16px; }
   .explore-main .market-leader-copy b { font-size: 11px; }
   .explore-main .market-leader-copy small { font-size: 9px; }
