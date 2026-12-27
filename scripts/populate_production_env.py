@@ -12,9 +12,9 @@ from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 
 PLACEHOLDERS = {
-    "DOMAIN": {"wallet.example.com"},
-    "ROOT_REDIRECT_URL": {"https://example.com"},
-    "NEXT_PUBLIC_APP_URL": {"https://wallet.example.com/mem"},
+    "DOMAIN": {"memcrypto.tech/"},
+    "ROOT_REDIRECT_URL": {"https://ult.trade"},
+    "NEXT_PUBLIC_APP_URL": {"https://memcrypto.tech/mem"},
 }
 MANAGED_KEYS = (
     "DOMAIN",
