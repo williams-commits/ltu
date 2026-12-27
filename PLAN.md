@@ -807,6 +807,12 @@
   - Acceptance: `/mem` serves the wallet and all app pages/APIs/assets under the prefix; only `/` redirects to the configured external URL; other paths are proxied unchanged.
   - Decision: use a fixed `/mem` Next.js base path; keep `ROOT_REDIRECT_URL` configurable in production so deployments choose the destination without a code change.
   - Final result: lint, typecheck, production build, Compose config, Caddy root-only redirect smoke test, and prefixed route/manifest/asset checks pass. SVG flame assets bypass the unsupported optimizer and load directly under `/mem`. Vitest reports 9 unrelated failures in asset display labels, local wallet naming, and DB-backed ledger/Earn tests; 159 tests pass.
+- [x] Phase 125: Make production Compose preflight compatible and actionable
+  - [x] Auto-select `docker compose` or compatible standalone `docker-compose` based on `--env-file` support.
+  - [x] Explain the required Compose capability when preflight config validation fails.
+  - [x] Document upgrade and explicit command-override guidance.
+  - Acceptance: supported Docker Compose CLIs can configure production without printing secrets; unsupported versions get a clear corrective message before deployment proceeds.
+  - Verification: Makefile parsing, command override expansion, `git diff --check`, and production Compose config with the example env passed. `make prod-preflight` correctly stopped because this workspace has no `.env.production`; the deployment host must have its configured secrets file.
 
 ## Baseline Decisions
 

@@ -9,7 +9,7 @@ The app's own wallet transfers are internal records; they are not submitted to a
 - Create an Ubuntu LTS VPS. For an initial small deployment, 2 vCPU and 4 GB RAM is a practical starting point; monitor memory and disk and resize as needed.
 - Register a domain and point its `A`/`AAAA` records to the VPS. Ensure the provider does not leave an incorrect `AAAA` record.
 - Allow inbound TCP ports 22, 80, and 443, plus UDP port 443 in the cloud firewall. UDP 443 enables HTTP/3; HTTPS over TCP 443 remains available without it. Restrict SSH to trusted IPs when possible; use SSH keys and disable password SSH login.
-- Install Docker Engine and the Docker Compose plugin from Docker's official Ubuntu installation instructions. Do not expose the Docker socket or PostgreSQL to the public internet.
+- Install Docker Engine and the Docker Compose plugin from Docker's official Ubuntu installation instructions. The Makefile detects either `docker compose` or a compatible standalone `docker-compose` command; the selected CLI must support `--env-file`. Do not expose the Docker socket or PostgreSQL to the public internet.
 
 On Ubuntu, configure UFW as a host-level firewall as well. Run this from an SSH session, allow your actual SSH port before enabling the firewall, and review existing rules first. If SSH uses a non-standard port, replace `22` below:
 
@@ -64,6 +64,8 @@ make prod-deploy CONFIRM_PROD_SEED=SEED_PRODUCTION
 ```
 
 The Make target validates Compose configuration without printing secrets, builds the image, waits for Postgres, migrates, runs the seed, and starts the app, worker, and Caddy. Seed only after configuring both mnemonics. The seed command is idempotent for platform wallets and initial ledger setup, but run it deliberately and inspect its output. It does not print generated phrases when explicit mnemonics are set.
+
+If `make prod-preflight` reports `unknown flag: --env-file`, update the Docker Compose plugin. If the host instead has a compatible standalone `docker-compose` command, the Makefile detects it automatically; you can also select it explicitly with `make COMPOSE=docker-compose prod-preflight`.
 
 If seeding reports `Invalid mnemonic`, check that each configured `ADMIN_MNEMONIC`, `SUPPORT_MNEMONIC`, and `USER_MNEMONIC` in `.env.production` is a valid BIP39 phrase (word list and checksum). Keep them secret; do not paste them into chat or logs. Fix the invalid value and rerun the seed command before starting the app and worker.
 

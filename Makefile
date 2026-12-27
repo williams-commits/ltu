@@ -5,7 +5,15 @@ SHELL := /bin/bash
 
 NPM ?= npm
 PRISMA ?= npx prisma
-COMPOSE ?= docker compose
+ifeq ($(origin COMPOSE),undefined)
+COMPOSE := $(shell if docker compose --help 2>/dev/null | grep -q -- '--env-file'; then \
+	printf '%s' 'docker compose'; \
+elif command -v docker-compose >/dev/null 2>&1 && docker-compose --help 2>/dev/null | grep -q -- '--env-file'; then \
+	printf '%s' 'docker-compose'; \
+else \
+	printf '%s' 'docker compose'; \
+fi)
+endif
 PROD_ENV_FILE ?= .env.production
 PROD_COMPOSE_FILE ?= docker-compose.production.yml
 BACKUP_DIR ?= $(HOME)/ult-wallet-backups
@@ -160,7 +168,10 @@ prod-preflight: ## Validate production env and Compose configuration without pri
 		echo "$(PROD_ENV_FILE) still contains template values; configure secrets and domain first."; \
 		exit 1; \
 	fi
-	$(PROD_COMPOSE) config -q
+	@if ! $(PROD_COMPOSE) config -q; then \
+		echo "Production Compose validation failed. Ensure the Compose CLI supports --env-file; install/update the Docker Compose plugin, or set COMPOSE=docker-compose if a compatible standalone CLI is installed."; \
+		exit 1; \
+	fi
 	@echo "Production Compose configuration is valid."
 
 prod-build: prod-preflight ## Build the production application image
