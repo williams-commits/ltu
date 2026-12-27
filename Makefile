@@ -24,7 +24,7 @@ BACKUP_DIR ?= $(HOME)/ult-wallet-backups
 LOCAL_COMPOSE = $(COMPOSE) -f docker-compose.yml
 PROD_COMPOSE = $(COMPOSE) --env-file "$(PROD_ENV_FILE)" -f "$(PROD_COMPOSE_FILE)"
 
-.PHONY: help dev-env prod-env setup local-init dev start worker install \
+.PHONY: help dev-env prod-env prod-env-populate setup local-init dev start worker install \
 	lint typecheck test test-db build verify \
 	db-up db-stop db-down db-logs db-shell db-migrate db-deploy db-seed db-status db-reset \
 	db-backup db-backup-verify db-restore backup-list \
@@ -49,8 +49,11 @@ prod-env: ## Create .env.production from its template without overwriting an exi
 	else \
 		cp .env.production.example "$(PROD_ENV_FILE)"; \
 		chmod 600 "$(PROD_ENV_FILE)"; \
-		echo "Created $(PROD_ENV_FILE); replace every example value before deployment."; \
+		echo "Created $(PROD_ENV_FILE); run make prod-env-populate to configure it."; \
 	fi
+
+prod-env-populate: prod-env ## Generate production secrets and securely enter wallet phrases
+	python3 scripts/populate_production_env.py "$(PROD_ENV_FILE)"
 
 setup: dev-env ## Install locked dependencies and generate Prisma Client
 	$(NPM) ci
@@ -166,7 +169,7 @@ backup-list: ## List available local and production backup archives
 	fi
 
 prod-preflight: ## Validate production env and Compose configuration without printing secrets
-	@test -f "$(PROD_ENV_FILE)" || { echo "Missing $(PROD_ENV_FILE); run make prod-env and configure it."; exit 1; }
+	@test -f "$(PROD_ENV_FILE)" || { echo "Missing $(PROD_ENV_FILE); run make prod-env-populate and configure it."; exit 1; }
 	@if grep -q 'replace_with_' "$(PROD_ENV_FILE)"; then \
 		echo "$(PROD_ENV_FILE) still contains template values; configure secrets and domain first."; \
 		exit 1; \

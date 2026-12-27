@@ -813,6 +813,18 @@
   - [x] Document upgrade and explicit command-override guidance.
   - Acceptance: supported Docker Compose CLIs can configure production without printing secrets; unsupported versions get a clear corrective message before deployment proceeds.
   - Verification: Makefile parsing, command override expansion, `git diff --check`, and production Compose config with the example env passed. `make prod-preflight` correctly stopped because this workspace has no `.env.production`; the deployment host must have its configured secrets file.
+- [x] Phase 126: Document fresh Ubuntu VPS bootstrap
+  - [x] Add official Docker Engine and Compose V2 repository installation commands.
+  - [x] Explain Docker-group privilege implications and a sudo-based Make alternative.
+  - [x] Add fresh-checkout cloning steps and distro-specific Docker documentation links.
+  - Acceptance: an Ubuntu VPS without Docker has a documented path to install the required runtime, verify it, and prepare `/opt/ltu` before configuring secrets and deploying.
+  - Verification: commands and package names checked against Docker's current official Ubuntu Engine and Linux Compose installation guides; `git diff --check` passes.
+- [x] Phase 127: Populate production environment securely
+  - [x] Add a standard-library Python helper to fill production template values, create random secrets, and obtain wallet phrases through hidden prompts.
+  - [x] Keep `.env.production` private, atomically updated, and safe to rerun without rotating existing secrets.
+  - [x] Add a Make target, deployment instructions, and focused tests for populated values and database password consistency.
+  - Acceptance: generated production environment has matching Postgres credentials and complete required variables without printing secret values.
+  - Verification: focused Python tests pass; generated environment parsed with Docker Compose V2 and standalone Compose; `make help` and `git diff --check` pass.
 
 ## Baseline Decisions
 

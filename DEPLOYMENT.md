@@ -9,7 +9,55 @@ The app's own wallet transfers are internal records; they are not submitted to a
 - Create an Ubuntu LTS VPS. For an initial small deployment, 2 vCPU and 4 GB RAM is a practical starting point; monitor memory and disk and resize as needed.
 - Register a domain and point its `A`/`AAAA` records to the VPS. Ensure the provider does not leave an incorrect `AAAA` record.
 - Allow inbound TCP ports 22, 80, and 443, plus UDP port 443 in the cloud firewall. UDP 443 enables HTTP/3; HTTPS over TCP 443 remains available without it. Restrict SSH to trusted IPs when possible; use SSH keys and disable password SSH login.
-- Install Docker Engine and the Docker Compose plugin from Docker's official Ubuntu installation instructions. The Makefile detects either `docker compose` or a compatible standalone `docker-compose` command; the selected CLI must support `--env-file`. Do not expose the Docker socket or PostgreSQL to the public internet.
+- Install Docker Engine and the Docker Compose plugin using the steps below. The Makefile detects either `docker compose` or a compatible standalone `docker-compose` command; the selected CLI must support `--env-file`. Do not expose the Docker socket or PostgreSQL to the public internet.
+
+### Install Docker Engine and Compose on Ubuntu
+
+These commands use Docker's official APT repository and install both the Engine and Compose V2 plugin. They are for supported Ubuntu releases; for Debian or another distribution, follow that distribution's instructions in Docker's [Engine installation guide](https://docs.docker.com/engine/install/) and then install the [Compose plugin](https://docs.docker.com/compose/install/linux/).
+
+```sh
+sudo apt update
+sudo apt install ca-certificates curl python3
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+sudo apt update
+sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo docker run hello-world
+docker compose version
+```
+
+The `docker` group grants root-equivalent access. For a trusted deployment account that should run `make` without `sudo`, add only that account to the group and reconnect over SSH before continuing:
+
+```sh
+sudo usermod -aG docker "$USER"
+```
+
+Then verify `docker run hello-world` and `docker compose version` work without `sudo`. If you do not want to grant Docker-group access, keep using `sudo` and pass the Compose command to Make, for example:
+
+```sh
+make COMPOSE='sudo docker compose' prod-preflight
+```
+
+### Clone the repository
+
+Create the deployment directory as the SSH user, then clone the Git remote into it. Replace the URL placeholder with the repository's actual clone URL; if the checkout already exists at `/opt/ltu`, skip the clone and update it to the intended release instead.
+
+```sh
+sudo install -d -o "$USER" -g "$(id -gn)" /opt/ltu
+REPOSITORY_URL='https://github.com/OWNER/REPOSITORY.git'
+git clone "$REPOSITORY_URL" /opt/ltu
+cd /opt/ltu
+```
 
 On Ubuntu, configure UFW as a host-level firewall as well. Run this from an SSH session, allow your actual SSH port before enabling the firewall, and review existing rules first. If SSH uses a non-standard port, replace `22` below:
 
@@ -28,22 +76,22 @@ The cloud firewall and UFW are separate layers; allow the same public ports in b
 
 ## 2. Configure secrets
 
-Clone this repository on the VPS, then create the ignored secrets file:
+From the repository directory, create and populate the ignored production environment file:
 
 ```sh
-cp .env.production.example .env.production
-chmod 600 .env.production
+make prod-env-populate
 ```
 
-Edit `.env.production`:
+The command creates `.env.production` from the example if needed, keeps its permissions at `0600`, generates random values for `JWT_SECRET`, `WALLET_BACKUP_ENCRYPTION_KEY`, `TREASURY_PASSPHRASE`, and the Postgres password, and writes a matching `DATABASE_URL`. It asks for the wallet domain and root redirect URL, then prompts without echoing for the admin and support BIP39 phrases. Secret values are not printed. On reruns, already-populated values are preserved; the script only fills template placeholders.
 
-- Set `DOMAIN` to the wallet host, `ROOT_REDIRECT_URL` to the absolute URL that the bare host (`https://DOMAIN/`) should redirect to, and `NEXT_PUBLIC_APP_URL` to the wallet host plus `/mem` (for example, `https://wallet.example.com/mem`).
-- Generate a unique secret for `JWT_SECRET`, for example `openssl rand -hex 32`.
-- Generate `WALLET_BACKUP_ENCRYPTION_KEY` with `openssl rand -hex 32`. Keep it server-only and back it up in a secret manager separate from the database; losing it permanently makes existing server recovery backups unreadable. The production Compose app service passes this value into the application; if you add it after the app has started, recreate the app container for the setting to take effect.
-- Replace the database password and update both `POSTGRES_PASSWORD` and the password in `DATABASE_URL`. URL-encode special characters in the URL password, or use a password consisting of URL-safe characters.
-- Set a unique `TREASURY_PASSPHRASE`.
+Generate the admin and support phrases separately using a trusted wallet or offline BIP39 generator before running the command. The script checks that each has a valid BIP39 word count, but the production seed verifies the word list and checksum. Never use example/demo phrases or paste wallet phrases into command-line arguments. Review the completed `.env.production` without sharing it, and securely back up the generated recovery key and wallet phrases.
+
+The script fills the main required settings. Review any optional settings in `.env.production` as needed:
+
+- `DOMAIN` is the wallet hostname; `ROOT_REDIRECT_URL` is the HTTPS destination for the bare domain; `NEXT_PUBLIC_APP_URL` is set to `https://DOMAIN/mem`.
+- `WALLET_BACKUP_ENCRYPTION_KEY` must remain server-only and should be backed up in a secret manager separate from the database; losing it permanently makes existing server recovery backups unreadable. The production Compose app service passes this value into the application.
 - The Explorer uses public, read-only providers for Bitcoin (`BTC_ESPLORA_URL`), Ethereum (`ETH_RPC_URL`), and Solana (`SOL_RPC_URL`). The defaults are already set in `docker-compose.production.yml`; optionally replace them with providers you operate or have permission to use. Keep any provider credentials in these server-only variables, never in `NEXT_PUBLIC_*` settings. Public providers may rate-limit or change availability; affected networks will show degraded/unavailable status rather than fabricated chain data. No provider is used to sign or broadcast transactions.
-- Generate separate, secure BIP39 phrases for `ADMIN_MNEMONIC` and `SUPPORT_MNEMONIC`. Optionally set `USER_MNEMONIC` to pre-provision a regular user wallet; it must be different from both privileged wallet phrases. Store all phrases in an appropriate offline password manager or secret store. Never use example/demo phrases, share them in chat, or commit `.env.production`.
+- Optionally set `USER_MNEMONIC` to pre-provision a regular user wallet; it must be a separate valid BIP39 phrase from both privileged wallet phrases. Keep it in an appropriate offline password manager or secret store.
 - Back up the admin and support secrets securely. Losing them can prevent access to the corresponding seeded accounts.
 - After signing in as ADMIN, open Wallets and generate the admin recovery passphrase. Save it in an offline password manager; it is shown once and is required for server-side wallet recovery. The ADMIN session can rotate it if lost.
 
@@ -51,13 +99,7 @@ The provided environment template is deliberately not a source of production sec
 
 ## 3. Initial deployment
 
-From the repository directory on the VPS, create the production environment file once and edit it with real values:
-
-```sh
-make prod-env
-```
-
-Then deploy with:
+After reviewing and securely backing up `.env.production`, deploy with:
 
 ```sh
 make prod-deploy CONFIRM_PROD_SEED=SEED_PRODUCTION
