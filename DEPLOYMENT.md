@@ -43,7 +43,7 @@ Edit `.env.production`:
 - Replace the database password and update both `POSTGRES_PASSWORD` and the password in `DATABASE_URL`. URL-encode special characters in the URL password, or use a password consisting of URL-safe characters.
 - Set a unique `TREASURY_PASSPHRASE`.
 - The Explorer uses public, read-only providers for Bitcoin (`BTC_ESPLORA_URL`), Ethereum (`ETH_RPC_URL`), and Solana (`SOL_RPC_URL`). The defaults are already set in `docker-compose.production.yml`; optionally replace them with providers you operate or have permission to use. Keep any provider credentials in these server-only variables, never in `NEXT_PUBLIC_*` settings. Public providers may rate-limit or change availability; affected networks will show degraded/unavailable status rather than fabricated chain data. No provider is used to sign or broadcast transactions.
-- Generate separate, secure BIP39 phrases for `ADMIN_MNEMONIC` and `SUPPORT_MNEMONIC`. Store them in an appropriate offline password manager or secret store. Never use example/demo phrases, share them in chat, or commit `.env.production`.
+- Generate separate, secure BIP39 phrases for `ADMIN_MNEMONIC` and `SUPPORT_MNEMONIC`. Optionally set `USER_MNEMONIC` to pre-provision a regular user wallet; it must be different from both privileged wallet phrases. Store all phrases in an appropriate offline password manager or secret store. Never use example/demo phrases, share them in chat, or commit `.env.production`.
 - Back up the admin and support secrets securely. Losing them can prevent access to the corresponding seeded accounts.
 - After signing in as ADMIN, open Wallets and generate the admin recovery passphrase. Save it in an offline password manager; it is shown once and is required for server-side wallet recovery. The ADMIN session can rotate it if lost.
 
@@ -65,7 +65,7 @@ make prod-deploy CONFIRM_PROD_SEED=SEED_PRODUCTION
 
 The Make target validates Compose configuration without printing secrets, builds the image, waits for Postgres, migrates, runs the seed, and starts the app, worker, and Caddy. Seed only after configuring both mnemonics. The seed command is idempotent for platform wallets and initial ledger setup, but run it deliberately and inspect its output. It does not print generated phrases when explicit mnemonics are set.
 
-If seeding reports `Invalid mnemonic`, check that `ADMIN_MNEMONIC` and `SUPPORT_MNEMONIC` in `.env.production` are valid BIP39 phrases (word list and checksum). Keep them secret; do not paste them into chat or logs. Fix the invalid value and rerun the seed command before starting the app and worker.
+If seeding reports `Invalid mnemonic`, check that each configured `ADMIN_MNEMONIC`, `SUPPORT_MNEMONIC`, and `USER_MNEMONIC` in `.env.production` is a valid BIP39 phrase (word list and checksum). Keep them secret; do not paste them into chat or logs. Fix the invalid value and rerun the seed command before starting the app and worker.
 
 Check service health and logs:
 

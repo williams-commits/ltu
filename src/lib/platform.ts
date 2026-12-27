@@ -19,6 +19,11 @@ export function getSupportMnemonic(): string {
   return bip39.entropyToMnemonic(entropy);
 }
 
+export function getUserMnemonic(): string | null {
+  const mnemonic = process.env.USER_MNEMONIC?.trim();
+  return mnemonic ? mnemonic : null;
+}
+
 export function getFaucetMnemonic(): string {
   const entropy = createHmac("sha256", getAdminMnemonic())
     .update("ult-demo-1:faucet-treasury:v1")

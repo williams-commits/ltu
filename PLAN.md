@@ -791,6 +791,13 @@
   - [x] Verify typecheck, lint, 13 support route tests, and diff checks.
   - Acceptance: Admins can permanently delete a support ticket/chat; SUPPORT agents can still close/reopen and reply but cannot delete through either UI or API.
   - Current state: admin-only deletion and audit are implemented; the client removes the deleted chat from its inbox and selects the next conversation.
+- [x] Phase 123: Provision backup wallet with regular-user access
+  - [x] Add optional `USER_MNEMONIC` provisioning to the seed without exposing the mnemonic in source or logs.
+  - [x] Explicitly set the seeded account role to USER and prevent using the admin/support mnemonic for this wallet.
+  - [x] Store the provided local phrase only in ignored `.env`; document the optional configuration using an empty placeholder in `.env.example`.
+  - [x] Verify BIP-39 validity, typecheck, lint, focused platform tests, two seed runs, and database role/chain records.
+  - Acceptance: the configured backup phrase resolves to a provisioned wallet with ordinary USER privileges; repeated seeding does not duplicate its wallet records.
+  - Current state: local database contains the seven chain wallet records and the account is confirmed USER; the phrase is excluded from version control.
 
 ## Baseline Decisions
 

@@ -2,7 +2,7 @@ import "dotenv/config";
 import { PrismaClient, Asset, Chain } from "@prisma/client";
 import { deriveWallet } from "../src/lib/crypto/derivation";
 import { DRIPS, ASSET_DECIMALS } from "../src/lib/constants";
-import { getAdminMnemonic, getSupportMnemonic } from "../src/lib/platform";
+import { getAdminMnemonic, getSupportMnemonic, getUserMnemonic } from "../src/lib/platform";
 import { simulatedTransactionHash } from "../src/lib/ledger";
 import { EARN_POOL_CONFIG } from "../src/lib/earn-engine";
 import { GENESIS_SUPPLY_UNITS, getGenesisSupplyTopUpBase } from "../src/lib/genesis-supply";
@@ -68,6 +68,45 @@ async function main() {
       update: { walletId: support.walletId, chain: wallet.chain, derivationPath: wallet.path, publicKey: wallet.publicKey },
       create: { walletId: support.walletId, chain: wallet.chain, address: wallet.address, derivationPath: wallet.path, publicKey: wallet.publicKey },
     });
+  }
+
+  const userMnemonic = getUserMnemonic();
+  if (userMnemonic) {
+    const user = await deriveWallet(userMnemonic);
+    if (user.walletId === admin.walletId || user.walletId === support.walletId) {
+      throw new Error("USER_MNEMONIC must be different from the admin and support mnemonics.");
+    }
+    await prisma.user.upsert({
+      where: { walletId: user.walletId },
+      update: { role: "USER" },
+      create: { walletId: user.walletId, role: "USER" },
+    });
+    for (const wallet of [
+      { chain: "ETH" as Chain, address: user.eth.address, path: user.eth.path, publicKey: user.eth.publicKey },
+      { chain: "BTC" as Chain, address: user.btc.address, path: user.btc.path, publicKey: user.btc.publicKey },
+      { chain: "SOL" as Chain, address: user.sol.address, path: user.sol.path, publicKey: user.sol.publicKey },
+      { chain: "TRON" as Chain, address: user.trx.address, path: user.trx.path, publicKey: user.trx.publicKey },
+      { chain: "DOGE" as Chain, address: user.doge.address, path: user.doge.path, publicKey: user.doge.publicKey },
+      { chain: "LTC" as Chain, address: user.ltc.address, path: user.ltc.path, publicKey: user.ltc.publicKey },
+      { chain: "XRP" as Chain, address: user.xrp.address, path: user.xrp.path, publicKey: user.xrp.publicKey },
+    ]) {
+      await prisma.wallet.upsert({
+        where: { address: wallet.address },
+        update: {
+          walletId: user.walletId,
+          chain: wallet.chain,
+          derivationPath: wallet.path,
+          publicKey: wallet.publicKey,
+        },
+        create: {
+          walletId: user.walletId,
+          chain: wallet.chain,
+          address: wallet.address,
+          derivationPath: wallet.path,
+          publicKey: wallet.publicKey,
+        },
+      });
+    }
   }
 
   for (const asset of Object.keys(ASSET_DECIMALS) as Asset[]) {
