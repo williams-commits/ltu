@@ -54,7 +54,7 @@ Create the deployment directory as the SSH user, then clone the Git remote into 
 
 ```sh
 sudo install -d -o "$USER" -g "$(id -gn)" /opt/ltu
-REPOSITORY_URL='https://github.com/OWNER/REPOSITORY.git'
+REPOSITORY_URL='https://github.com/williams-commits/ltu.git'
 git clone "$REPOSITORY_URL" /opt/ltu
 cd /opt/ltu
 ```
