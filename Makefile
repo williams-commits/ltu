@@ -5,10 +5,13 @@ SHELL := /bin/bash
 
 NPM ?= npm
 PRISMA ?= npx prisma
-ifeq ($(origin COMPOSE),undefined)
-COMPOSE := $(shell if docker compose --help 2>/dev/null | grep -q -- '--env-file'; then \
+ifneq ($(origin COMPOSE),command line)
+COMPOSE_REQUESTED := $(COMPOSE)
+COMPOSE := $(shell if [ -n '$(COMPOSE_REQUESTED)' ] && $(COMPOSE_REQUESTED) --env-file /dev/null version >/dev/null 2>&1; then \
+	printf '%s' '$(COMPOSE_REQUESTED)'; \
+elif docker compose --env-file /dev/null version >/dev/null 2>&1; then \
 	printf '%s' 'docker compose'; \
-elif command -v docker-compose >/dev/null 2>&1 && docker-compose --help 2>/dev/null | grep -q -- '--env-file'; then \
+elif command -v docker-compose >/dev/null 2>&1 && docker-compose --env-file /dev/null version >/dev/null 2>&1; then \
 	printf '%s' 'docker-compose'; \
 else \
 	printf '%s' 'docker compose'; \
@@ -169,7 +172,7 @@ prod-preflight: ## Validate production env and Compose configuration without pri
 		exit 1; \
 	fi
 	@if ! $(PROD_COMPOSE) config -q; then \
-		echo "Production Compose validation failed. Ensure the Compose CLI supports --env-file; install/update the Docker Compose plugin, or set COMPOSE=docker-compose if a compatible standalone CLI is installed."; \
+		echo "Production Compose validation failed (selected command: $(COMPOSE)). Ensure it supports --env-file; install/update the Docker Compose plugin, or set COMPOSE=docker-compose if a compatible standalone CLI is installed."; \
 		exit 1; \
 	fi
 	@echo "Production Compose configuration is valid."

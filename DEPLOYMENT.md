@@ -65,7 +65,7 @@ make prod-deploy CONFIRM_PROD_SEED=SEED_PRODUCTION
 
 The Make target validates Compose configuration without printing secrets, builds the image, waits for Postgres, migrates, runs the seed, and starts the app, worker, and Caddy. Seed only after configuring both mnemonics. The seed command is idempotent for platform wallets and initial ledger setup, but run it deliberately and inspect its output. It does not print generated phrases when explicit mnemonics are set.
 
-If `make prod-preflight` reports `unknown flag: --env-file`, update the Docker Compose plugin. If the host instead has a compatible standalone `docker-compose` command, the Makefile detects it automatically; you can also select it explicitly with `make COMPOSE=docker-compose prod-preflight`.
+If `make prod-preflight` reports `unknown flag: --env-file`, the diagnostic shows which Compose command was selected. Update the Docker Compose plugin or, if a compatible standalone `docker-compose` command is installed, select it explicitly with `make COMPOSE=docker-compose prod-preflight`. Automatic detection probes the actual `--env-file` option rather than relying on the help text.
 
 If seeding reports `Invalid mnemonic`, check that each configured `ADMIN_MNEMONIC`, `SUPPORT_MNEMONIC`, and `USER_MNEMONIC` in `.env.production` is a valid BIP39 phrase (word list and checksum). Keep them secret; do not paste them into chat or logs. Fix the invalid value and rerun the seed command before starting the app and worker.
 
